@@ -2,38 +2,15 @@
     // styles
     import "./app.css";
 
+    // components
     import Header from "./Header.svelte";
     import TasksPage from "./tasks/TasksPage.svelte";
 
-    let activeTab = $state(1);
-    let tasksData = $state([
-        {
-            category: "Work",
-            title: "This Is My First Task",
-            project: "Carsforce V2",
-            description:
-                "The goal of this task is to do a bunch of stuff indeed",
-            properties: {
-                status: "In Progress",
-                priority: "Crucrial",
-                urgency: "This Week",
-                expectedDuration: "3 Hrs",
-            },
-        },
-        {
-            category: "Work",
-            title: "This Is My First Task",
-            project: "Carsforce V2",
-            description:
-                "The goal of this task is to do a bunch of stuff indeed",
-            properties: {
-                status: "In Progress",
-                priority: "Crucrial",
-                urgency: "This Week",
-                expectedDuration: "3 Hrs",
-            },
-        },
-    ]);
+    // api
+    import { sampleTask, type Task } from "./api/Objects";
+
+    let activeTab: number = $state(1);
+    let tasksData: Task[] = $state([sampleTask]);
 </script>
 
 <main>
@@ -42,7 +19,7 @@
 
     <div class="w-[95vw] mx-auto">
         {#if activeTab == 1}
-            <TasksPage {tasksData} />
+            <TasksPage bind:tasksData />
         {/if}
     </div>
 </main>
