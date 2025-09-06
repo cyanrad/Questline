@@ -1,13 +1,13 @@
 <script lang="ts">
     // styles
-    import "./app.css";
+    import './app.css';
 
     // components
-    import Header from "./Header.svelte";
-    import TasksPage from "./tasks/TasksPage.svelte";
+    import Header from './Header.svelte';
+    import TasksPage from './tasks/TasksPage.svelte';
 
     // api
-    import { sampleTask, type Task } from "./api/Objects";
+    import { sampleTask, type Task } from './api/Objects';
 
     let activeTab: number = $state(1);
     let tasksData: Task[] = $state([sampleTask]);

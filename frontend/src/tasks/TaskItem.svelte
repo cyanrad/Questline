@@ -1,57 +1,38 @@
 <script lang="ts">
-    import {
-        getTaskXP,
-        getGold,
-        projects,
-        updateProject,
-        updateProperty,
-    } from "../api/Objects";
-    import ProjectDropdown from "./ProjectDropdown.svelte";
-    import PropertyDropdown from "./PropertyDropdown.svelte";
+    import { getTaskXP, getGold, projects, updateProject, updateProperty, updateSubject } from '../api/Objects';
+    import ProjectDropdown from './ProjectDropdown.svelte';
+    import PropertyDropdown from './PropertyDropdown.svelte';
 
     let { data = $bindable() } = $props();
     let xp = $derived(getTaskXP(data));
     let gold = $derived(getGold(data));
 
-    let currentlyEditing = $state("");
-    let boundVal = $state("");
+    let currentlyEditing = $state('');
+    let boundVal = $state('');
     let dropdownSelected: boolean = $state(false);
 
-    let dropdownPosition: { x: number; y: number; w: number } | null =
-        $state(null);
+    let dropdownPosition: { x: number; y: number; w: number } | null = $state(null);
     let dropdownBoundElement: HTMLElement | null = $state(null);
 
     $effect(() => {
         if (dropdownSelected) {
-            if (currentlyEditing == "project") {
+            if (currentlyEditing == 'project') {
                 updateProject(data, boundVal);
             }
-            if (currentlyEditing.split("-")[0] == "property") {
-                updateProperty(data, currentlyEditing.split("-")[1], boundVal);
+            if (currentlyEditing.split('-')[0] == 'property') {
+                updateProperty(data, currentlyEditing.split('-')[1], boundVal);
             }
             dropdownSelected = false;
-            currentlyEditing = "";
+            currentlyEditing = '';
         }
     });
 
     function handleInput(e: Event) {
-        boundVal = (e.currentTarget as HTMLElement).textContent || "";
+        boundVal = (e.currentTarget as HTMLElement).textContent || '';
 
         // to handle dynamic changes in size
-        if (currentlyEditing == "project") {
+        if (currentlyEditing == 'project') {
             updateDropdownPositionEvent(e);
-        }
-    }
-
-    function initBoundStr() {
-        if (currentlyEditing == "title") {
-            boundVal = data.title;
-        } else if (currentlyEditing == "description") {
-            boundVal = data.description;
-        } else if (currentlyEditing == "activeEffort") {
-            boundVal = data.activeEffort;
-        } else if (currentlyEditing == "project") {
-            boundVal = data.project.name;
         }
     }
 
@@ -73,14 +54,16 @@
     }
 
     function saveInput() {
-        if (currentlyEditing == "title") {
+        if (currentlyEditing == 'title') {
             data.title = boundVal;
-        } else if (currentlyEditing == "description") {
+        } else if (currentlyEditing == 'description') {
             data.description = boundVal;
-        } else if (currentlyEditing == "activeEffort") {
+        } else if (currentlyEditing == 'activeEffort') {
             data.activeEffort = Number(boundVal);
-        } else if (currentlyEditing == "project") {
+        } else if (currentlyEditing == 'project') {
             updateProject(data, boundVal);
+        } else if (currentlyEditing.split('-')[0] == 'subject') {
+            updateSubject(data, currentlyEditing.split('-')[1], Number(boundVal));
         }
     }
 
@@ -102,13 +85,13 @@
 
     // TODO: this should work even when the element is not focused
     function handleKeydown(e: KeyboardEvent) {
-        if (e.key === "Enter") {
+        if (e.key === 'Enter') {
             e.preventDefault();
             saveInput();
-            currentlyEditing = "";
-        } else if (e.key === "Escape") {
+            currentlyEditing = '';
+        } else if (e.key === 'Escape') {
             e.preventDefault();
-            currentlyEditing = "";
+            currentlyEditing = '';
         }
     }
 </script>
@@ -117,14 +100,13 @@
     class="rounded-xl bg-zinc-800 {data.project.category.colorClass.borderClass}
             border-2 flex flex-col text-zinc-300 w-[40vw] p-2 pl-4"
 >
-    <!-- Text -->
+    <!-- Title -->
     <div class="text-md font-bold text-emerald-200 flex items-center">
-        {#if currentlyEditing != "title"}
+        {#if currentlyEditing != 'title'}
             <button
                 class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={() => {
-                    currentlyEditing = "title";
-                    initBoundStr();
+                    currentlyEditing = 'title';
                 }}
             >
                 {data.title}
@@ -140,13 +122,15 @@
                 {data.title}
             </div>
         {/if}
+
         <div class="ml-1 mr-1">•</div>
-        {#if currentlyEditing != "project"}
+
+        <!-- Project -->
+        {#if currentlyEditing != 'project'}
             <button
                 class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={(e) => {
-                    currentlyEditing = "project";
-                    initBoundStr();
+                    currentlyEditing = 'project';
                     updateDropdownPositionEvent(e);
                 }}
             >
@@ -163,23 +147,22 @@
                 {data.project.name}
             </div>
             {#if dropdownPosition !== null}
-                <ProjectDropdown
-                    {...dropdownPosition}
-                    bind:input={boundVal}
-                    bind:dropdownSelected
-                />
+                <ProjectDropdown {...dropdownPosition} bind:input={boundVal} bind:dropdownSelected />
             {/if}
         {/if}
+
+        <div class="bg-amber-100 text-amber-800 p-1 rounded-md text-sm pl-1.5 pr-1.5 m-2 cursor-default">
+            {gold}
+        </div>
     </div>
 
     <div
         class="text-md text-left mb-4 rounded-md cursor-pointer min-h-6"
         onclick={() => {
-            currentlyEditing = "description";
-            initBoundStr();
+            currentlyEditing = 'description';
         }}
     >
-        {#if currentlyEditing != "description"}
+        {#if currentlyEditing != 'description'}
             <p class="pl-1 pr-1 hover:text-indigo-300">{data.description}</p>
         {:else}
             <div
@@ -213,7 +196,7 @@
                 <div
                     class="text-indigo-300 bg-zinc-900 p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer min-w-48"
                     onclick={(e) => {
-                        currentlyEditing = "";
+                        currentlyEditing = '';
                     }}
                     use:focusOnCreate
                 >
@@ -221,7 +204,7 @@
                 </div>
                 <PropertyDropdown
                     {...dropdownPosition}
-                    selecterProperty={currentlyEditing.split("-")[1]}
+                    selecterProperty={currentlyEditing.split('-')[1]}
                     bind:dropdownSelected
                     bind:input={boundVal}
                 />
@@ -233,12 +216,11 @@
     <div class="flex gap-2 mb-2 items-center">
         <!-- Active Effort -->
         <div class="text-emerald-200 font-bold text-sm">
-            {#if currentlyEditing != "activeEffort"}
+            {#if currentlyEditing != 'activeEffort'}
                 <button
                     class="hover:text-indigo-300 hover:cursor-pointer"
                     onclick={() => {
-                        currentlyEditing = "activeEffort";
-                        initBoundStr();
+                        currentlyEditing = 'activeEffort';
                     }}
                 >
                     {data.activeEffort}m
@@ -257,22 +239,44 @@
             ->
         </div>
 
-        {#each data.subjectPercs as subject}
-            <div
-                class="bg-zinc-700 text-emerald-200 p-1 rounded-md text-sm pl-1.5 pr-1.5"
-            >
-                {subject.subject.name}
-                {#if subject.percentage != 100}
-                    • {subject.percentage}%
+        <div class="flex items-center">
+            <!-- Subjects -->
+            {#each data.subjectPercs as subject}
+                {#if currentlyEditing != `subject-${subject.subject.name}`}
+                    <div
+                        class="bg-zinc-700 text-emerald-200 p-1 rounded-md text-sm pl-1.5 pr-1.5 hover:text-indigo-300 cursor-pointer"
+                        onclick={() => {
+                            currentlyEditing = `subject-${subject.subject.name}`;
+                        }}
+                    >
+                        {subject.subject.name}
+                        {#if subject.percentage != 100}
+                            • {subject.percentage}%
+                        {/if}
+                        ({xp[subject.subject.name]} xp)
+                    </div>
+                {:else}
+                    <div
+                        contenteditable="true"
+                        oninput={handleInput}
+                        onkeydown={handleKeydown}
+                        class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-10 cursor-text text-indigo-300 text-sm"
+                        use:focusOnCreate
+                    >
+                        {subject.percentage}
+                    </div>
                 {/if}
-                ({xp[subject.subject.name]} xp)
-            </div>
-        {/each}
-        +
-        <div
-            class="bg-amber-100 text-amber-800 p-1 rounded-md text-sm pl-1.5 pr-1.5"
-        >
-            {gold}
+            {/each}
+
+            <!-- Add subject -->
+            {#if currentlyEditing != 'subject-add'}
+                <div
+                    class="bg-emerald-300 w-[18px] h-[18px] rounded-full relative hover:bg-indigo-300 cursor-pointer ml-2"
+                >
+                    <div class="bg-zinc-900 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full"></div>
+                    <div class="bg-zinc-900 h-[4px] w-[12px] left-[3px] top-[7px] absolute rounded-full"></div>
+                </div>
+            {/if}
         </div>
     </div>
 </div>
