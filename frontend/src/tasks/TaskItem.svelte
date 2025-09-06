@@ -7,9 +7,11 @@
         updateProperty,
         updateSubject,
         deleteSubject,
+        addSubject,
     } from '../api/Objects';
     import ProjectDropdown from './ProjectDropdown.svelte';
     import PropertyDropdown from './PropertyDropdown.svelte';
+    import SubjectDropdown from './SubjectDropdown.svelte';
 
     let { data = $bindable() } = $props();
     let xp = $derived(getTaskXP(data));
@@ -26,10 +28,12 @@
         if (dropdownSelected) {
             if (currentlyEditing == 'project') {
                 updateProject(data, boundVal);
-            }
-            if (currentlyEditing.split('-')[0] == 'property') {
+            } else if (currentlyEditing.split('-')[0] == 'property') {
                 updateProperty(data, currentlyEditing.split('-')[1], boundVal);
+            } else if (currentlyEditing == 'subject-add') {
+                addSubject(data, boundVal);
             }
+
             dropdownSelected = false;
             currentlyEditing = '';
         }
@@ -72,6 +76,8 @@
             updateProject(data, boundVal);
         } else if (currentlyEditing.split('-')[0] == 'subject') {
             updateSubject(data, currentlyEditing.split('-')[1], Number(boundVal));
+        } else if (currentlyEditing == 'subject-add') {
+            addSubject(data, boundVal);
         }
     }
 
@@ -256,7 +262,7 @@
             {/if}
         </div>
 
-        <div class="flex items-center">
+        <div class="flex items-center gap-2">
             <!-- Subjects -->
             {#each data.subjectPercs as subject}
                 {#if currentlyEditing != `subject-${subject.subject.name}`}
@@ -303,11 +309,25 @@
             <!-- Add subject -->
             {#if currentlyEditing != 'subject-add'}
                 <div
-                    class="bg-emerald-300 w-[18px] h-[18px] rounded-full relative hover:bg-indigo-300 cursor-pointer ml-2"
+                    class="bg-emerald-300 w-[18px] h-[18px] rounded-full relative hover:bg-indigo-300 cursor-pointer"
+                    onclick={() => {
+                        currentlyEditing = 'subject-add';
+                    }}
                 >
                     <div class="bg-zinc-900 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full"></div>
                     <div class="bg-zinc-900 h-[4px] w-[12px] left-[3px] top-[7px] absolute rounded-full"></div>
                 </div>
+            {:else}
+                <div
+                    contenteditable="true"
+                    oninput={handleInput}
+                    onkeydown={handleKeydown}
+                    class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-48 cursor-text text-indigo-300 text-sm"
+                    use:focusOnCreate
+                ></div>
+                {#if dropdownPosition !== null}
+                    <SubjectDropdown {...dropdownPosition} bind:input={boundVal} bind:dropdownSelected />
+                {/if}
             {/if}
         </div>
     </div>

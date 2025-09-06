@@ -79,6 +79,23 @@ export function updateProject(task: Task, projectName: string) {
     }
 }
 
+export function addSubject(task: Task, subjectName: string) {
+    let found: Subject | null = null;
+    for (const subject of subjects) {
+        if (subject.name == subjectName) {
+            found = subject;
+            break;
+        }
+    }
+
+    if (found !== null) {
+        task.subjectPercs.push({
+            subject: found,
+            percentage: 100,
+        });
+    }
+}
+
 export function updateSubject(task: Task, subjectName: string, newPercentage: number) {
     for (let i = 0; i < task.subjectPercs.length; i++) {
         if (task.subjectPercs[i].subject.name == subjectName) {
