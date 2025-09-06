@@ -98,9 +98,9 @@ const colorEmerald: ColorClass = {
 };
 
 const colorWork: ColorClass = {
-  borderClass: "border-indigo-300",
-  textClass: "text-indigo-300",
-  backgroundClass: "text-indigo-300",
+  borderClass: "border-amber-200",
+  textClass: "text-amber-200",
+  backgroundClass: "text-amber-200",
 };
 
 const categoryWork: Category = { name: "Work", colorClass: colorWork };
@@ -112,38 +112,39 @@ export const projects: Project[] = [
   { name: "Carsforce V2", category: categoryWork },
 ];
 
-const propStatus: Property = { name: "status", category: categoryWork };
-const propPriority: Property = { name: "priority", category: categoryWork };
-const propUrgency: Property = { name: "urgency", category: categoryWork };
-const propDuration: Property = {
-  name: "expectedDuration",
-  category: categoryWork,
-};
+export const properties: Property[] = [
+  { name: "status", category: categoryWork },
+  { name: "priority", category: categoryWork },
+  { name: "urgency", category: categoryWork },
+  { name: "expectedDuration", category: categoryWork },
+];
 
-const valueStatus: PropertyValue = {
-  value: "In Progress",
-  property: propStatus,
-  color: colorRed,
-  xpModifier: 1,
-};
-const valuePriority: PropertyValue = {
-  value: "Crucial",
-  property: propPriority,
-  color: colorRed,
-  xpModifier: 2,
-};
-const valueUrgency: PropertyValue = {
-  value: "This Week",
-  property: propUrgency,
-  color: colorEmerald,
-  xpModifier: 1,
-};
-const valueDuration: PropertyValue = {
-  value: "3 Hrs",
-  property: propDuration,
-  color: colorEmerald,
-  xpModifier: 1,
-};
+export const propertyValues: PropertyValue[] = [
+  {
+    value: "In Progress",
+    property: properties[0],
+    color: colorRed,
+    xpModifier: 1,
+  },
+  {
+    value: "Crucial",
+    property: properties[1],
+    color: colorRed,
+    xpModifier: 2,
+  },
+  {
+    value: "This Week",
+    property: properties[2],
+    color: colorEmerald,
+    xpModifier: 1,
+  },
+  {
+    value: "3 Hrs",
+    property: properties[3],
+    color: colorEmerald,
+    xpModifier: 1,
+  },
+];
 
 const rootSubject: Subject = {
   name: "Engineering",
@@ -159,7 +160,7 @@ export const sampleTask: Task = {
   title: "This Is My First Task",
   description: "The goal of this task is to do a bunch of stuff indeed",
   project: projects[0],
-  propertyValues: [valueStatus, valuePriority, valueUrgency, valueDuration],
+  propertyValues: propertyValues,
   subjectPercs: [subjectPerc],
   activeEffort: 60,
 };

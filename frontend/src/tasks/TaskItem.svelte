@@ -5,7 +5,8 @@
         projects,
         updateProject,
     } from "../api/Objects";
-    import Dropdown from "./Dropdown.svelte";
+    import ProjectDropdown from "./ProjectDropdown.svelte";
+    import PropertyDropdown from "./PropertyDropdown.svelte";
 
     let { data = $bindable() } = $props();
     let xp = $derived(getTaskXP(data));
@@ -17,6 +18,7 @@
 
     let dropdownPosition: { x: number; y: number; w: number } | null =
         $state(null);
+    let dropdownBoundElement: HTMLElement | null = $state(null);
 
     $effect(() => {
         if (dropdownSelected) {
@@ -31,7 +33,7 @@
 
         // to handle dynamic changes in size
         if (currentlyEditing == "project") {
-            updateDropdownPosition(e, false);
+            updateDropdownPositionEvent(e);
         }
     }
 
@@ -47,14 +49,21 @@
         }
     }
 
-    function updateDropdownPosition(e: Event, isInitial: boolean) {
-        const el = e.currentTarget as HTMLElement; // the element with on:click
-        const rect = el.getBoundingClientRect();
+    function updateDropdownPosition() {
+        const rect = dropdownBoundElement.getBoundingClientRect();
+
+        const style = getComputedStyle(dropdownBoundElement);
+        const paddingBottom = parseFloat(style.paddingBottom) || 0;
+
         dropdownPosition = {
             x: Math.round(rect.left),
-            y: Math.round(rect.bottom - (isInitial ? 0 : 8)),
-            w: Math.max(Math.round(rect.width + (isInitial ? 7 : 0)), 192),
+            y: Math.round(rect.bottom - paddingBottom),
+            w: Math.max(Math.round(rect.width), 192),
         };
+    }
+    function updateDropdownPositionEvent(e: Event) {
+        dropdownBoundElement = e.currentTarget as HTMLElement; // the element with on:click
+        updateDropdownPosition();
     }
 
     function saveInput() {
@@ -68,6 +77,7 @@
             updateProject(data, boundVal);
         }
     }
+
     function focusOnCreate(node) {
         node.focus();
 
@@ -78,6 +88,10 @@
         range.collapse(false);
         selection.removeAllRanges();
         selection.addRange(range);
+
+        // changes the bound element to this one
+        dropdownBoundElement = node as HTMLElement; // the element with on:click
+        updateDropdownPosition();
     }
 
     // TODO: this should work even when the element is not focused
@@ -101,7 +115,7 @@
     <div class="text-md font-bold text-emerald-200 flex items-center">
         {#if currentlyEditing != "title"}
             <button
-                class="hover:underline hover:cursor-pointer"
+                class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={() => {
                     currentlyEditing = "title";
                     initBoundStr();
@@ -123,11 +137,11 @@
         <div class="ml-1 mr-1">•</div>
         {#if currentlyEditing != "project"}
             <button
-                class="hover:underline hover:cursor-pointer"
+                class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={(e) => {
                     currentlyEditing = "project";
                     initBoundStr();
-                    updateDropdownPosition(e, true);
+                    updateDropdownPositionEvent(e);
                 }}
             >
                 {data.project.name}
@@ -143,7 +157,7 @@
                 {data.project.name}
             </div>
             {#if dropdownPosition !== null}
-                <Dropdown
+                <ProjectDropdown
                     {...dropdownPosition}
                     bind:input={boundVal}
                     bind:dropdownSelected
@@ -160,7 +174,7 @@
         }}
     >
         {#if currentlyEditing != "description"}
-            <p class="pl-1 pr-1 hover:underline">{data.description}</p>
+            <p class="pl-1 pr-1 hover:text-indigo-300">{data.description}</p>
         {:else}
             <div
                 contenteditable="true"
@@ -177,13 +191,34 @@
     <!-- Properties -->
     <div class="flex gap-2 mb-2">
         {#each data.propertyValues as property}
-            <div
-                class="{property.color.textClass} 
+            {#if currentlyEditing != `property-${property.property.name}`}
+                <div
+                    class="{property.color.textClass} 
                        {property.color.backgroundClass} 
-                       p-1 rounded-md text-sm pl-1.5 pr-1.5"
-            >
-                {property.value}
-            </div>
+                       p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer hover:bg-indigo-300"
+                    onclick={(e) => {
+                        currentlyEditing = `property-${property.property.name}`;
+                        updateDropdownPositionEvent(e);
+                    }}
+                >
+                    {property.value}
+                </div>
+            {:else}
+                <div
+                    class="text-indigo-300 bg-zinc-900 p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer min-w-48"
+                    onclick={(e) => {
+                        currentlyEditing = "";
+                    }}
+                    use:focusOnCreate
+                >
+                    {property.value}
+                </div>
+                <PropertyDropdown
+                    {...dropdownPosition}
+                    selecterProperty={currentlyEditing.split("-")[1]}
+                    bind:dropdownSelected
+                />
+            {/if}
         {/each}
     </div>
 
@@ -193,7 +228,7 @@
         <div class="text-emerald-200 font-bold text-sm">
             {#if currentlyEditing != "activeEffort"}
                 <button
-                    class="hover:underline hover:cursor-pointer"
+                    class="hover:text-indigo-300 hover:cursor-pointer"
                     onclick={() => {
                         currentlyEditing = "activeEffort";
                         initBoundStr();

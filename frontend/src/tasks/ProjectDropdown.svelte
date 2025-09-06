@@ -21,7 +21,7 @@
 </script>
 
 <div
-    class="fixed absolute bg-zinc-900 rounded-b-xl overflow-clip whitespace-nowrapp p-1 flex flex-col"
+    class="fixed absolute bg-zinc-900 rounded-b-md overflow-clip whitespace-nowrapp p-1 flex flex-col"
     style="left: {x}px; top: {y}px; width: {w}px"
 >
     <div class="h-[2px] w-full bg-emerald-900"></div>
