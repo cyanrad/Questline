@@ -4,6 +4,7 @@
         getGold,
         projects,
         updateProject,
+        updateProperty,
     } from "../api/Objects";
     import ProjectDropdown from "./ProjectDropdown.svelte";
     import PropertyDropdown from "./PropertyDropdown.svelte";
@@ -22,7 +23,12 @@
 
     $effect(() => {
         if (dropdownSelected) {
-            updateProject(data, boundVal);
+            if (currentlyEditing == "project") {
+                updateProject(data, boundVal);
+            }
+            if (currentlyEditing.split("-")[0] == "property") {
+                updateProperty(data, currentlyEditing.split("-")[1], boundVal);
+            }
             dropdownSelected = false;
             currentlyEditing = "";
         }
@@ -128,7 +134,7 @@
                 contenteditable="true"
                 oninput={handleInput}
                 onkeydown={handleKeydown}
-                class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-[2rem] cursor-text"
+                class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-[2rem] cursor-text text-indigo-300"
                 use:focusOnCreate
             >
                 {data.title}
@@ -151,7 +157,7 @@
                 contenteditable="true"
                 oninput={handleInput}
                 onkeydown={handleKeydown}
-                class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-48 cursor-text"
+                class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-48 cursor-text text-indigo-300"
                 use:focusOnCreate
             >
                 {data.project.name}
@@ -217,6 +223,7 @@
                     {...dropdownPosition}
                     selecterProperty={currentlyEditing.split("-")[1]}
                     bind:dropdownSelected
+                    bind:input={boundVal}
                 />
             {/if}
         {/each}
@@ -241,7 +248,7 @@
                     contenteditable="true"
                     oninput={handleInput}
                     onkeydown={handleKeydown}
-                    class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-[2rem] cursor-text"
+                    class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-[2rem] cursor-text text-indigo-300"
                     use:focusOnCreate
                 >
                     {data.activeEffort}

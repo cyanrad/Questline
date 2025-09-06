@@ -87,6 +87,28 @@ export function updateProject(task: Task, projectName: string) {
   }
 }
 
+export function updateProperty(
+  task: Task,
+  propertyName: string,
+  value: string,
+) {
+  let found: PropertyValue | null = null;
+  for (const pv of propertyValues) {
+    if (pv.property.name == propertyName && pv.value == value) {
+      found = pv;
+    }
+  }
+
+  if (found === null) return;
+
+  for (let i = 0; i < task.propertyValues.length; i++) {
+    if (propertyName == task.propertyValues[i].property.name) {
+      task.propertyValues[i] = found;
+      break;
+    }
+  }
+}
+
 const colorRed: ColorClass = {
   backgroundClass: "bg-red-200",
   textClass: "text-zinc-900",
@@ -127,6 +149,39 @@ export const propertyValues: PropertyValue[] = [
     xpModifier: 1,
   },
   {
+    value: "To Do",
+    property: properties[0],
+    color: colorEmerald,
+    xpModifier: 1,
+  },
+  {
+    value: "Crucial",
+    property: properties[1],
+    color: colorRed,
+    xpModifier: 2,
+  },
+  {
+    value: "This Week",
+    property: properties[2],
+    color: colorEmerald,
+    xpModifier: 1,
+  },
+  {
+    value: "3 Hrs",
+    property: properties[3],
+    color: colorEmerald,
+    xpModifier: 1,
+  },
+];
+
+export const taskPropertyValues: PropertyValue[] = [
+  {
+    value: "In Progress",
+    property: properties[0],
+    color: colorRed,
+    xpModifier: 1,
+  },
+  {
     value: "Crucial",
     property: properties[1],
     color: colorRed,
@@ -160,7 +215,7 @@ export const sampleTask: Task = {
   title: "This Is My First Task",
   description: "The goal of this task is to do a bunch of stuff indeed",
   project: projects[0],
-  propertyValues: propertyValues,
+  propertyValues: taskPropertyValues,
   subjectPercs: [subjectPerc],
   activeEffort: 60,
 };

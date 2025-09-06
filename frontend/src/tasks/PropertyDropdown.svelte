@@ -20,7 +20,7 @@
 </script>
 
 <div
-    class="fixed absolute bg-zinc-900 rounded-b-md overflow-clip whitespace-nowrapp p-1 flex flex-col"
+    class="fixed absolute bg-zinc-900 rounded-b-md overflow-clip whitespace-nowrapp p-1 flex flex-col gap-1"
     style="left: {x}px; top: {y}px; width: {w}px"
 >
     {#each options as option}
@@ -28,7 +28,7 @@
             class="font-normal text-sm hover:bg-indigo-300 cursor-pointer text-zinc-950 pl-2 pr-2 rounded-md
                     {option.color.backgroundClass}"
             onclick={() => {
-                input = option;
+                input = option.value;
                 dropdownSelected = true;
             }}
         >
