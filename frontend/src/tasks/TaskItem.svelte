@@ -1,5 +1,13 @@
 <script lang="ts">
-    import { getTaskXP, getGold, projects, updateProject, updateProperty, updateSubject } from '../api/Objects';
+    import {
+        getTaskXP,
+        getGold,
+        projects,
+        updateProject,
+        updateProperty,
+        updateSubject,
+        deleteSubject,
+    } from '../api/Objects';
     import ProjectDropdown from './ProjectDropdown.svelte';
     import PropertyDropdown from './PropertyDropdown.svelte';
 
@@ -65,6 +73,11 @@
         } else if (currentlyEditing.split('-')[0] == 'subject') {
             updateSubject(data, currentlyEditing.split('-')[1], Number(boundVal));
         }
+    }
+
+    function deleteSubjectButtonPressed() {
+        deleteSubject(data, currentlyEditing.split('-')[1]);
+        currentlyEditing = '';
     }
 
     function focusOnCreate(node) {
@@ -236,7 +249,11 @@
                     {data.activeEffort}
                 </div>
             {/if}
-            ->
+
+            <!-- -> arrow -->
+            {#if data.subjectPercs.length > 0}
+                -&gt;
+            {/if}
         </div>
 
         <div class="flex items-center">
@@ -256,14 +273,29 @@
                         ({xp[subject.subject.name]} xp)
                     </div>
                 {:else}
-                    <div
-                        contenteditable="true"
-                        oninput={handleInput}
-                        onkeydown={handleKeydown}
-                        class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-10 cursor-text text-indigo-300 text-sm"
-                        use:focusOnCreate
-                    >
-                        {subject.percentage}
+                    <div class="bg-zinc-900 flex items-center rounded-md">
+                        <div
+                            contenteditable="true"
+                            oninput={handleInput}
+                            onkeydown={handleKeydown}
+                            class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-10 cursor-text text-indigo-300 text-sm"
+                            use:focusOnCreate
+                        >
+                            {subject.percentage}
+                        </div>
+                        <div
+                            class="w-[18px] h-[18px] rounded-full relative cursor-pointer ml-2 rotate-45 group"
+                            onclick={() => {
+                                deleteSubjectButtonPressed();
+                            }}
+                        >
+                            <div
+                                class="bg-red-400 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full group-hover:bg-indigo-300"
+                            ></div>
+                            <div
+                                class="bg-red-400 h-[4px] w-[12px] left-[3px] top-[7px] absolute rounded-full group-hover:bg-indigo-300"
+                            ></div>
+                        </div>
                     </div>
                 {/if}
             {/each}

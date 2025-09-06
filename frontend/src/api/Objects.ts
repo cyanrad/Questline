@@ -88,6 +88,15 @@ export function updateSubject(task: Task, subjectName: string, newPercentage: nu
     }
 }
 
+export function deleteSubject(task: Task, subjectName: string) {
+    for (let i = 0; i < task.subjectPercs.length; i++) {
+        if (task.subjectPercs[i].subject.name == subjectName) {
+            task.subjectPercs.splice(i, 1);
+            break;
+        }
+    }
+}
+
 export function updateProperty(task: Task, propertyName: string, value: string) {
     let found: PropertyValue | null = null;
     for (const pv of propertyValues) {
