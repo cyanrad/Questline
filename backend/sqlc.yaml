@@ -1,0 +1,15 @@
+version: '2'
+sql:
+    - engine: 'sqlite'
+      queries: 'queries/'
+      schema: 'schema/'
+      gen:
+          go:
+              package: 'db'
+              out: 'db'
+              # return type from queries will be pointers rather than sql.Null...
+              emit_pointers_for_null_types: true
+              # we want the JSON tags so we can easily marshal the data when responding to API req
+              emit_json_tags: true
+              # more compatible with typescript
+              json_tags_case_style: 'camel'

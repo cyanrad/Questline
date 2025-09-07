@@ -14,12 +14,16 @@
 </script>
 
 <main>
-    <Header {activeTab} />
-    <div class="h-8"></div>
+    <div class="sticky top-0 max-w-full">
+        <Header bind:activeTab />
+        <div class="h-8"></div>
+    </div>
 
     <div class="w-[95vw] mx-auto">
         {#if activeTab == 1}
             <TasksPage bind:tasksData />
+        {:else}
+            <div></div>
         {/if}
     </div>
 </main>
