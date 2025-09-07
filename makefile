@@ -12,6 +12,7 @@ build-frontend:
 	cd ./frontend && pnpm vite build --outDir ../files/dist/
 
 build-db:
+	cd ./backend && sqlc generate
 	sqlite3 ./files/database.db < ./backend/schema/schema.sql
 
 build-all:
@@ -33,10 +34,10 @@ build-backend-windows:
 
 clean-run:
 	$(MAKE) build-all
-	cd ./backend && go run .
+	cd ./backend && go run . -media-path=../files
 
 run:
-	cd ./backend && go run .
+	cd ./backend && go run . -media-path=../files
 
 build-win-on-linux:
 	$(MAKE) build-all

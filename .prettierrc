@@ -2,6 +2,6 @@
     "tabWidth": 4,
     "printWidth": 120,
     "semi": true,
-    "singleQuote": true,
+    "doubleQuote": true,
     "trailingComma": "es5"
 }

@@ -1,16 +1,25 @@
 <script lang="ts">
     // styles
-    import './app.css';
+    import "./app.css";
+
+    import { onMount } from "svelte";
 
     // components
-    import Header from './Header.svelte';
-    import TasksPage from './tasks/TasksPage.svelte';
+    import Header from "./Header.svelte";
+    import TasksPage from "./tasks/TasksPage.svelte";
 
     // api
-    import { sampleTask, type Task } from './api/Objects';
+    import { initTestingData, sampleTask, type Task } from "./api/Objects";
+    import { setGlobalColorClasses } from "./api/ColorClasses";
+
+    onMount(async () => {
+        await setGlobalColorClasses();
+        initTestingData();
+        tasksData = [sampleTask];
+    });
 
     let activeTab: number = $state(1);
-    let tasksData: Task[] = $state([sampleTask]);
+    let tasksData: Task[] | null = $state(null);
 </script>
 
 <main>

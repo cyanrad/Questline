@@ -1,3 +1,5 @@
+import { colorClasses } from "./ColorClasses";
+
 export interface ColorClass {
     backgroundClass?: string;
     textClass?: string;
@@ -132,110 +134,84 @@ export function updateProperty(task: Task, propertyName: string, value: string) 
     }
 }
 
-const colorRed: ColorClass = {
-    backgroundClass: 'bg-red-200',
-    textClass: 'text-zinc-900',
-};
+export let projects: Project[];
+export let properties: Property[];
+export let propertyValues: PropertyValue[];
+export let taskPropertyValues: PropertyValue[];
+export let subjects: Subject[];
+export let sampleTask: Task;
 
-const colorEmerald: ColorClass = {
-    backgroundClass: 'bg-emerald-200',
-    textClass: 'text-zinc-900',
-};
+export function initTestingData() {
+    const colorWork: ColorClass = {
+        borderClass: "border-amber-200",
+        textClass: "text-amber-200",
+        backgroundClass: "text-amber-200",
+    };
 
-const colorWork: ColorClass = {
-    borderClass: 'border-amber-200',
-    textClass: 'text-amber-200',
-    backgroundClass: 'text-amber-200',
-};
+    const categoryWork: Category = { name: "Work", colorClass: colorWork };
 
-const categoryWork: Category = { name: 'Work', colorClass: colorWork };
+    projects = [
+        { name: "Project Alpha", category: categoryWork },
+        { name: "Project Beta", category: categoryWork },
+        { name: "Project Gamma", category: categoryWork },
+        { name: "Carsforce V2", category: categoryWork },
+    ];
 
-export const projects: Project[] = [
-    { name: 'Project Alpha', category: categoryWork },
-    { name: 'Project Beta', category: categoryWork },
-    { name: 'Project Gamma', category: categoryWork },
-    { name: 'Carsforce V2', category: categoryWork },
-];
+    properties = [
+        { name: "status", category: categoryWork },
+        { name: "priority", category: categoryWork },
+        { name: "urgency", category: categoryWork },
+        { name: "expectedDuration", category: categoryWork },
+    ];
 
-export const properties: Property[] = [
-    { name: 'status', category: categoryWork },
-    { name: 'priority', category: categoryWork },
-    { name: 'urgency', category: categoryWork },
-    { name: 'expectedDuration', category: categoryWork },
-];
+    propertyValues = [
+        {
+            value: "In Progress",
+            property: properties[0],
+            color: colorClasses[0],
+            xpModifier: 1,
+        },
+        {
+            value: "To Do",
+            property: properties[0],
+            color: colorClasses[2],
+            xpModifier: 1,
+        },
+        {
+            value: "Crucial",
+            property: properties[1],
+            color: colorClasses[1],
+            xpModifier: 2,
+        },
+        {
+            value: "This Week",
+            property: properties[2],
+            color: colorClasses[3],
+            xpModifier: 1,
+        },
+        {
+            value: "3 Hrs",
+            property: properties[3],
+            color: colorClasses[2],
+            xpModifier: 1,
+        },
+    ];
 
-export const propertyValues: PropertyValue[] = [
-    {
-        value: 'In Progress',
-        property: properties[0],
-        color: colorRed,
-        xpModifier: 1,
-    },
-    {
-        value: 'To Do',
-        property: properties[0],
-        color: colorEmerald,
-        xpModifier: 1,
-    },
-    {
-        value: 'Crucial',
-        property: properties[1],
-        color: colorRed,
-        xpModifier: 2,
-    },
-    {
-        value: 'This Week',
-        property: properties[2],
-        color: colorEmerald,
-        xpModifier: 1,
-    },
-    {
-        value: '3 Hrs',
-        property: properties[3],
-        color: colorEmerald,
-        xpModifier: 1,
-    },
-];
+    taskPropertyValues = [propertyValues[0], propertyValues[2], propertyValues[3], propertyValues[4]];
 
-export const taskPropertyValues: PropertyValue[] = [
-    {
-        value: 'In Progress',
-        property: properties[0],
-        color: colorRed,
-        xpModifier: 1,
-    },
-    {
-        value: 'Crucial',
-        property: properties[1],
-        color: colorRed,
-        xpModifier: 2,
-    },
-    {
-        value: 'This Week',
-        property: properties[2],
-        color: colorEmerald,
-        xpModifier: 1,
-    },
-    {
-        value: '3 Hrs',
-        property: properties[3],
-        color: colorEmerald,
-        xpModifier: 1,
-    },
-];
+    subjects = [
+        { name: "Engineering", parentSubject: null as any },
+        { name: "Cooking", parentSubject: null as any },
+    ];
 
-export const subjects: Subject[] = [
-    { name: 'Engineering', parentSubject: null as any },
-    { name: 'Cooking', parentSubject: null as any },
-];
+    const subjectPerc = { subject: subjects[0], percentage: 100 };
 
-const subjectPerc: SubjectPerc = { subject: subjects[0], percentage: 100 };
-
-export const sampleTask: Task = {
-    title: 'This Is My First Task',
-    description: 'The goal of this task is to do a bunch of stuff indeed',
-    project: projects[0],
-    propertyValues: taskPropertyValues,
-    subjectPercs: [subjectPerc],
-    activeEffort: 60,
-};
+    sampleTask = {
+        title: "This Is My First Task",
+        description: "The goal of this task is to do a bunch of stuff indeed",
+        project: projects[0],
+        propertyValues: taskPropertyValues,
+        subjectPercs: [subjectPerc],
+        activeEffort: 60,
+    };
+}

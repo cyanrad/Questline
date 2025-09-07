@@ -23,13 +23,18 @@ func main() {
 	defer database.Conn.Close()
 	util.Log.Info("Connected to database")
 
+	err := ingestColors(&database)
+	if err != nil {
+		util.Log.Fatal(err)
+	}
+
 	ctx := context.Background()
 	runServer(ctx, database.Queries)
 }
 
 func runServer(ctx context.Context, queries *db.Queries) {
 	e := echo.New()
-	_ = CreateAPI(queries) // should be "a"
+	a := CreateAPI(queries)
 
 	// TODO: this should be updated with the server's domain at some point
 	e.Use(middleware.CORS())
@@ -38,7 +43,7 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	e.Static("/", util.FRONTEND_PATH)
 
 	// Serving basically all the data.
-	// e.GET("/:resource/:id/:media", a.serveResourceMedia)
+	e.GET("/color-classes", a.getColorClasses)
 
 	// starting server with logging
 	fmt.Println("Starting XP :)")
