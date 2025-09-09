@@ -1,15 +1,7 @@
-CREATE TABLE color_classes (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    background_class TEXT,
-    text_class TEXT,
-    border_class TEXT
-);
-
 CREATE TABLE categories (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    color_class_id INTEGER,
-    FOREIGN KEY (color_class_id) REFERENCES color_classes(id)
+    color TEXT NOT NULL
 );
 
 CREATE TABLE projects (
@@ -30,10 +22,9 @@ CREATE TABLE property_values (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     value TEXT NOT NULL,
     property_id INTEGER NOT NULL,
-    color_class_id INTEGER,
+    color TEXT NOT NULL,
     xp_modifier REAL NOT NULL,
-    FOREIGN KEY (property_id) REFERENCES properties(id),
-    FOREIGN KEY (color_class_id) REFERENCES color_classes(id)
+    FOREIGN KEY (property_id) REFERENCES properties(id)
 );
 
 CREATE TABLE subjects (

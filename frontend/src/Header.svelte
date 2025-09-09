@@ -1,11 +1,11 @@
 <script lang="ts">
     let { activeTab = $bindable() } = $props();
 
-    const activeTextStyle = 'text-emerald-300';
+    const activeTextStyle = "text-emerald-300";
 </script>
 
 <div
-    class="max-w-full h-[50px] rounded-b-2xl bg-zinc-800 border-b-emerald-300 border-l-emerald-200 border-r-emerald-200 border-l-2 border-r-2 border-b-3 flex justify-center gap-x-12 text-zinc-300 text-sm"
+    class="max-w-full h-[50px] rounded-b-2xl bg-zinc-800 border-b-emerald-300 border-l-emerald-200 border-r-emerald-200 border-l-2 border-r-2 border-b-3 flex justify-center gap-x-12 text-zinc-300 text-sm z-40"
 >
     <button
         class="{activeTab == 1 ? activeTextStyle : ''} cursor-pointer hover:text-indigo-300"

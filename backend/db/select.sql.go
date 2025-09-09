@@ -9,42 +9,374 @@ import (
 	"context"
 )
 
-const getColorClass = `-- name: GetColorClass :one
-SELECT id, background_class, text_class, border_class FROM color_classes
-WHERE id = ?
+const getCategoryByID = `-- name: GetCategoryByID :one
+SELECT id, name, color FROM categories WHERE id = ?
 `
 
-func (q *Queries) GetColorClass(ctx context.Context, id int64) (ColorClass, error) {
-	row := q.db.QueryRowContext(ctx, getColorClass, id)
-	var i ColorClass
+func (q *Queries) GetCategoryByID(ctx context.Context, id int64) (Category, error) {
+	row := q.db.QueryRowContext(ctx, getCategoryByID, id)
+	var i Category
+	err := row.Scan(&i.ID, &i.Name, &i.Color)
+	return i, err
+}
+
+const getLevelByID = `-- name: GetLevelByID :one
+SELECT id, subject_id, xp FROM level WHERE id = ?
+`
+
+func (q *Queries) GetLevelByID(ctx context.Context, id int64) (Level, error) {
+	row := q.db.QueryRowContext(ctx, getLevelByID, id)
+	var i Level
+	err := row.Scan(&i.ID, &i.SubjectID, &i.Xp)
+	return i, err
+}
+
+const getProjectByID = `-- name: GetProjectByID :one
+SELECT id, name, category_id FROM projects WHERE id = ?
+`
+
+func (q *Queries) GetProjectByID(ctx context.Context, id int64) (Project, error) {
+	row := q.db.QueryRowContext(ctx, getProjectByID, id)
+	var i Project
+	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	return i, err
+}
+
+const getPropertyByID = `-- name: GetPropertyByID :one
+SELECT id, name, category_id FROM properties WHERE id = ?
+`
+
+func (q *Queries) GetPropertyByID(ctx context.Context, id int64) (Property, error) {
+	row := q.db.QueryRowContext(ctx, getPropertyByID, id)
+	var i Property
+	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	return i, err
+}
+
+const getPropertyValueByID = `-- name: GetPropertyValueByID :one
+SELECT id, value, property_id, color, xp_modifier FROM property_values WHERE id = ?
+`
+
+func (q *Queries) GetPropertyValueByID(ctx context.Context, id int64) (PropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, getPropertyValueByID, id)
+	var i PropertyValue
 	err := row.Scan(
 		&i.ID,
-		&i.BackgroundClass,
-		&i.TextClass,
-		&i.BorderClass,
+		&i.Value,
+		&i.PropertyID,
+		&i.Color,
+		&i.XpModifier,
 	)
 	return i, err
 }
 
-const listColorClasses = `-- name: ListColorClasses :many
-SELECT id, background_class, text_class, border_class FROM color_classes
-ORDER BY id
+const getSubjectByID = `-- name: GetSubjectByID :one
+SELECT id, name, parent_subject_id FROM subjects WHERE id = ?
 `
 
-func (q *Queries) ListColorClasses(ctx context.Context) ([]ColorClass, error) {
-	rows, err := q.db.QueryContext(ctx, listColorClasses)
+func (q *Queries) GetSubjectByID(ctx context.Context, id int64) (Subject, error) {
+	row := q.db.QueryRowContext(ctx, getSubjectByID, id)
+	var i Subject
+	err := row.Scan(&i.ID, &i.Name, &i.ParentSubjectID)
+	return i, err
+}
+
+const getSubjectPercByID = `-- name: GetSubjectPercByID :one
+SELECT id, task_id, subject_id, percentage FROM subject_percs WHERE id = ?
+`
+
+func (q *Queries) GetSubjectPercByID(ctx context.Context, id int64) (SubjectPerc, error) {
+	row := q.db.QueryRowContext(ctx, getSubjectPercByID, id)
+	var i SubjectPerc
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.SubjectID,
+		&i.Percentage,
+	)
+	return i, err
+}
+
+const getTaskByID = `-- name: GetTaskByID :one
+SELECT id, title, description, project_id, active_effort FROM tasks WHERE id = ?
+`
+
+func (q *Queries) GetTaskByID(ctx context.Context, id int64) (Task, error) {
+	row := q.db.QueryRowContext(ctx, getTaskByID, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.ProjectID,
+		&i.ActiveEffort,
+	)
+	return i, err
+}
+
+const getTaskPropertyValue = `-- name: GetTaskPropertyValue :one
+SELECT task_id, property_value_id FROM task_property_values
+WHERE task_id = ? AND property_value_id = ?
+`
+
+type GetTaskPropertyValueParams struct {
+	TaskID          int64 `json:"taskId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
+func (q *Queries) GetTaskPropertyValue(ctx context.Context, arg GetTaskPropertyValueParams) (TaskPropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, getTaskPropertyValue, arg.TaskID, arg.PropertyValueID)
+	var i TaskPropertyValue
+	err := row.Scan(&i.TaskID, &i.PropertyValueID)
+	return i, err
+}
+
+const listCategories = `-- name: ListCategories :many
+SELECT id, name, color FROM categories
+`
+
+func (q *Queries) ListCategories(ctx context.Context) ([]Category, error) {
+	rows, err := q.db.QueryContext(ctx, listCategories)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []ColorClass
+	var items []Category
 	for rows.Next() {
-		var i ColorClass
+		var i Category
+		if err := rows.Scan(&i.ID, &i.Name, &i.Color); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listLevels = `-- name: ListLevels :many
+SELECT id, subject_id, xp FROM level
+`
+
+func (q *Queries) ListLevels(ctx context.Context) ([]Level, error) {
+	rows, err := q.db.QueryContext(ctx, listLevels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Level
+	for rows.Next() {
+		var i Level
+		if err := rows.Scan(&i.ID, &i.SubjectID, &i.Xp); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProjects = `-- name: ListProjects :many
+SELECT id, name, category_id FROM projects
+`
+
+func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
+	rows, err := q.db.QueryContext(ctx, listProjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Project
+	for rows.Next() {
+		var i Project
+		if err := rows.Scan(&i.ID, &i.Name, &i.CategoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listProperties = `-- name: ListProperties :many
+SELECT id, name, category_id FROM properties
+`
+
+func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
+	rows, err := q.db.QueryContext(ctx, listProperties)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Property
+	for rows.Next() {
+		var i Property
+		if err := rows.Scan(&i.ID, &i.Name, &i.CategoryID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listPropertyValues = `-- name: ListPropertyValues :many
+SELECT id, value, property_id, color, xp_modifier FROM property_values
+`
+
+func (q *Queries) ListPropertyValues(ctx context.Context) ([]PropertyValue, error) {
+	rows, err := q.db.QueryContext(ctx, listPropertyValues)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PropertyValue
+	for rows.Next() {
+		var i PropertyValue
 		if err := rows.Scan(
 			&i.ID,
-			&i.BackgroundClass,
-			&i.TextClass,
-			&i.BorderClass,
+			&i.Value,
+			&i.PropertyID,
+			&i.Color,
+			&i.XpModifier,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubjectPercs = `-- name: ListSubjectPercs :many
+SELECT id, task_id, subject_id, percentage FROM subject_percs
+`
+
+func (q *Queries) ListSubjectPercs(ctx context.Context) ([]SubjectPerc, error) {
+	rows, err := q.db.QueryContext(ctx, listSubjectPercs)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []SubjectPerc
+	for rows.Next() {
+		var i SubjectPerc
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.SubjectID,
+			&i.Percentage,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listSubjects = `-- name: ListSubjects :many
+SELECT id, name, parent_subject_id FROM subjects
+`
+
+func (q *Queries) ListSubjects(ctx context.Context) ([]Subject, error) {
+	rows, err := q.db.QueryContext(ctx, listSubjects)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Subject
+	for rows.Next() {
+		var i Subject
+		if err := rows.Scan(&i.ID, &i.Name, &i.ParentSubjectID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskPropertyValues = `-- name: ListTaskPropertyValues :many
+SELECT task_id, property_value_id FROM task_property_values
+`
+
+func (q *Queries) ListTaskPropertyValues(ctx context.Context) ([]TaskPropertyValue, error) {
+	rows, err := q.db.QueryContext(ctx, listTaskPropertyValues)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskPropertyValue
+	for rows.Next() {
+		var i TaskPropertyValue
+		if err := rows.Scan(&i.TaskID, &i.PropertyValueID); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasks = `-- name: ListTasks :many
+SELECT id, title, description, project_id, active_effort FROM tasks
+`
+
+func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, listTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Description,
+			&i.ProjectID,
+			&i.ActiveEffort,
 		); err != nil {
 			return nil, err
 		}

@@ -9,11 +9,89 @@ import (
 	"context"
 )
 
-const clearColorClasses = `-- name: ClearColorClasses :exec
-DELETE FROM color_classes
+const deleteCategory = `-- name: DeleteCategory :exec
+DELETE FROM categories WHERE id = ?
 `
 
-func (q *Queries) ClearColorClasses(ctx context.Context) error {
-	_, err := q.db.ExecContext(ctx, clearColorClasses)
+func (q *Queries) DeleteCategory(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteCategory, id)
+	return err
+}
+
+const deleteLevel = `-- name: DeleteLevel :exec
+DELETE FROM level WHERE id = ?
+`
+
+func (q *Queries) DeleteLevel(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteLevel, id)
+	return err
+}
+
+const deleteProject = `-- name: DeleteProject :exec
+DELETE FROM projects WHERE id = ?
+`
+
+func (q *Queries) DeleteProject(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteProject, id)
+	return err
+}
+
+const deleteProperty = `-- name: DeleteProperty :exec
+DELETE FROM properties WHERE id = ?
+`
+
+func (q *Queries) DeleteProperty(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteProperty, id)
+	return err
+}
+
+const deletePropertyValue = `-- name: DeletePropertyValue :exec
+DELETE FROM property_values WHERE id = ?
+`
+
+func (q *Queries) DeletePropertyValue(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deletePropertyValue, id)
+	return err
+}
+
+const deleteSubject = `-- name: DeleteSubject :exec
+DELETE FROM subjects WHERE id = ?
+`
+
+func (q *Queries) DeleteSubject(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSubject, id)
+	return err
+}
+
+const deleteSubjectPerc = `-- name: DeleteSubjectPerc :exec
+DELETE FROM subject_percs WHERE id = ?
+`
+
+func (q *Queries) DeleteSubjectPerc(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteSubjectPerc, id)
+	return err
+}
+
+const deleteTask = `-- name: DeleteTask :exec
+DELETE FROM tasks WHERE id = ?
+`
+
+func (q *Queries) DeleteTask(ctx context.Context, id int64) error {
+	_, err := q.db.ExecContext(ctx, deleteTask, id)
+	return err
+}
+
+const deleteTaskPropertyValue = `-- name: DeleteTaskPropertyValue :exec
+DELETE FROM task_property_values
+WHERE task_id = ? AND property_value_id = ?
+`
+
+type DeleteTaskPropertyValueParams struct {
+	TaskID          int64 `json:"taskId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
+func (q *Queries) DeleteTaskPropertyValue(ctx context.Context, arg DeleteTaskPropertyValueParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTaskPropertyValue, arg.TaskID, arg.PropertyValueID)
 	return err
 }

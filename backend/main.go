@@ -23,11 +23,6 @@ func main() {
 	defer database.Conn.Close()
 	util.Log.Info("Connected to database")
 
-	err := ingestColors(&database)
-	if err != nil {
-		util.Log.Fatal(err)
-	}
-
 	ctx := context.Background()
 	runServer(ctx, database.Queries)
 }
@@ -43,7 +38,9 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	e.Static("/", util.FRONTEND_PATH)
 
 	// Serving basically all the data.
-	e.GET("/color-classes", a.getColorClasses)
+	e.GET("/categories", a.getCategories)
+	e.POST("/categories", a.postCategory)
+	e.PUT("/categories/:id", a.putCategory)
 
 	// starting server with logging
 	fmt.Println("Starting XP :)")

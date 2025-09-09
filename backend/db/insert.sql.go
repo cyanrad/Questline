@@ -9,18 +9,196 @@ import (
 	"context"
 )
 
-const createColorClass = `-- name: CreateColorClass :exec
-INSERT INTO color_classes (background_class, text_class, border_class)
-VALUES (?, ?, ?)
+const createCategory = `-- name: CreateCategory :one
+INSERT INTO categories (name, color)
+VALUES (?, ?)
+RETURNING id, name, color
 `
 
-type CreateColorClassParams struct {
-	BackgroundClass *string `json:"backgroundClass"`
-	TextClass       *string `json:"textClass"`
-	BorderClass     *string `json:"borderClass"`
+type CreateCategoryParams struct {
+	Name  string `json:"name"`
+	Color string `json:"color"`
 }
 
-func (q *Queries) CreateColorClass(ctx context.Context, arg CreateColorClassParams) error {
-	_, err := q.db.ExecContext(ctx, createColorClass, arg.BackgroundClass, arg.TextClass, arg.BorderClass)
-	return err
+func (q *Queries) CreateCategory(ctx context.Context, arg CreateCategoryParams) (Category, error) {
+	row := q.db.QueryRowContext(ctx, createCategory, arg.Name, arg.Color)
+	var i Category
+	err := row.Scan(&i.ID, &i.Name, &i.Color)
+	return i, err
+}
+
+const createLevel = `-- name: CreateLevel :one
+INSERT INTO level (subject_id, xp)
+VALUES (?, ?)
+RETURNING id, subject_id, xp
+`
+
+type CreateLevelParams struct {
+	SubjectID int64 `json:"subjectId"`
+	Xp        int64 `json:"xp"`
+}
+
+func (q *Queries) CreateLevel(ctx context.Context, arg CreateLevelParams) (Level, error) {
+	row := q.db.QueryRowContext(ctx, createLevel, arg.SubjectID, arg.Xp)
+	var i Level
+	err := row.Scan(&i.ID, &i.SubjectID, &i.Xp)
+	return i, err
+}
+
+const createProject = `-- name: CreateProject :one
+INSERT INTO projects (name, category_id)
+VALUES (?, ?)
+RETURNING id, name, category_id
+`
+
+type CreateProjectParams struct {
+	Name       string `json:"name"`
+	CategoryID *int64 `json:"categoryId"`
+}
+
+func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (Project, error) {
+	row := q.db.QueryRowContext(ctx, createProject, arg.Name, arg.CategoryID)
+	var i Project
+	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	return i, err
+}
+
+const createProperty = `-- name: CreateProperty :one
+INSERT INTO properties (name, category_id)
+VALUES (?, ?)
+RETURNING id, name, category_id
+`
+
+type CreatePropertyParams struct {
+	Name       string `json:"name"`
+	CategoryID *int64 `json:"categoryId"`
+}
+
+func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (Property, error) {
+	row := q.db.QueryRowContext(ctx, createProperty, arg.Name, arg.CategoryID)
+	var i Property
+	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	return i, err
+}
+
+const createPropertyValue = `-- name: CreatePropertyValue :one
+INSERT INTO property_values (value, property_id, color, xp_modifier)
+VALUES (?, ?, ?, ?)
+RETURNING id, value, property_id, color, xp_modifier
+`
+
+type CreatePropertyValueParams struct {
+	Value      string  `json:"value"`
+	PropertyID int64   `json:"propertyId"`
+	Color      string  `json:"color"`
+	XpModifier float64 `json:"xpModifier"`
+}
+
+func (q *Queries) CreatePropertyValue(ctx context.Context, arg CreatePropertyValueParams) (PropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, createPropertyValue,
+		arg.Value,
+		arg.PropertyID,
+		arg.Color,
+		arg.XpModifier,
+	)
+	var i PropertyValue
+	err := row.Scan(
+		&i.ID,
+		&i.Value,
+		&i.PropertyID,
+		&i.Color,
+		&i.XpModifier,
+	)
+	return i, err
+}
+
+const createSubject = `-- name: CreateSubject :one
+INSERT INTO subjects (name, parent_subject_id)
+VALUES (?, ?)
+RETURNING id, name, parent_subject_id
+`
+
+type CreateSubjectParams struct {
+	Name            string `json:"name"`
+	ParentSubjectID *int64 `json:"parentSubjectId"`
+}
+
+func (q *Queries) CreateSubject(ctx context.Context, arg CreateSubjectParams) (Subject, error) {
+	row := q.db.QueryRowContext(ctx, createSubject, arg.Name, arg.ParentSubjectID)
+	var i Subject
+	err := row.Scan(&i.ID, &i.Name, &i.ParentSubjectID)
+	return i, err
+}
+
+const createSubjectPerc = `-- name: CreateSubjectPerc :one
+INSERT INTO subject_percs (task_id, subject_id, percentage)
+VALUES (?, ?, ?)
+RETURNING id, task_id, subject_id, percentage
+`
+
+type CreateSubjectPercParams struct {
+	TaskID     int64   `json:"taskId"`
+	SubjectID  int64   `json:"subjectId"`
+	Percentage float64 `json:"percentage"`
+}
+
+func (q *Queries) CreateSubjectPerc(ctx context.Context, arg CreateSubjectPercParams) (SubjectPerc, error) {
+	row := q.db.QueryRowContext(ctx, createSubjectPerc, arg.TaskID, arg.SubjectID, arg.Percentage)
+	var i SubjectPerc
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.SubjectID,
+		&i.Percentage,
+	)
+	return i, err
+}
+
+const createTask = `-- name: CreateTask :one
+INSERT INTO tasks (title, description, project_id, active_effort)
+VALUES (?, ?, ?, ?)
+RETURNING id, title, description, project_id, active_effort
+`
+
+type CreateTaskParams struct {
+	Title        string  `json:"title"`
+	Description  *string `json:"description"`
+	ProjectID    *int64  `json:"projectId"`
+	ActiveEffort float64 `json:"activeEffort"`
+}
+
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) (Task, error) {
+	row := q.db.QueryRowContext(ctx, createTask,
+		arg.Title,
+		arg.Description,
+		arg.ProjectID,
+		arg.ActiveEffort,
+	)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Description,
+		&i.ProjectID,
+		&i.ActiveEffort,
+	)
+	return i, err
+}
+
+const createTaskPropertyValue = `-- name: CreateTaskPropertyValue :one
+INSERT INTO task_property_values (task_id, property_value_id)
+VALUES (?, ?)
+RETURNING task_id, property_value_id
+`
+
+type CreateTaskPropertyValueParams struct {
+	TaskID          int64 `json:"taskId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
+func (q *Queries) CreateTaskPropertyValue(ctx context.Context, arg CreateTaskPropertyValueParams) (TaskPropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, createTaskPropertyValue, arg.TaskID, arg.PropertyValueID)
+	var i TaskPropertyValue
+	err := row.Scan(&i.TaskID, &i.PropertyValueID)
+	return i, err
 }

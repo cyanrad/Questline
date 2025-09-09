@@ -5,16 +5,9 @@
 package db
 
 type Category struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name"`
-	ColorClassID *int64 `json:"colorClassId"`
-}
-
-type ColorClass struct {
-	ID              int64   `json:"id"`
-	BackgroundClass *string `json:"backgroundClass"`
-	TextClass       *string `json:"textClass"`
-	BorderClass     *string `json:"borderClass"`
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
 }
 
 type Level struct {
@@ -36,11 +29,11 @@ type Property struct {
 }
 
 type PropertyValue struct {
-	ID           int64   `json:"id"`
-	Value        string  `json:"value"`
-	PropertyID   int64   `json:"propertyId"`
-	ColorClassID *int64  `json:"colorClassId"`
-	XpModifier   float64 `json:"xpModifier"`
+	ID         int64   `json:"id"`
+	Value      string  `json:"value"`
+	PropertyID int64   `json:"propertyId"`
+	Color      string  `json:"color"`
+	XpModifier float64 `json:"xpModifier"`
 }
 
 type Subject struct {

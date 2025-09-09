@@ -1,13 +1,13 @@
 <script lang="ts">
-    import { subjects } from '../api/Objects';
+    import { subjects_test_data } from "../api/Objects";
 
     let { x, y, w, input = $bindable(), dropdownSelected = $bindable() } = $props();
 
     let options = $derived.by(() => {
         let tmp = [];
-        for (let i = 0; i < subjects.length || tmp.length == 5; i++) {
-            if (subjects[i].name.includes(input.trim())) {
-                tmp.push(subjects[i].name);
+        for (let i = 0; i < subjects_test_data.length || tmp.length == 5; i++) {
+            if (subjects_test_data[i].name.includes(input.trim())) {
+                tmp.push(subjects_test_data[i].name);
             }
         }
         return tmp;
