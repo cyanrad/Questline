@@ -9,20 +9,17 @@
     import TasksPage from "./tasks/TasksPage.svelte";
 
     // api
-    import { initTestingData, sampleTask, type Task } from "./api/Objects";
+    import { type Task } from "./api/Objects";
     import ConfigPage from "./config/ConfigPage.svelte";
     import { setGlobalCategories } from "./api/Globals.svelte";
     import { getCategories } from "./api/Categories";
 
     onMount(async () => {
         setGlobalCategories(await getCategories());
-
-        initTestingData();
-        tasksData = [sampleTask];
     });
 
     let activeTab: number = $state(4);
-    let tasksData: Task[] | null = $state(null);
+    let tasksData: Task[] = $state([]);
 </script>
 
 <main>
