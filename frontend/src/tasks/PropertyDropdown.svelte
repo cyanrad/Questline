@@ -1,8 +1,10 @@
 <script lang="ts">
-    import { projects, type PropertyValue, propertyValues } from "../api/Objects";
+    import { type PropertyValue } from "../api/Objects";
 
     let { x, y, w, selecterProperty, input = $bindable(), dropdownSelected = $bindable() } = $props();
 
+    let propertyValues = [];
+    let projects = [];
     let options = $derived.by(() => propertyValues.filter((p) => p.property.name === selecterProperty));
 </script>
 

@@ -1,49 +1,47 @@
 <script lang="ts">
-    import {
-        getTaskXP,
-        getGold,
-        projects,
-        updateProject,
-        updateProperty,
-        updateSubject,
-        deleteSubject,
-        addSubject,
-    } from '../api/Objects';
-    import ProjectDropdown from './ProjectDropdown.svelte';
-    import PropertyDropdown from './PropertyDropdown.svelte';
-    import SubjectDropdown from './SubjectDropdown.svelte';
+    import { getTaskXP, getGold } from "../api/Objects";
+    import ProjectDropdown from "./ProjectDropdown.svelte";
+    import PropertyDropdown from "./PropertyDropdown.svelte";
+    import SubjectDropdown from "./SubjectDropdown.svelte";
 
     let { data = $bindable() } = $props();
     let xp = $derived(getTaskXP(data));
     let gold = $derived(getGold(data));
 
-    let currentlyEditing = $state('');
-    let boundVal = $state('');
+    let currentlyEditing = $state("");
+    let boundVal = $state("");
     let dropdownSelected: boolean = $state(false);
 
     let dropdownPosition: { x: number; y: number; w: number } | null = $state(null);
     let dropdownBoundElement: HTMLElement | null = $state(null);
 
+    let projects = [];
+    function updateProject(var1, var2) {}
+    function updateProperty(var1, var2, var3) {}
+    function updateSubject(var1, var2, var3) {}
+    function deleteSubject(var1, var2) {}
+    function addSubject(var1, var2) {}
+
     $effect(() => {
         if (dropdownSelected) {
-            if (currentlyEditing == 'project') {
+            if (currentlyEditing == "project") {
                 updateProject(data, boundVal);
-            } else if (currentlyEditing.split('-')[0] == 'property') {
-                updateProperty(data, currentlyEditing.split('-')[1], boundVal);
-            } else if (currentlyEditing == 'subject-add') {
+            } else if (currentlyEditing.split("-")[0] == "property") {
+                updateProperty(data, currentlyEditing.split("-")[1], boundVal);
+            } else if (currentlyEditing == "subject-add") {
                 addSubject(data, boundVal);
             }
 
             dropdownSelected = false;
-            currentlyEditing = '';
+            currentlyEditing = "";
         }
     });
 
     function handleInput(e: Event) {
-        boundVal = (e.currentTarget as HTMLElement).textContent || '';
+        boundVal = (e.currentTarget as HTMLElement).textContent || "";
 
         // to handle dynamic changes in size
-        if (currentlyEditing == 'project') {
+        if (currentlyEditing == "project") {
             updateDropdownPositionEvent(e);
         }
     }
@@ -66,24 +64,24 @@
     }
 
     function saveInput() {
-        if (currentlyEditing == 'title') {
+        if (currentlyEditing == "title") {
             data.title = boundVal;
-        } else if (currentlyEditing == 'description') {
+        } else if (currentlyEditing == "description") {
             data.description = boundVal;
-        } else if (currentlyEditing == 'activeEffort') {
+        } else if (currentlyEditing == "activeEffort") {
             data.activeEffort = Number(boundVal);
-        } else if (currentlyEditing == 'project') {
+        } else if (currentlyEditing == "project") {
             updateProject(data, boundVal);
-        } else if (currentlyEditing.split('-')[0] == 'subject') {
-            updateSubject(data, currentlyEditing.split('-')[1], Number(boundVal));
-        } else if (currentlyEditing == 'subject-add') {
+        } else if (currentlyEditing.split("-")[0] == "subject") {
+            updateSubject(data, currentlyEditing.split("-")[1], Number(boundVal));
+        } else if (currentlyEditing == "subject-add") {
             addSubject(data, boundVal);
         }
     }
 
     function deleteSubjectButtonPressed() {
-        deleteSubject(data, currentlyEditing.split('-')[1]);
-        currentlyEditing = '';
+        deleteSubject(data, currentlyEditing.split("-")[1]);
+        currentlyEditing = "";
     }
 
     function focusOnCreate(node) {
@@ -104,13 +102,13 @@
 
     // TODO: this should work even when the element is not focused
     function handleKeydown(e: KeyboardEvent) {
-        if (e.key === 'Enter') {
+        if (e.key === "Enter") {
             e.preventDefault();
             saveInput();
-            currentlyEditing = '';
-        } else if (e.key === 'Escape') {
+            currentlyEditing = "";
+        } else if (e.key === "Escape") {
             e.preventDefault();
-            currentlyEditing = '';
+            currentlyEditing = "";
         }
     }
 </script>
@@ -121,11 +119,11 @@
 >
     <!-- Title -->
     <div class="text-md font-bold text-emerald-200 flex items-center">
-        {#if currentlyEditing != 'title'}
+        {#if currentlyEditing != "title"}
             <button
                 class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={() => {
-                    currentlyEditing = 'title';
+                    currentlyEditing = "title";
                 }}
             >
                 {data.title}
@@ -145,11 +143,11 @@
         <div class="ml-1 mr-1">•</div>
 
         <!-- Project -->
-        {#if currentlyEditing != 'project'}
+        {#if currentlyEditing != "project"}
             <button
                 class="hover:text-indigo-300 hover:cursor-pointer"
                 onclick={(e) => {
-                    currentlyEditing = 'project';
+                    currentlyEditing = "project";
                     updateDropdownPositionEvent(e);
                 }}
             >
@@ -178,10 +176,10 @@
     <div
         class="text-md text-left mb-4 rounded-md cursor-pointer min-h-6"
         onclick={() => {
-            currentlyEditing = 'description';
+            currentlyEditing = "description";
         }}
     >
-        {#if currentlyEditing != 'description'}
+        {#if currentlyEditing != "description"}
             <p class="pl-1 pr-1 hover:text-indigo-300">{data.description}</p>
         {:else}
             <div
@@ -215,7 +213,7 @@
                 <div
                     class="text-indigo-300 bg-zinc-900 p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer min-w-48"
                     onclick={(e) => {
-                        currentlyEditing = '';
+                        currentlyEditing = "";
                     }}
                     use:focusOnCreate
                 >
@@ -223,7 +221,7 @@
                 </div>
                 <PropertyDropdown
                     {...dropdownPosition}
-                    selecterProperty={currentlyEditing.split('-')[1]}
+                    selecterProperty={currentlyEditing.split("-")[1]}
                     bind:dropdownSelected
                     bind:input={boundVal}
                 />
@@ -235,11 +233,11 @@
     <div class="flex gap-2 mb-2 items-center">
         <!-- Active Effort -->
         <div class="text-emerald-200 font-bold text-sm">
-            {#if currentlyEditing != 'activeEffort'}
+            {#if currentlyEditing != "activeEffort"}
                 <button
                     class="hover:text-indigo-300 hover:cursor-pointer"
                     onclick={() => {
-                        currentlyEditing = 'activeEffort';
+                        currentlyEditing = "activeEffort";
                     }}
                 >
                     {data.activeEffort}m
@@ -307,11 +305,11 @@
             {/each}
 
             <!-- Add subject -->
-            {#if currentlyEditing != 'subject-add'}
+            {#if currentlyEditing != "subject-add"}
                 <div
                     class="bg-emerald-300 w-[18px] h-[18px] rounded-full relative hover:bg-indigo-300 cursor-pointer"
                     onclick={() => {
-                        currentlyEditing = 'subject-add';
+                        currentlyEditing = "subject-add";
                     }}
                 >
                     <div class="bg-zinc-900 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full"></div>

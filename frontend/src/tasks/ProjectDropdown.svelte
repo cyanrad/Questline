@@ -1,8 +1,7 @@
 <script lang="ts">
-    import { projects } from '../api/Objects';
-
     let { x, y, w, input = $bindable(), dropdownSelected = $bindable() } = $props();
 
+    let projects = [];
     let options = $derived.by(() => {
         let tmp = [];
         for (let i = 0; i < projects.length || tmp.length == 5; i++) {
