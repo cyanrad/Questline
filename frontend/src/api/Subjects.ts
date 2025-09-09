@@ -7,7 +7,9 @@ export interface SubjectInput {
     parentSubjectId?: number | null;
 }
 
-export function getSubjectHeirarchy(originalSubjects: Subject[]): { subjectName: string; parentNames: string[] }[] {
+export function getSubjectHeirarchy(
+    originalSubjects: Subject[]
+): { id: string; parentId: string; subjectName: string; parentNames: string[] }[] {
     const subjectMap = new Map<string, Subject>();
     originalSubjects.forEach((subject) => {
         subjectMap.set(subject.id, subject);
@@ -29,6 +31,8 @@ export function getSubjectHeirarchy(originalSubjects: Subject[]): { subjectName:
 
         return {
             subjectName: subject.name,
+            id: subject.id,
+            parentId: subject.parentSubjectId,
             parentNames,
         };
     });

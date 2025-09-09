@@ -85,6 +85,16 @@ export function getGlobalSubjects(): Subject[] {
     return GLOBAL_SUBJECTS;
 }
 
+export function getGlobalSubjectById(id: string): Subject {
+    for (const subject of GLOBAL_SUBJECTS) {
+        if (subject.id == id) {
+            return subject;
+        }
+    }
+
+    return null;
+}
+
 // invoked only at the start of the program
 export function setGlobalSubjects(newSubjects: Subject[]) {
     if (newSubjects === null || newSubjects.length == 0) {

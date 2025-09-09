@@ -17,13 +17,16 @@
         pushGlobalCategory,
         updateGlobalCategory,
         pushGlobalSubject,
+        getGlobalSubjectById,
+        updateGlobalSubject,
     } from "../api/Globals.svelte";
     import { type Subject, type Category } from "../api/Objects";
-    import { getSubjectHeirarchy, postSubject } from "../api/Subjects";
+    import { getSubjectHeirarchy, postSubject, putSubject } from "../api/Subjects";
 
     const INPUT_NONE = "";
     const INPUT_EDITING_CATEGORY = "category-edit";
     const INPUT_CREATING_CATEGORY = "category-create";
+    const INPUT_EDITING_SUBJECT = "subject-edit";
     const INPUT_CREATING_SUBJECT = "subject-create";
     let currentEditId: string | null = $state(null);
 
@@ -63,6 +66,14 @@
                     parentSubjectId: tempInput.parentID,
                 });
                 pushGlobalSubject(newSubject);
+                break;
+            case INPUT_EDITING_SUBJECT:
+                if (tempInput.subjectName == "") return;
+                let editedSubject: Subject = await putSubject(currentEditId, {
+                    name: tempInput.subjectName,
+                    parentSubjectId: tempInput.parentID,
+                });
+                updateGlobalSubject(editedSubject);
                 break;
         }
     }
@@ -125,19 +136,48 @@
     <!-- Subjects -->
     <div class="bg-zinc-800 border-emerald-300 border-1 max-w-full flex flex-col grow p-1.5 pl-2 pb-2 mb-4 rounded-xl">
         <h1 class="text-md text-left text-emerald-300 font-bold mb-1">Subjects</h1>
+        <!-- subject list -->
         {#each subjectsHierarchy as subject}
-            <div class="flex">
-                {#each subject.parentNames as parent}
-                    <div class="mb-1">
-                        <Chip color={"inverted"} data={parent} />
-                    </div>
-                    <span class="text-emerald-300 ml-1 mr-1">-></span>
-                {/each}
-                <div class="mb-1">
-                    <ChipClickable color={"inverted"} data={subject.subjectName} callback={() => {}} />
+            {#if currentInput == INPUT_EDITING_SUBJECT && currentEditId == subject.id}
+                <div class="flex items-center gap-2 mt-1 mb-1">
+                    <TextInput bind:tempInput={tempInput.subjectName} minw="108" />
+                    <TextDropdownInput
+                        bind:formOutput={tempInput.parentID}
+                        formPlaceholder={(() => {
+                            let temp = getGlobalSubjectById(tempInput.parentID);
+                            if (temp !== null) {
+                                return temp.name;
+                            }
+                            return "";
+                        })()}
+                        minw="108"
+                        optionsKV={subjectsKV}
+                    />
                 </div>
-            </div>
+            {:else}
+                <div class="flex">
+                    {#each subject.parentNames as parent}
+                        <div class="mb-1">
+                            <Chip color={"inverted"} data={parent} />
+                        </div>
+                        <span class="text-emerald-300 ml-1 mr-1">-></span>
+                    {/each}
+                    <div class="mb-1">
+                        <ChipClickable
+                            color={"inverted"}
+                            data={subject.subjectName}
+                            callback={() => {
+                                tempInput = { subjectName: subject.subjectName, parentID: subject.parentId };
+                                currentInput = INPUT_EDITING_SUBJECT;
+                                currentEditId = subject.id;
+                            }}
+                        />
+                    </div>
+                </div>
+            {/if}
         {/each}
+
+        <!-- creating a subject -->
         <div class="flex items-center gap-2 mt-1">
             {#if currentInput != INPUT_CREATING_SUBJECT}
                 <PlusButton
