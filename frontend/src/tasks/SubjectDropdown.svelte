@@ -1,6 +1,5 @@
 <script lang="ts">
-    import { subjects_test_data } from "../api/Objects";
-
+    let subjects_test_data = [];
     let { x, y, w, input = $bindable(), dropdownSelected = $bindable() } = $props();
 
     let options = $derived.by(() => {

@@ -46,10 +46,10 @@ export function getGlobalCategories(): Category[] {
 // invoked only at the start of the program
 export function setGlobalCategories(newCategories: Category[]) {
     if (newCategories === null || newCategories.length == 0) {
-        throw new Error("unexpected condition in setCategories - categories with 0 len passed");
+        GLOBAL_CATEGORIES = [];
+    } else {
+        GLOBAL_CATEGORIES = newCategories;
     }
-
-    GLOBAL_CATEGORIES = newCategories;
 }
 
 // invoked only when a new category is created
@@ -88,10 +88,10 @@ export function getGlobalSubjects(): Subject[] {
 // invoked only at the start of the program
 export function setGlobalSubjects(newSubjects: Subject[]) {
     if (newSubjects === null || newSubjects.length == 0) {
-        throw new Error("unexpected condition in setSubjects - subjects with 0 len passed");
+        GLOBAL_SUBJECTS = [];
+    } else {
+        GLOBAL_SUBJECTS = newSubjects;
     }
-
-    GLOBAL_SUBJECTS = newSubjects;
 }
 
 // invoked only when a new subject is created
@@ -115,5 +115,5 @@ export function updateGlobalSubject(newSubject: Subject) {
             return;
         }
     }
-    throw new Error("unexpected condition in updateSubjects - catagory was not found");
+    throw new Error("unexpected condition in updateSubjects - subject was not found");
 }

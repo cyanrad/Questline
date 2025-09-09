@@ -41,6 +41,9 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	e.GET("/categories", a.getCategories)
 	e.POST("/categories", a.postCategory)
 	e.PUT("/categories/:id", a.putCategory)
+	e.GET("/subjects", a.getSubjects)
+	e.POST("/subjects", a.postSubject)
+	e.PUT("/subjects/:id", a.putSubject)
 
 	// starting server with logging
 	fmt.Println("Starting XP :)")

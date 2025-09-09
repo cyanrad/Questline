@@ -11,11 +11,13 @@
     // api
     import { type Task } from "./api/Objects";
     import ConfigPage from "./config/ConfigPage.svelte";
-    import { setGlobalCategories } from "./api/Globals.svelte";
+    import { setGlobalCategories, setGlobalSubjects } from "./api/Globals.svelte";
     import { getCategories } from "./api/Categories";
+    import { getSubjects } from "./api/Subjects";
 
     onMount(async () => {
         setGlobalCategories(await getCategories());
+        setGlobalSubjects(await getSubjects());
     });
 
     let activeTab: number = $state(4);

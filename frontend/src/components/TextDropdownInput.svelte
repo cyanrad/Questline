@@ -32,6 +32,13 @@
     // this is to get the user input whenver they type down anything
     function handleInput(e: Event) {
         formText = (e.currentTarget as HTMLElement).textContent || "";
+
+        formOutput = null;
+        for (const option of options) {
+            if (formText.toLocaleLowerCase() == option.value.toLocaleLowerCase()) {
+                formOutput = option.key;
+            }
+        }
         updateDropdownWidth();
     }
 </script>
