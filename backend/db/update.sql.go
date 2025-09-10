@@ -71,54 +71,59 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 
 const updateProperty = `-- name: UpdateProperty :one
 UPDATE properties
-SET name = ?, category_id = ?
+SET name = ?
 WHERE id = ?
-RETURNING id, name, category_id
+RETURNING id, name
 `
 
 type UpdatePropertyParams struct {
-	Name       string `json:"name"`
-	CategoryID *int64 `json:"categoryId"`
-	ID         int64  `json:"id"`
+	Name string `json:"name"`
+	ID   int64  `json:"id"`
 }
 
 func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) (Property, error) {
-	row := q.db.QueryRowContext(ctx, updateProperty, arg.Name, arg.CategoryID, arg.ID)
+	row := q.db.QueryRowContext(ctx, updateProperty, arg.Name, arg.ID)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
 const updatePropertyValue = `-- name: UpdatePropertyValue :one
 UPDATE property_values
-SET value = ?, property_id = ?, color = ?, xp_modifier = ?
+SET value = ?, priority = ?, property_id = ?, color = ?, xp_modifier = ?, is_complete = ?
 WHERE id = ?
-RETURNING id, value, property_id, color, xp_modifier
+RETURNING id, value, priority, property_id, color, xp_modifier, is_complete
 `
 
 type UpdatePropertyValueParams struct {
 	Value      string  `json:"value"`
+	Priority   int64   `json:"priority"`
 	PropertyID int64   `json:"propertyId"`
 	Color      string  `json:"color"`
 	XpModifier float64 `json:"xpModifier"`
+	IsComplete bool    `json:"isComplete"`
 	ID         int64   `json:"id"`
 }
 
 func (q *Queries) UpdatePropertyValue(ctx context.Context, arg UpdatePropertyValueParams) (PropertyValue, error) {
 	row := q.db.QueryRowContext(ctx, updatePropertyValue,
 		arg.Value,
+		arg.Priority,
 		arg.PropertyID,
 		arg.Color,
 		arg.XpModifier,
+		arg.IsComplete,
 		arg.ID,
 	)
 	var i PropertyValue
 	err := row.Scan(
 		&i.ID,
 		&i.Value,
+		&i.Priority,
 		&i.PropertyID,
 		&i.Color,
 		&i.XpModifier,
+		&i.IsComplete,
 	)
 	return i, err
 }

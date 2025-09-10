@@ -37,7 +37,6 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	// serving svelte frontend build
 	e.Static("/", util.FRONTEND_PATH)
 
-	// Serving basically all the data.
 	e.GET("/categories", a.getCategories)
 	e.POST("/categories", a.postCategory)
 	e.PUT("/categories/:id", a.putCategory)
@@ -47,6 +46,9 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	e.GET("/properties", a.getProperties)
 	e.POST("/properties", a.postProperty)
 	e.PUT("/properties/:id", a.putProperty)
+	e.GET("/property-values", a.getPropertyValues)
+	e.POST("/property-values", a.postPropertyValue)
+	e.PUT("/property-values/:id", a.putPropertyValue)
 
 	// starting server with logging
 	fmt.Println("Starting XP :)")

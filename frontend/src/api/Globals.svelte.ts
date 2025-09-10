@@ -1,4 +1,4 @@
-import { type Category, type Subject, type Property } from "./Objects";
+import { type Category, type Subject, type Property, type PropertyValue } from "./Objects";
 
 // API requests
 const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
@@ -10,6 +10,7 @@ export function joinURLPath(...segments) {
 export const CATEGORY_RESOURCE = "categories";
 export const SUBJECT_RESOURCE = "subjects";
 export const PROPERTY_RESOURCE = "properties";
+export const PROPERTY_VALUE_RESOURCE = "property-values";
 
 // Util internal functions
 export function handleFetchFailError(resource: string, response: Response) {
@@ -26,6 +27,7 @@ export const COLORS: string[] = ["zinc", "orange", "amber", "green", "teal", "cy
 let GLOBAL_CATEGORIES: Category[] = $state([]);
 let GLOBAL_SUBJECTS: Subject[] = $state([]);
 let GLOBAL_PROPERTIES: Property[] = $state([]);
+let GLOBAL_PROPERTY_VALUES: PropertyValue[] = $state([]);
 
 // === Glob Funcs ===
 // glob functinos to limit interactions with the global vars
@@ -157,4 +159,42 @@ export function updateGlobalProperty(newProperty: Property) {
         }
     }
     throw new Error("unexpected condition in updateProperties - property was not found");
+}
+
+// = property values =
+export function getGlobalPropertyValues(): PropertyValue[] {
+    return GLOBAL_PROPERTY_VALUES;
+}
+
+export function setGlobalPropertyValues(newValues: PropertyValue[]) {
+    if (newValues === null || newValues.length === 0) {
+        GLOBAL_PROPERTY_VALUES = [];
+    } else {
+        GLOBAL_PROPERTY_VALUES = newValues;
+    }
+}
+
+export function pushGlobalPropertyValue(newValue: PropertyValue) {
+    if (newValue.value === "") {
+        throw new Error("unexpected condition in pushGlobalPropertyValue - empty value");
+    }
+    GLOBAL_PROPERTY_VALUES.push(newValue);
+}
+
+export function updateGlobalPropertyValue(updatedValue: PropertyValue) {
+    if (updatedValue.value === "") {
+        throw new Error("unexpected condition in updateGlobalPropertyValue - empty value");
+    }
+
+    for (let i = 0; i < GLOBAL_PROPERTY_VALUES.length; i++) {
+        if (GLOBAL_PROPERTY_VALUES[i].id === updatedValue.id) {
+            GLOBAL_PROPERTY_VALUES[i] = updatedValue;
+            return;
+        }
+    }
+    throw new Error("unexpected condition in updateGlobalPropertyValue - value not found");
+}
+
+export function getGlobalPropertyValuesByPropertyId(propertyId: string): PropertyValue[] {
+    return GLOBAL_PROPERTY_VALUES.filter((propertyValue) => propertyValue.propertyId == propertyId);
 }

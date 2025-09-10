@@ -290,6 +290,140 @@ func (a *api) putProperty(c echo.Context) error {
 	return c.JSON(http.StatusOK, newProperty)
 }
 
+func (a *api) getPropertyValues(c echo.Context) error {
+	util.Log.Info("request - get property values")
+	propertyValues, err := a.db.ListPropertyValues(c.Request().Context())
+	if err != nil {
+		util.Log.Error("request - get property values - failed to read from db" + err.Error())
+		return failedDBReadError("property values", err)
+	}
+
+	return c.JSON(http.StatusOK, propertyValues)
+}
+
+func (a *api) postPropertyValue(c echo.Context) error {
+	util.Log.Info("request - post property value")
+
+	// reading data from request
+	var propertyValueData db.CreatePropertyValueParams
+	if err := c.Bind(&propertyValueData); err != nil {
+		util.Log.Error("request - post property value - malformed JSON body - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// validity checks
+	if propertyValueData.Value == "" {
+		util.Log.Error("request - post property value - value must be specified")
+		return emptyFieldError("property_value", "value")
+	}
+
+	if propertyValueData.Color == "" {
+		util.Log.Error("request - post property value - color must be specified")
+		return emptyFieldError("property_value", "color")
+	}
+
+	if propertyValueData.Priority < 0 {
+		util.Log.Error("request - post property value - priority must be non-negative")
+		return invalidFieldError("property_value", "priority")
+	}
+
+	if propertyValueData.PropertyID == 0 {
+		util.Log.Error("request - post property value - property_id must be specified")
+		return emptyFieldError("property_value", "property_id")
+	}
+
+	// normalize values
+	propertyValueData.Value = strings.ToLower(propertyValueData.Value)
+	propertyValueData.Color = strings.ToLower(propertyValueData.Color)
+
+	// creating in db
+	newPropertyValue, err := a.db.CreatePropertyValue(c.Request().Context(), propertyValueData)
+	if err != nil {
+		util.Log.Error("request - post property value - failed to create in db - " + err.Error())
+		return failedDBCreateError("property_value", err)
+	}
+	util.Log.Infof("request - post property value - created new property value %s", newPropertyValue.Value)
+
+	// response
+	return c.JSON(http.StatusCreated, newPropertyValue)
+}
+
+func (a *api) putPropertyValue(c echo.Context) error {
+	util.Log.Info("request - put property value")
+
+	// reading id to be updated
+	propertyValueIDStr := c.Param("id")
+	propertyValueID, err := strconv.Atoi(propertyValueIDStr)
+	if err != nil {
+		util.Log.Error("request - put property value - bad id param - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// reading data from request
+	var propertyValueData db.CreatePropertyValueParams
+	if err := c.Bind(&propertyValueData); err != nil {
+		util.Log.Error("request - put property value - malformed JSON body - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// validity checks
+	if propertyValueData.Value == "" {
+		util.Log.Error("request - put property value - value must be specified")
+		return emptyFieldError("property_value", "value")
+	}
+
+	if propertyValueData.Color == "" {
+		util.Log.Error("request - put property value - color must be specified")
+		return emptyFieldError("property_value", "color")
+	}
+
+	if propertyValueData.Priority < 0 {
+		util.Log.Error("request - put property value - priority must be non-negative")
+		return invalidFieldError("property_value", "priority")
+	}
+
+	if propertyValueData.PropertyID == 0 {
+		util.Log.Error("request - put property value - property_id must be specified")
+		return emptyFieldError("property_value", "property_id")
+	}
+
+	// normalize values
+	propertyValueData.Value = strings.ToLower(propertyValueData.Value)
+	propertyValueData.Color = strings.ToLower(propertyValueData.Color)
+
+	// updating the row in the db
+	updatedPropertyValue, err := a.db.UpdatePropertyValue(
+		c.Request().Context(),
+		db.UpdatePropertyValueParams{
+			Value:      propertyValueData.Value,
+			Priority:   propertyValueData.Priority,
+			PropertyID: propertyValueData.PropertyID,
+			Color:      propertyValueData.Color,
+			XpModifier: propertyValueData.XpModifier,
+			IsComplete: propertyValueData.IsComplete,
+			ID:         int64(propertyValueID),
+		},
+	)
+	if err != nil {
+		util.Log.Error("request - put property value - failed to update in db - " + err.Error())
+		return failedDBUpdateError("property_value", err)
+	}
+
+	util.Log.Infof(
+		"request - put property value - updated id %d to {value:%s, priority:%d, property_id:%d, color:%s, xp_modifier:%f, is_complete:%t}",
+		propertyValueID,
+		updatedPropertyValue.Value,
+		updatedPropertyValue.Priority,
+		updatedPropertyValue.PropertyID,
+		updatedPropertyValue.Color,
+		updatedPropertyValue.XpModifier,
+		updatedPropertyValue.IsComplete,
+	)
+
+	// response
+	return c.JSON(http.StatusOK, updatedPropertyValue)
+}
+
 func failedDBReadError(resource string, err error) error {
 	return echo.NewHTTPError(http.StatusInternalServerError, "failed to read "+resource+" from db - "+err.Error())
 }
@@ -310,6 +444,10 @@ func emptyFieldError(resource string, field string) error {
 	return echo.NewHTTPError(http.StatusUnprocessableEntity, field+" is missing from  "+resource+" request")
 }
 
+func invalidFieldError(paramName string, paramValue string) error {
+	return echo.NewHTTPError(http.StatusBadRequest, paramName+" "+paramValue+"is invalid")
+}
+
 func badParamError(paramName string, paramValue string) error {
-	return echo.NewHTTPError(http.StatusBadRequest, paramName+" "+paramValue+"is not incorrect, expecting number")
+	return echo.NewHTTPError(http.StatusBadRequest, paramName+" "+paramValue+"is incorrect, expecting number")
 }

@@ -13,15 +13,17 @@ CREATE TABLE projects (
 
 CREATE TABLE properties (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
+    name TEXT NOT NULL
 );
 
 CREATE TABLE property_values (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     value TEXT NOT NULL,
+    priority INT NOT NULL,
     property_id INTEGER NOT NULL,
     color TEXT NOT NULL,
     xp_modifier REAL NOT NULL,
+    is_complete BOOLEAN NOT NULL,
     FOREIGN KEY (property_id) REFERENCES properties(id)
 );
 

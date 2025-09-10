@@ -18,9 +18,11 @@ export interface Property {
 export interface PropertyValue {
     id: string;
     value: string;
-    property: Property;
+    priority: number;
+    propertyId: string;
     color: string;
     xpModifier: number;
+    isComplete: boolean;
 }
 
 export interface Subject {

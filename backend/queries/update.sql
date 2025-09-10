@@ -12,13 +12,13 @@ RETURNING *;
 
 -- name: UpdateProperty :one
 UPDATE properties
-SET name = ?, category_id = ?
+SET name = ?
 WHERE id = ?
 RETURNING *;
 
 -- name: UpdatePropertyValue :one
 UPDATE property_values
-SET value = ?, property_id = ?, color = ?, xp_modifier = ?
+SET value = ?, priority = ?, property_id = ?, color = ?, xp_modifier = ?, is_complete = ?
 WHERE id = ?
 RETURNING *;
 

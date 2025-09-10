@@ -13,8 +13,12 @@ const getCategoryByID = `-- name: GetCategoryByID :one
 SELECT id, name, color FROM categories WHERE id = ?
 `
 
-func (q *Queries) GetCategoryByID(ctx context.Context, id int64) (Category, error) {
-	row := q.db.QueryRowContext(ctx, getCategoryByID, id)
+type GetCategoryByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetCategoryByID(ctx context.Context, arg GetCategoryByIDParams) (Category, error) {
+	row := q.db.QueryRowContext(ctx, getCategoryByID, arg.ID)
 	var i Category
 	err := row.Scan(&i.ID, &i.Name, &i.Color)
 	return i, err
@@ -24,8 +28,12 @@ const getLevelByID = `-- name: GetLevelByID :one
 SELECT id, subject_id, xp FROM level WHERE id = ?
 `
 
-func (q *Queries) GetLevelByID(ctx context.Context, id int64) (Level, error) {
-	row := q.db.QueryRowContext(ctx, getLevelByID, id)
+type GetLevelByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetLevelByID(ctx context.Context, arg GetLevelByIDParams) (Level, error) {
+	row := q.db.QueryRowContext(ctx, getLevelByID, arg.ID)
 	var i Level
 	err := row.Scan(&i.ID, &i.SubjectID, &i.Xp)
 	return i, err
@@ -35,37 +43,51 @@ const getProjectByID = `-- name: GetProjectByID :one
 SELECT id, name, category_id FROM projects WHERE id = ?
 `
 
-func (q *Queries) GetProjectByID(ctx context.Context, id int64) (Project, error) {
-	row := q.db.QueryRowContext(ctx, getProjectByID, id)
+type GetProjectByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) (Project, error) {
+	row := q.db.QueryRowContext(ctx, getProjectByID, arg.ID)
 	var i Project
 	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
 	return i, err
 }
 
 const getPropertyByID = `-- name: GetPropertyByID :one
-SELECT id, name, category_id FROM properties WHERE id = ?
+SELECT id, name FROM properties WHERE id = ?
 `
 
-func (q *Queries) GetPropertyByID(ctx context.Context, id int64) (Property, error) {
-	row := q.db.QueryRowContext(ctx, getPropertyByID, id)
+type GetPropertyByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetPropertyByID(ctx context.Context, arg GetPropertyByIDParams) (Property, error) {
+	row := q.db.QueryRowContext(ctx, getPropertyByID, arg.ID)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
 const getPropertyValueByID = `-- name: GetPropertyValueByID :one
-SELECT id, value, property_id, color, xp_modifier FROM property_values WHERE id = ?
+SELECT id, value, priority, property_id, color, xp_modifier, is_complete FROM property_values WHERE id = ?
 `
 
-func (q *Queries) GetPropertyValueByID(ctx context.Context, id int64) (PropertyValue, error) {
-	row := q.db.QueryRowContext(ctx, getPropertyValueByID, id)
+type GetPropertyValueByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetPropertyValueByID(ctx context.Context, arg GetPropertyValueByIDParams) (PropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, getPropertyValueByID, arg.ID)
 	var i PropertyValue
 	err := row.Scan(
 		&i.ID,
 		&i.Value,
+		&i.Priority,
 		&i.PropertyID,
 		&i.Color,
 		&i.XpModifier,
+		&i.IsComplete,
 	)
 	return i, err
 }
@@ -74,8 +96,12 @@ const getSubjectByID = `-- name: GetSubjectByID :one
 SELECT id, name, parent_subject_id FROM subjects WHERE id = ?
 `
 
-func (q *Queries) GetSubjectByID(ctx context.Context, id int64) (Subject, error) {
-	row := q.db.QueryRowContext(ctx, getSubjectByID, id)
+type GetSubjectByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetSubjectByID(ctx context.Context, arg GetSubjectByIDParams) (Subject, error) {
+	row := q.db.QueryRowContext(ctx, getSubjectByID, arg.ID)
 	var i Subject
 	err := row.Scan(&i.ID, &i.Name, &i.ParentSubjectID)
 	return i, err
@@ -85,8 +111,12 @@ const getSubjectPercByID = `-- name: GetSubjectPercByID :one
 SELECT id, task_id, subject_id, percentage FROM subject_percs WHERE id = ?
 `
 
-func (q *Queries) GetSubjectPercByID(ctx context.Context, id int64) (SubjectPerc, error) {
-	row := q.db.QueryRowContext(ctx, getSubjectPercByID, id)
+type GetSubjectPercByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetSubjectPercByID(ctx context.Context, arg GetSubjectPercByIDParams) (SubjectPerc, error) {
+	row := q.db.QueryRowContext(ctx, getSubjectPercByID, arg.ID)
 	var i SubjectPerc
 	err := row.Scan(
 		&i.ID,
@@ -101,8 +131,12 @@ const getTaskByID = `-- name: GetTaskByID :one
 SELECT id, title, description, project_id, active_effort FROM tasks WHERE id = ?
 `
 
-func (q *Queries) GetTaskByID(ctx context.Context, id int64) (Task, error) {
-	row := q.db.QueryRowContext(ctx, getTaskByID, id)
+type GetTaskByIDParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (Task, error) {
+	row := q.db.QueryRowContext(ctx, getTaskByID, arg.ID)
 	var i Task
 	err := row.Scan(
 		&i.ID,
@@ -213,7 +247,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 const listProperties = `-- name: ListProperties :many
-SELECT id, name, category_id FROM properties
+SELECT id, name FROM properties
 `
 
 func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
@@ -225,7 +259,7 @@ func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
 	var items []Property
 	for rows.Next() {
 		var i Property
-		if err := rows.Scan(&i.ID, &i.Name, &i.CategoryID); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -240,7 +274,7 @@ func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
 }
 
 const listPropertyValues = `-- name: ListPropertyValues :many
-SELECT id, value, property_id, color, xp_modifier FROM property_values
+SELECT id, value, priority, property_id, color, xp_modifier, is_complete FROM property_values
 `
 
 func (q *Queries) ListPropertyValues(ctx context.Context) ([]PropertyValue, error) {
@@ -255,9 +289,11 @@ func (q *Queries) ListPropertyValues(ctx context.Context) ([]PropertyValue, erro
 		if err := rows.Scan(
 			&i.ID,
 			&i.Value,
+			&i.Priority,
 			&i.PropertyID,
 			&i.Color,
 			&i.XpModifier,
+			&i.IsComplete,
 		); err != nil {
 			return nil, err
 		}

@@ -23,17 +23,18 @@ type Project struct {
 }
 
 type Property struct {
-	ID         int64  `json:"id"`
-	Name       string `json:"name"`
-	CategoryID *int64 `json:"categoryId"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
 }
 
 type PropertyValue struct {
 	ID         int64   `json:"id"`
 	Value      string  `json:"value"`
+	Priority   int64   `json:"priority"`
 	PropertyID int64   `json:"propertyId"`
 	Color      string  `json:"color"`
 	XpModifier float64 `json:"xpModifier"`
+	IsComplete bool    `json:"isComplete"`
 }
 
 type Subject struct {

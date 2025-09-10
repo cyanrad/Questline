@@ -10,8 +10,9 @@
     import Chip from "../components/Chip.svelte";
 
     // api
-    import { getCategories, postCategory, putCategory } from "../api/Categories";
-    import { getProperties, postProperty, putProperty } from "../api/Properties";
+    import { postCategory, putCategory } from "../api/Categories";
+    import { postProperty, putProperty } from "../api/Properties";
+    import { postPropertyValue, putPropertyValue } from "../api/PropertyValues";
     import {
         getGlobalCategories,
         getGlobalSubjects,
@@ -24,8 +25,13 @@
         updateGlobalProperty,
         setGlobalProperties,
         getGlobalProperties,
+        updateGlobalPropertyValue,
+        setGlobalPropertyValues,
+        getGlobalPropertyValues,
+        getGlobalPropertyValuesByPropertyId,
+        pushGlobalPropertyValue,
     } from "../api/Globals.svelte";
-    import { type Subject, type Category, type Property } from "../api/Objects";
+    import { type Subject, type Category, type Property, type PropertyValue } from "../api/Objects";
     import { getSubjectHeirarchy, postSubject, putSubject } from "../api/Subjects";
 
     const INPUT_NONE = "";
@@ -35,6 +41,8 @@
     const INPUT_CREATING_SUBJECT = "subject-create";
     const INPUT_EDITING_PROPERTY = "property-edit";
     const INPUT_CREATING_PROPERTY = "property-create";
+    const INPUT_EDITING_PROPERTY_VALUE = "property-value-edit";
+    const INPUT_CREATING_PROPERTY_VALUE = "property-value-create";
     let currentEditId: string | null = $state(null);
 
     let subjects: Subject[] | null = $derived(getGlobalSubjects());
@@ -93,6 +101,34 @@
                 if (tempInput.name == "") return;
                 let editedProperty: Property = await putProperty(currentEditId, tempInput);
                 updateGlobalProperty(editedProperty);
+                break;
+            case INPUT_CREATING_PROPERTY_VALUE:
+                if (
+                    tempInput.value == "" ||
+                    tempInput.priority < 0 ||
+                    tempInput.propertyId == "" ||
+                    tempInput.color == "" ||
+                    tempInput.xpModifier < 0
+                ) {
+                    return;
+                }
+
+                let newPropertyValue = await postPropertyValue(tempInput);
+                pushGlobalPropertyValue(newPropertyValue);
+                break;
+            case INPUT_EDITING_PROPERTY_VALUE:
+                if (
+                    tempInput.value == "" ||
+                    tempInput.priority < 0 ||
+                    tempInput.propertyId == "" ||
+                    tempInput.color == "" ||
+                    tempInput.xpModifier < 0
+                ) {
+                    return;
+                }
+
+                let editedPropertyValue: PropertyValue = await putPropertyValue(currentEditId, tempInput);
+                updateGlobalPropertyValue(editedPropertyValue);
                 break;
         }
     }
@@ -223,12 +259,10 @@
 
         <div class="flex flex-col">
             {#each properties as property}
-                {#if currentInput == INPUT_EDITING_PROPERTY && currentEditId == property.id}
-                    <div class="mb-1">
+                <div class="flex items-center gap-2">
+                    {#if currentInput == INPUT_EDITING_PROPERTY && currentEditId == property.id}
                         <TextInput bind:tempInput={tempInput.name} minw="108" />
-                    </div>
-                {:else}
-                    <div class="mb-1">
+                    {:else}
                         <ChipClickable
                             color={"inverted"}
                             data={property.name}
@@ -238,6 +272,52 @@
                                 currentEditId = property.id;
                             }}
                         />
+                    {/if}
+
+                    <!-- Property Values -->
+                    <!-- Create Property Values -->
+                    {#if currentInput != INPUT_CREATING_PROPERTY_VALUE}
+                        <PlusButton
+                            callback={() => {
+                                tempInput = {
+                                    value: "",
+                                    priority: "",
+                                    propertyId: property.id,
+                                    color: "",
+                                    xpModifier: "1",
+                                    isComplete: false,
+                                };
+                                currentInput = INPUT_CREATING_PROPERTY_VALUE;
+                            }}
+                        />
+                    {/if}
+
+                    <div class="text-emerald-300 font-bold">-></div>
+                    <!-- Edit Property Values -->
+                    {#each getGlobalPropertyValuesByPropertyId(property.id) as propertyValue}
+                        <ChipClickable
+                            color={propertyValue.color}
+                            data={`${propertyValue.value} (${propertyValue.priority}) * ${propertyValue.xpModifier}`}
+                            callback={() => {
+                                tempInput = {
+                                    value: propertyValue.value,
+                                    priority: propertyValue.priority,
+                                    propertyId: property.id,
+                                    color: propertyValue.color,
+                                    xpModifier: propertyValue.xpModifier,
+                                    isComplete: propertyValue.isComplete,
+                                };
+                                currentInput = INPUT_EDITING_PROPERTY_VALUE;
+                                currentEditId = propertyValue.id;
+                            }}
+                        />
+                    {/each}
+                </div>
+                {#if currentInput == INPUT_CREATING_PROPERTY_VALUE || currentInput == INPUT_EDITING_PROPERTY_VALUE}
+                    <div class="flex gap-x-2 mt-1">
+                        <TextColorInput bind:tempInput={tempInput.value} bind:colorInput={tempInput.color} />
+                        <TextInput bind:tempInput={tempInput.priority} />
+                        <TextInput bind:tempInput={tempInput.xpModifier} />
                     </div>
                 {/if}
             {/each}

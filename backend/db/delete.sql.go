@@ -13,8 +13,12 @@ const deleteCategory = `-- name: DeleteCategory :exec
 DELETE FROM categories WHERE id = ?
 `
 
-func (q *Queries) DeleteCategory(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteCategory, id)
+type DeleteCategoryParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteCategory(ctx context.Context, arg DeleteCategoryParams) error {
+	_, err := q.db.ExecContext(ctx, deleteCategory, arg.ID)
 	return err
 }
 
@@ -22,8 +26,12 @@ const deleteLevel = `-- name: DeleteLevel :exec
 DELETE FROM level WHERE id = ?
 `
 
-func (q *Queries) DeleteLevel(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteLevel, id)
+type DeleteLevelParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteLevel(ctx context.Context, arg DeleteLevelParams) error {
+	_, err := q.db.ExecContext(ctx, deleteLevel, arg.ID)
 	return err
 }
 
@@ -31,8 +39,12 @@ const deleteProject = `-- name: DeleteProject :exec
 DELETE FROM projects WHERE id = ?
 `
 
-func (q *Queries) DeleteProject(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteProject, id)
+type DeleteProjectParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteProject(ctx context.Context, arg DeleteProjectParams) error {
+	_, err := q.db.ExecContext(ctx, deleteProject, arg.ID)
 	return err
 }
 
@@ -40,8 +52,12 @@ const deleteProperty = `-- name: DeleteProperty :exec
 DELETE FROM properties WHERE id = ?
 `
 
-func (q *Queries) DeleteProperty(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteProperty, id)
+type DeletePropertyParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteProperty(ctx context.Context, arg DeletePropertyParams) error {
+	_, err := q.db.ExecContext(ctx, deleteProperty, arg.ID)
 	return err
 }
 
@@ -49,8 +65,12 @@ const deletePropertyValue = `-- name: DeletePropertyValue :exec
 DELETE FROM property_values WHERE id = ?
 `
 
-func (q *Queries) DeletePropertyValue(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deletePropertyValue, id)
+type DeletePropertyValueParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeletePropertyValue(ctx context.Context, arg DeletePropertyValueParams) error {
+	_, err := q.db.ExecContext(ctx, deletePropertyValue, arg.ID)
 	return err
 }
 
@@ -58,8 +78,12 @@ const deleteSubject = `-- name: DeleteSubject :exec
 DELETE FROM subjects WHERE id = ?
 `
 
-func (q *Queries) DeleteSubject(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteSubject, id)
+type DeleteSubjectParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteSubject(ctx context.Context, arg DeleteSubjectParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSubject, arg.ID)
 	return err
 }
 
@@ -67,8 +91,12 @@ const deleteSubjectPerc = `-- name: DeleteSubjectPerc :exec
 DELETE FROM subject_percs WHERE id = ?
 `
 
-func (q *Queries) DeleteSubjectPerc(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteSubjectPerc, id)
+type DeleteSubjectPercParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteSubjectPerc(ctx context.Context, arg DeleteSubjectPercParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSubjectPerc, arg.ID)
 	return err
 }
 
@@ -76,8 +104,12 @@ const deleteTask = `-- name: DeleteTask :exec
 DELETE FROM tasks WHERE id = ?
 `
 
-func (q *Queries) DeleteTask(ctx context.Context, id int64) error {
-	_, err := q.db.ExecContext(ctx, deleteTask, id)
+type DeleteTaskParams struct {
+	ID int64 `json:"id"`
+}
+
+func (q *Queries) DeleteTask(ctx context.Context, arg DeleteTaskParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTask, arg.ID)
 	return err
 }
 

@@ -64,50 +64,55 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 }
 
 const createProperty = `-- name: CreateProperty :one
-INSERT INTO properties (name, category_id)
-VALUES (?, ?)
-RETURNING id, name, category_id
+INSERT INTO properties (name)
+VALUES (?)
+RETURNING id, name
 `
 
 type CreatePropertyParams struct {
-	Name       string `json:"name"`
-	CategoryID *int64 `json:"categoryId"`
+	Name string `json:"name"`
 }
 
 func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (Property, error) {
-	row := q.db.QueryRowContext(ctx, createProperty, arg.Name, arg.CategoryID)
+	row := q.db.QueryRowContext(ctx, createProperty, arg.Name)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	err := row.Scan(&i.ID, &i.Name)
 	return i, err
 }
 
 const createPropertyValue = `-- name: CreatePropertyValue :one
-INSERT INTO property_values (value, property_id, color, xp_modifier)
-VALUES (?, ?, ?, ?)
-RETURNING id, value, property_id, color, xp_modifier
+INSERT INTO property_values (value, priority, property_id, color, xp_modifier, is_complete)
+VALUES (?, ?, ?, ?, ?, ?)
+RETURNING id, value, priority, property_id, color, xp_modifier, is_complete
 `
 
 type CreatePropertyValueParams struct {
 	Value      string  `json:"value"`
+	Priority   int64   `json:"priority"`
 	PropertyID int64   `json:"propertyId"`
 	Color      string  `json:"color"`
 	XpModifier float64 `json:"xpModifier"`
+	IsComplete bool    `json:"isComplete"`
 }
 
 func (q *Queries) CreatePropertyValue(ctx context.Context, arg CreatePropertyValueParams) (PropertyValue, error) {
 	row := q.db.QueryRowContext(ctx, createPropertyValue,
 		arg.Value,
+		arg.Priority,
 		arg.PropertyID,
 		arg.Color,
 		arg.XpModifier,
+		arg.IsComplete,
 	)
 	var i PropertyValue
 	err := row.Scan(
 		&i.ID,
 		&i.Value,
+		&i.Priority,
 		&i.PropertyID,
 		&i.Color,
 		&i.XpModifier,
+		&i.IsComplete,
 	)
 	return i, err
 }

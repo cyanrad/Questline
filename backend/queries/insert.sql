@@ -9,13 +9,13 @@ VALUES (?, ?)
 RETURNING *;
 
 -- name: CreateProperty :one
-INSERT INTO properties (name, category_id)
-VALUES (?, ?)
+INSERT INTO properties (name)
+VALUES (?)
 RETURNING *;
 
 -- name: CreatePropertyValue :one
-INSERT INTO property_values (value, property_id, color, xp_modifier)
-VALUES (?, ?, ?, ?)
+INSERT INTO property_values (value, priority, property_id, color, xp_modifier, is_complete)
+VALUES (?, ?, ?, ?, ?, ?)
 RETURNING *;
 
 -- name: CreateSubject :one
