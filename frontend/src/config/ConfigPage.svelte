@@ -11,6 +11,7 @@
 
     // api
     import { getCategories, postCategory, putCategory } from "../api/Categories";
+    import { getProperties, postProperty, putProperty } from "../api/Properties";
     import {
         getGlobalCategories,
         getGlobalSubjects,
@@ -19,8 +20,12 @@
         pushGlobalSubject,
         getGlobalSubjectById,
         updateGlobalSubject,
+        pushGlobalProperty,
+        updateGlobalProperty,
+        setGlobalProperties,
+        getGlobalProperties,
     } from "../api/Globals.svelte";
-    import { type Subject, type Category } from "../api/Objects";
+    import { type Subject, type Category, type Property } from "../api/Objects";
     import { getSubjectHeirarchy, postSubject, putSubject } from "../api/Subjects";
 
     const INPUT_NONE = "";
@@ -28,6 +33,8 @@
     const INPUT_CREATING_CATEGORY = "category-create";
     const INPUT_EDITING_SUBJECT = "subject-edit";
     const INPUT_CREATING_SUBJECT = "subject-create";
+    const INPUT_EDITING_PROPERTY = "property-edit";
+    const INPUT_CREATING_PROPERTY = "property-create";
     let currentEditId: string | null = $state(null);
 
     let subjects: Subject[] | null = $derived(getGlobalSubjects());
@@ -38,12 +45,14 @@
             value: subject.name,
         }))
     );
-    let categories: Category[] | null = $derived(getGlobalCategories());
+    let categories: Category[] = $derived(getGlobalCategories());
+    let properties: Property[] = $derived(getGlobalProperties());
 
     // field inputs
     let currentInput: string = $state(INPUT_NONE);
     let tempInput = $state(null);
 
+    // TODO: for the love of god make this smaller
     async function saveInput() {
         switch (currentInput) {
             case INPUT_CREATING_CATEGORY:
@@ -74,6 +83,16 @@
                     parentSubjectId: tempInput.parentID,
                 });
                 updateGlobalSubject(editedSubject);
+                break;
+            case INPUT_CREATING_PROPERTY:
+                if (tempInput.name == "") return;
+                let newProperty = await postProperty(tempInput);
+                pushGlobalProperty(newProperty);
+                break;
+            case INPUT_EDITING_PROPERTY:
+                if (tempInput.name == "") return;
+                let editedProperty: Property = await putProperty(currentEditId, tempInput);
+                updateGlobalProperty(editedProperty);
                 break;
         }
     }
@@ -194,6 +213,47 @@
                     minw="108"
                     optionsKV={subjectsKV}
                 />
+            {/if}
+        </div>
+    </div>
+
+    <!-- Properties -->
+    <div class="bg-zinc-800 border-emerald-300 border-1 max-w-full flex flex-col grow p-1.5 pl-2 pb-2 mb-4 rounded-xl">
+        <h1 class="text-md text-left text-emerald-300 font-bold mb-1">Properties</h1>
+
+        <div class="flex flex-col">
+            {#each properties as property}
+                {#if currentInput == INPUT_EDITING_PROPERTY && currentEditId == property.id}
+                    <div class="mb-1">
+                        <TextInput bind:tempInput={tempInput.name} minw="108" />
+                    </div>
+                {:else}
+                    <div class="mb-1">
+                        <ChipClickable
+                            color={"inverted"}
+                            data={property.name}
+                            callback={() => {
+                                tempInput = { name: property.name };
+                                currentInput = INPUT_EDITING_PROPERTY;
+                                currentEditId = property.id;
+                            }}
+                        />
+                    </div>
+                {/if}
+            {/each}
+        </div>
+
+        <!-- creating a property -->
+        <div class="flex items-center gap-2 mt-1">
+            {#if currentInput != INPUT_CREATING_PROPERTY}
+                <PlusButton
+                    callback={() => {
+                        tempInput = { name: "" };
+                        currentInput = INPUT_CREATING_PROPERTY;
+                    }}
+                />
+            {:else}
+                <TextInput bind:tempInput={tempInput.name} minw="108" />
             {/if}
         </div>
     </div>

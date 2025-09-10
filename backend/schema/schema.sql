@@ -14,8 +14,6 @@ CREATE TABLE projects (
 CREATE TABLE properties (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL,
-    category_id INTEGER,
-    FOREIGN KEY (category_id) REFERENCES categories(id)
 );
 
 CREATE TABLE property_values (

@@ -1,4 +1,4 @@
-import { type Category, type Subject } from "./Objects";
+import { type Category, type Subject, type Property } from "./Objects";
 
 // API requests
 const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
@@ -9,6 +9,7 @@ export function joinURLPath(...segments) {
 
 export const CATEGORY_RESOURCE = "categories";
 export const SUBJECT_RESOURCE = "subjects";
+export const PROPERTY_RESOURCE = "properties";
 
 // Util internal functions
 export function handleFetchFailError(resource: string, response: Response) {
@@ -24,6 +25,7 @@ export function handleFetchFailError(resource: string, response: Response) {
 export const COLORS: string[] = ["zinc", "orange", "amber", "green", "teal", "cyan", "blue", "purple", "pink", "rose"];
 let GLOBAL_CATEGORIES: Category[] = $state([]);
 let GLOBAL_SUBJECTS: Subject[] = $state([]);
+let GLOBAL_PROPERTIES: Property[] = $state([]);
 
 // === Glob Funcs ===
 // glob functinos to limit interactions with the global vars
@@ -43,7 +45,6 @@ export function getGlobalCategories(): Category[] {
     return GLOBAL_CATEGORIES;
 }
 
-// invoked only at the start of the program
 export function setGlobalCategories(newCategories: Category[]) {
     if (newCategories === null || newCategories.length == 0) {
         GLOBAL_CATEGORIES = [];
@@ -52,7 +53,6 @@ export function setGlobalCategories(newCategories: Category[]) {
     }
 }
 
-// invoked only when a new category is created
 export function pushGlobalCategory(newCategory: Category) {
     if (newCategory.name == "") {
         throw new Error("unexpected condition in setCategories - categories with no name passed");
@@ -63,7 +63,6 @@ export function pushGlobalCategory(newCategory: Category) {
     GLOBAL_CATEGORIES.push(newCategory);
 }
 
-// invoked only when a new category is created
 export function updateGlobalCategory(newCategory: Category) {
     if (newCategory.name == "") {
         throw new Error("unexpected condition in updateCategories - categories with no name passed");
@@ -95,7 +94,6 @@ export function getGlobalSubjectById(id: string): Subject {
     return null;
 }
 
-// invoked only at the start of the program
 export function setGlobalSubjects(newSubjects: Subject[]) {
     if (newSubjects === null || newSubjects.length == 0) {
         GLOBAL_SUBJECTS = [];
@@ -104,7 +102,6 @@ export function setGlobalSubjects(newSubjects: Subject[]) {
     }
 }
 
-// invoked only when a new subject is created
 export function pushGlobalSubject(newSubject: Subject) {
     if (newSubject.name == "") {
         throw new Error("unexpected condition in setSubjects - subjects with no name passed");
@@ -113,7 +110,6 @@ export function pushGlobalSubject(newSubject: Subject) {
     GLOBAL_SUBJECTS.push(newSubject);
 }
 
-// invoked only when a new subject is created
 export function updateGlobalSubject(newSubject: Subject) {
     if (newSubject.name == "") {
         throw new Error("unexpected condition in updateSubjects - subjects with no name passed");
@@ -126,4 +122,39 @@ export function updateGlobalSubject(newSubject: Subject) {
         }
     }
     throw new Error("unexpected condition in updateSubjects - subject was not found");
+}
+
+// = properties =
+export function getGlobalProperties(): Property[] {
+    return GLOBAL_PROPERTIES;
+}
+
+export function setGlobalProperties(newProperties: Property[]) {
+    if (newProperties === null || newProperties.length == 0) {
+        GLOBAL_PROPERTIES = [];
+    } else {
+        GLOBAL_PROPERTIES = newProperties;
+    }
+}
+
+export function pushGlobalProperty(newProperty: Property) {
+    if (newProperty.name == "") {
+        throw new Error("unexpected condition in setProperties - properties with no name passed");
+    }
+
+    GLOBAL_PROPERTIES.push(newProperty);
+}
+
+export function updateGlobalProperty(newProperty: Property) {
+    if (newProperty.name == "") {
+        throw new Error("unexpected condition in updateProperties - properties with no name passed");
+    }
+
+    for (let i = 0; i < GLOBAL_PROPERTIES.length; i++) {
+        if (GLOBAL_PROPERTIES[i].id == newProperty.id) {
+            GLOBAL_PROPERTIES[i] = newProperty;
+            return;
+        }
+    }
+    throw new Error("unexpected condition in updateProperties - property was not found");
 }

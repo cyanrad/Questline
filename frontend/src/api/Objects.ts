@@ -13,7 +13,6 @@ export interface Project {
 export interface Property {
     id: string;
     name: string;
-    category: Category;
 }
 
 export interface PropertyValue {

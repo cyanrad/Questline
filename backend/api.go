@@ -205,6 +205,91 @@ func (a *api) putSubject(c echo.Context) error {
 	return c.JSON(http.StatusOK, newSubject)
 }
 
+func (a *api) getProperties(c echo.Context) error {
+	util.Log.Info("request - get properties")
+	properties, err := a.db.ListProperties(c.Request().Context())
+	if err != nil {
+		util.Log.Error("request - get properties - failed to read from db" + err.Error())
+		return failedDBReadError("properties", err)
+	}
+
+	return c.JSON(http.StatusOK, properties)
+}
+
+func (a *api) postProperty(c echo.Context) error {
+	util.Log.Info("request - post property")
+
+	// reading data from request
+	var propertyData db.CreatePropertyParams
+	if err := c.Bind(&propertyData); err != nil {
+		util.Log.Error("request - post property - malformed JSON body - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// validity checks
+	if propertyData.Name == "" {
+		util.Log.Error("request - post property - name must be specified")
+		return emptyFieldError("property", "name")
+	}
+
+	// lowering the text
+	propertyData.Name = strings.ToLower(propertyData.Name)
+
+	// creating in db
+	newProperty, err := a.db.CreateProperty(c.Request().Context(), propertyData)
+	if err != nil {
+		util.Log.Error("request - post property - failed to create property from db - " + err.Error())
+		return failedDBCreateError("property", err)
+	}
+	util.Log.Infof("request - post property - created new property %s", newProperty.Name)
+
+	// response
+	return c.JSON(http.StatusCreated, newProperty)
+}
+
+func (a *api) putProperty(c echo.Context) error {
+	util.Log.Info("request - put property")
+
+	// reading id to be updated
+	propertyIDStr := c.Param("id")
+	propertyID, err := strconv.Atoi(propertyIDStr)
+	if err != nil {
+		util.Log.Error("request - put property - bad id param - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// reading data from request
+	var propertyData db.CreatePropertyParams
+	if err := c.Bind(&propertyData); err != nil {
+		util.Log.Error("request - put property - malformed JSON body - " + err.Error())
+		return badJSONBodyError(err)
+	}
+
+	// validity checks
+	if propertyData.Name == "" {
+		util.Log.Error("request - put property - name must be specified")
+		return emptyFieldError("property", "name")
+	}
+
+	// lowering the text
+	propertyData.Name = strings.ToLower(propertyData.Name)
+
+	// updating the row in the db
+	newProperty, err := a.db.UpdateProperty(c.Request().Context(), db.UpdatePropertyParams{
+		Name: propertyData.Name,
+		ID:   int64(propertyID),
+	})
+	if err != nil {
+		util.Log.Error("request - put property - failed to update property in db - " + err.Error())
+		return failedDBUpdateError("property", err)
+	}
+
+	util.Log.Infof("request - put property - updated id %d to {%s}", propertyID, newProperty.Name)
+
+	// response
+	return c.JSON(http.StatusOK, newProperty)
+}
+
 func failedDBReadError(resource string, err error) error {
 	return echo.NewHTTPError(http.StatusInternalServerError, "failed to read "+resource+" from db - "+err.Error())
 }
