@@ -49,18 +49,3 @@ export interface Task {
     subjectPercIds: string[];
     activeEffort: number;
 }
-
-// export function getTaskXP(task: Task) {
-//     let xpModifier = task.propertyValueIds.reduce((product, property) => product * property.xpModifier, 1);
-//
-//     return task.subjectPercs.reduce((xps, subject) => {
-//         xps[subject.subject.name] = Math.round(task.activeEffort * (subject.percentage / 100) * xpModifier);
-//         return xps;
-//     }, {});
-// }
-//
-// export function getGold(task: Task) {
-//     let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
-//
-//     return Math.round((task.activeEffort * xpModifier) / 20);
-// }

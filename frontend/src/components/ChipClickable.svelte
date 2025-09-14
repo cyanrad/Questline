@@ -1,5 +1,5 @@
 <script lang="ts">
-    import { getColorBG } from "../api/Globals.svelte";
+    import { getColorBG } from "../api/Transforms";
 
     let { color, data, callback } = $props();
 

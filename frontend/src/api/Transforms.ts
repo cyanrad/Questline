@@ -30,3 +30,41 @@ export function getSubjectHeirarchy(
         };
     });
 }
+
+// = KVs =
+// dropdown components need a KV (id, name) pairs to both show the value name and id of the resource being selected
+export function generateResourceKV(resourceArr) {
+    return resourceArr.map((resource) => ({
+        key: resource.id,
+        value: resource.name || resource.value,
+    }));
+}
+
+export function generateResourceKVC(resourceArr) {
+    return resourceArr.map((resource) => ({
+        key: resource.id,
+        value: resource.name || resource.value,
+        color: resource.color,
+    }));
+}
+
+// = color =
+// used to generate bg for elements with custom user defined colors
+export function getColorBG(color: string) {
+    return `bg-${color}-200`;
+}
+
+// export function getTaskXP(task: Task) {
+//     let xpModifier = task.propertyValueIds.reduce((product, property) => product * property.xpModifier, 1);
+//
+//     return task.subjectPercs.reduce((xps, subject) => {
+//         xps[subject.subject.name] = Math.round(task.activeEffort * (subject.percentage / 100) * xpModifier);
+//         return xps;
+//     }, {});
+// }
+//
+// export function getGold(task: Task) {
+//     let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
+//
+//     return Math.round((task.activeEffort * xpModifier) / 20);
+// }

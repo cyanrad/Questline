@@ -1,5 +1,13 @@
-import { handleFetchFailError, getAPIURI } from "./Globals.svelte";
-import { Category, Property, PropertyValue, Project, Task, Subject, SubjectPerc } from "./Objects";
+// resources
+import {
+    type Category,
+    type Property,
+    type PropertyValue,
+    type Project,
+    type Task,
+    type Subject,
+    type SubjectPerc,
+} from "./Objects";
 
 import {
     CATEGORY_RESOURCE,
@@ -11,14 +19,23 @@ import {
     SUBJECT_PERC_RESOURCE,
 } from "./Globals.svelte";
 
-// === Generic API Functions ===
-export async function getResources<T>(resource: string): Promise<T[]> {
+// === Variables ===
+// = API =
+// used to get the current port to determine if the data is being served from a vite dev instance or production
+// the production backend will serve both the frontend and act as an API layer, while in dev it only does the API part
+const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
+const API_URL = currentPort == "5173" ? "http://localhost:8080" : "";
+const API_RESOURCE_PATH = "resource";
+
+// === Functions ===
+// = Generic API Functions =
+async function getResources<T>(resource: string): Promise<T[]> {
     const response = await fetch(getAPIURI(resource));
     handleFetchFailError(resource, response);
     return await response.json();
 }
 
-export async function postResource<TInput, TOutput>(
+async function postResource<TInput, TOutput>(
     resource: string,
     data: TInput,
     transformer?: (input: TInput) => any
@@ -37,7 +54,7 @@ export async function postResource<TInput, TOutput>(
     return (await response.json()) as TOutput;
 }
 
-export async function putResource<TInput, TOutput>(
+async function putResource<TInput, TOutput>(
     resource: string,
     id: string,
     data: TInput,
@@ -55,6 +72,16 @@ export async function putResource<TInput, TOutput>(
     handleFetchFailError(resource, response);
 
     return (await response.json()) as TOutput;
+}
+
+function getAPIURI(...segments: string[]) {
+    return API_URL + "/" + API_RESOURCE_PATH + "/" + segments.join("/");
+}
+
+function handleFetchFailError(resource: string, response: Response) {
+    if (!response.ok) {
+        throw new Error(`fetching ${resource} failed: ${response.status}`);
+    }
 }
 
 // = Categories =

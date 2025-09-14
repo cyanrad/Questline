@@ -2,7 +2,7 @@
     import { onMount, onDestroy } from "svelte";
 
     // resources
-    import { getColorBG } from "../api/Globals.svelte";
+    import { getColorBG } from "../api/Transforms";
 
     // components
     import ChipClickable from "./ChipClickable.svelte";

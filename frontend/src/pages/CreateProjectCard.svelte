@@ -12,9 +12,8 @@
         getGlobalPropertyValueById,
         getGlobalPropertyValuesByPropertyId,
         getGlobalCategories,
-        generateResourceKVC,
-        generateResourceKV,
     } from "../api/Globals.svelte";
+    import { generateResourceKVC, generateResourceKV } from "../api/Transforms";
     import { type Project } from "../api/Objects";
 
     // output: the bindable data that will be modified

@@ -23,7 +23,7 @@
     });
 
     // === Functions ===
-    // handling key events
+    // handling key events such as cancelling an edit or submitting a changes
     async function handleKeydown(e: KeyboardEvent) {
         if (e.key === "Enter") {
             e.preventDefault();
