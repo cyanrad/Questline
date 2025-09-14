@@ -1,27 +1,41 @@
 <script lang="ts">
-    import { onMount } from "svelte";
+    import { onMount, onDestroy } from "svelte";
     import { focusOnCreate, type ElementDimensions } from "./Util";
 
-    let { minw = "72", formOutput = $bindable(), formPlaceholder, optionsKV } = $props();
-
-    let options = $derived.by(() => {
-        let tmp = [];
-        for (let i = 0; i < optionsKV.length && tmp.length < 5; i++) {
-            if (optionsKV[i].value.includes(formText.trim()) || formText.trim().length == 0) {
-                tmp.push(optionsKV[i]);
-            }
-        }
-        return tmp;
-    });
+    let { minw = "72", formOutput = $bindable(), formPlaceholder = "", optionsKV, placeholder = "" } = $props();
 
     let formText: string = $state(formPlaceholder);
-
     let textInputElement: HTMLElement | null = $derived(null);
     let dropdownWidth: number = $state(0);
+    let isFocused: boolean = $state(false);
+
+    let options = $derived.by(() => {
+        const q = formText.trim();
+        const out = [];
+        for (let i = 0; i < optionsKV.length && out.length < 5; i++) {
+            if (q.length === 0 || optionsKV[i].value.includes(q)) {
+                out.push(optionsKV[i]);
+            }
+        }
+        return out;
+    });
 
     onMount(() => {
         updateDropdownWidth();
+
+        // close dropdown when clicking outside
+        const onDocClick = (e: MouseEvent) => {
+            if (!container?.contains(e.target as Node)) {
+                isFocused = false;
+            }
+        };
+        document.addEventListener("mousedown", onDocClick);
+        cleanup = () => document.removeEventListener("mousedown", onDocClick);
     });
+
+    let cleanup: (() => void) | null = null;
+    onDestroy(() => cleanup?.());
+
     function updateDropdownWidth() {
         if (textInputElement !== null) {
             const rect = textInputElement.getBoundingClientRect();
@@ -29,57 +43,77 @@
         }
     }
 
-    // this is to get the user input whenver they type down anything
     function handleInput(e: Event) {
         formText = (e.currentTarget as HTMLElement).textContent || "";
-
         formOutput = null;
         for (const option of options) {
-            if (formText.toLocaleLowerCase() == option.value.toLocaleLowerCase()) {
+            if (formText.toLocaleLowerCase() === option.value.toLocaleLowerCase()) {
                 formOutput = option.key;
             }
         }
         updateDropdownWidth();
     }
+
+    let container: HTMLDivElement | null = null;
 </script>
 
-<!-- The outer div is needed to make this dynamic -->
-<div class="flex flex-col relative">
-    <!-- The actual text input -->
+<div class="flex flex-col relative inline-block" bind:this={container}>
     <div
-        class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block cursor-text text-indigo-300 inline-flex items-center"
+        class="bg-zinc-900 rounded-md p-1 focus:outline-none cursor-text text-indigo-300 inline-flex items-center"
         use:focusOnCreate
+        onfocusin={() => (isFocused = true)}
+        onfocusout={(e) => {
+            // keep open if focus moves to an item inside dropdown; otherwise close
+            const next = (e.relatedTarget as Node) || document.activeElement;
+            if (!container?.contains(next)) isFocused = false;
+        }}
     >
         <span
             contenteditable="true"
+            {placeholder}
             oninput={handleInput}
             use:focusOnCreate
-            class="flex-1 outline-none break-words"
+            class="editable flex-1 outline-none break-words"
             style="min-width: {minw}px;"
-            onfocus={focusOnCreate}
+            onfocus={() => (isFocused = true)}
             bind:this={textInputElement}
             bind:textContent={formText}
-        >
-        </span>
+        />
     </div>
 
-    <!-- TODO: Make sure to handle focused logic here -->
-    {#if options.length > 0}
+    {#if isFocused && options.length > 0}
         <div
             class="absolute bg-zinc-900 rounded-md overflow-clip whitespace-nowrapp p-1 flex flex-col z-1 top-8 border-2 border-indigo-300"
             style="width: {dropdownWidth}px;"
         >
             {#each options as option}
-                <div
-                    class="font-normal text-sm hover:underline cursor-pointer text-indigo-300"
+                <button
+                    type="button"
+                    class="text-left font-normal text-sm hover:underline cursor-pointer text-indigo-300 focus:outline-none"
                     onclick={() => {
                         formOutput = option.key;
                         formText = option.value;
+                        isFocused = false;
                     }}
                 >
                     {option.value}
-                </div>
+                </button>
             {/each}
         </div>
     {/if}
 </div>
+
+<style>
+    .editable:empty::before,
+    .editable:has(br:only-child)::before {
+        content: attr(placeholder);
+        color: rgb(63, 63, 70);
+        pointer-events: none;
+    }
+    .editable:empty::before {
+        display: inline-block;
+    }
+    .editable:focus:before {
+        content: "";
+    }
+</style>

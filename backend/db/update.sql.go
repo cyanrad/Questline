@@ -71,20 +71,21 @@ func (q *Queries) UpdateProject(ctx context.Context, arg UpdateProjectParams) (P
 
 const updateProperty = `-- name: UpdateProperty :one
 UPDATE properties
-SET name = ?
+SET name = ?, is_project = ?
 WHERE id = ?
-RETURNING id, name
+RETURNING id, name, is_project
 `
 
 type UpdatePropertyParams struct {
-	Name string `json:"name"`
-	ID   int64  `json:"id"`
+	Name      string `json:"name"`
+	IsProject bool   `json:"isProject"`
+	ID        int64  `json:"id"`
 }
 
 func (q *Queries) UpdateProperty(ctx context.Context, arg UpdatePropertyParams) (Property, error) {
-	row := q.db.QueryRowContext(ctx, updateProperty, arg.Name, arg.ID)
+	row := q.db.QueryRowContext(ctx, updateProperty, arg.Name, arg.IsProject, arg.ID)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.IsProject)
 	return i, err
 }
 

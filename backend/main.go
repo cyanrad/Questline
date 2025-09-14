@@ -27,7 +27,7 @@ func main() {
 	runServer(ctx, database.Queries)
 }
 
-func runServer(ctx context.Context, queries *db.Queries) {
+func runServer(_ context.Context, queries *db.Queries) {
 	e := echo.New()
 	a := CreateAPI(queries)
 
@@ -37,18 +37,9 @@ func runServer(ctx context.Context, queries *db.Queries) {
 	// serving svelte frontend build
 	e.Static("/", util.FRONTEND_PATH)
 
-	e.GET("/categories", a.getCategories)
-	e.POST("/categories", a.postCategory)
-	e.PUT("/categories/:id", a.putCategory)
-	e.GET("/subjects", a.getSubjects)
-	e.POST("/subjects", a.postSubject)
-	e.PUT("/subjects/:id", a.putSubject)
-	e.GET("/properties", a.getProperties)
-	e.POST("/properties", a.postProperty)
-	e.PUT("/properties/:id", a.putProperty)
-	e.GET("/property-values", a.getPropertyValues)
-	e.POST("/property-values", a.postPropertyValue)
-	e.PUT("/property-values/:id", a.putPropertyValue)
+	e.GET("/resource/:resource", a.getResource)
+	e.POST("/resource/:resource", a.postResource)
+	e.PUT("/resource/:resource/:id", a.putResource)
 
 	// starting server with logging
 	fmt.Println("Starting XP :)")

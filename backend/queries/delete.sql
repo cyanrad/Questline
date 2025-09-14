@@ -23,5 +23,13 @@ DELETE FROM subject_percs WHERE id = ?;
 DELETE FROM task_property_values
 WHERE task_id = ? AND property_value_id = ?;
 
+-- name: DeleteProjectPropertyValue :exec
+DELETE FROM project_property_values
+WHERE project_id = ? AND property_value_id = ?;
+
+-- name: DeleteProjectPropertyValuesByProject :exec
+DELETE FROM project_property_values 
+WHERE project_id = ?;
+
 -- name: DeleteLevel :exec
 DELETE FROM level WHERE id = ?;

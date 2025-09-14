@@ -1,0 +1,188 @@
+
+        <!-- Project -->
+        {#if currentInput != "project"}
+            <button
+                class="hover:text-indigo-300 hover:cursor-pointer"
+                onclick={(e) => {
+                    currentInput = "project";
+                    updateDropdownPositionEvent(e);
+                }}
+            >
+                {data.project.name}
+            </button>
+        {:else}
+            <div
+                contenteditable="true"
+                oninput={handleInput}
+                onkeydown={handleKeydown}
+                class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-48 cursor-text text-indigo-300"
+                use:focusOnCreate
+            >
+                {data.project.name}
+            </div>
+            {#if dropdownPosition !== null}
+                <ProjectDropdown {...dropdownPosition} bind:input={boundVal} bind:dropdownSelected />
+            {/if}
+        {/if}
+
+        <div class="bg-amber-100 text-amber-800 p-1 rounded-md text-sm pl-1.5 pr-1.5 m-2 cursor-default">
+            {gold}
+        </div>
+    </div>
+
+    <div
+        class="text-md text-left mb-4 rounded-md cursor-pointer min-h-6"
+        onclick={() => {
+            currentInput = "description";
+        }}
+    >
+        {#if currentInput != "description"}
+            <p class="pl-1 pr-1 hover:text-indigo-300">{data.description}</p>
+        {:else}
+            <div
+                contenteditable="true"
+                oninput={handleInput}
+                onkeydown={handleKeydown}
+                class="bg-zinc-900 pl-1 pr-1 rounded-md focus:outline-none cursor-text"
+                use:focusOnCreate
+            >
+                {data.description}
+            </div>
+        {/if}
+    </div>
+
+    <!-- Properties -->
+    <div class="flex gap-2 mb-2">
+        {#each data.propertyValues as property}
+            {#if currentInput != `property-${property.property.name}`}
+                <div
+                    class="{property.color.textClass} 
+                       {property.color.backgroundClass} 
+                       p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer hover:bg-indigo-300"
+                    onclick={(e) => {
+                        currentInput = `property-${property.property.name}`;
+                        updateDropdownPositionEvent(e);
+                    }}
+                >
+                    {property.value}
+                </div>
+            {:else}
+                <div
+                    class="text-indigo-300 bg-zinc-900 p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer min-w-48"
+                    onclick={(e) => {
+                        currentInput = "";
+                    }}
+                    use:focusOnCreate
+                >
+                    {property.value}
+                </div>
+                <PropertyDropdown
+                    {...dropdownPosition}
+                    selecterProperty={currentInput.split("-")[1]}
+                    bind:dropdownSelected
+                    bind:input={boundVal}
+                />
+            {/if}
+        {/each}
+    </div>
+
+    <!-- Effort, Tags, & XP -->
+    <div class="flex gap-2 mb-2 items-center">
+        <!-- Active Effort -->
+        <div class="text-emerald-200 font-bold text-sm">
+            {#if currentInput != "activeEffort"}
+                <button
+                    class="hover:text-indigo-300 hover:cursor-pointer"
+                    onclick={() => {
+                        currentInput = "activeEffort";
+                    }}
+                >
+                    {data.activeEffort}m
+                </button>
+            {:else}
+                <div
+                    contenteditable="true"
+                    oninput={handleInput}
+                    onkeydown={handleKeydown}
+                    class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-[2rem] cursor-text text-indigo-300"
+                    use:focusOnCreate
+                >
+                    {data.activeEffort}
+                </div>
+            {/if}
+
+            <!-- -> arrow -->
+            {#if data.subjectPercs.length > 0}
+                -&gt;
+            {/if}
+        </div>
+
+        <div class="flex items-center gap-2">
+            <!-- Subjects -->
+            {#each data.subjectPercs as subject}
+                {#if currentInput != `subject-${subject.subject.name}`}
+                    <div
+                        class="bg-zinc-700 text-emerald-200 p-1 rounded-md text-sm pl-1.5 pr-1.5 hover:text-indigo-300 cursor-pointer"
+                        onclick={() => {
+                            currentInput = `subject-${subject.subject.name}`;
+                        }}
+                    >
+                        {subject.subject.name}
+                        {#if subject.percentage != 100}
+                            • {subject.percentage}%
+                        {/if}
+                        ({xp[subject.subject.name]} xp)
+                    </div>
+                {:else}
+                    <div class="bg-zinc-900 flex items-center rounded-md">
+                        <div
+                            contenteditable="true"
+                            oninput={handleInput}
+                            onkeydown={handleKeydown}
+                            class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-10 cursor-text text-indigo-300 text-sm"
+                            use:focusOnCreate
+                        >
+                            {subject.percentage}
+                        </div>
+                        <div
+                            class="w-[18px] h-[18px] rounded-full relative cursor-pointer ml-2 rotate-45 group"
+                            onclick={() => {
+                                deleteSubjectButtonPressed();
+                            }}
+                        >
+                            <div
+                                class="bg-red-400 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full group-hover:bg-indigo-300"
+                            ></div>
+                            <div
+                                class="bg-red-400 h-[4px] w-[12px] left-[3px] top-[7px] absolute rounded-full group-hover:bg-indigo-300"
+                            ></div>
+                        </div>
+                    </div>
+                {/if}
+            {/each}
+
+            <!-- Add subject -->
+            {#if currentInput != "subject-add"}
+                <div
+                    class="bg-emerald-300 w-[18px] h-[18px] rounded-full relative hover:bg-indigo-300 cursor-pointer"
+                    onclick={() => {
+                        currentInput = "subject-add";
+                    }}
+                >
+                    <div class="bg-zinc-900 h-[12px] w-[4px] left-[7px] top-[3px] absolute rounded-full"></div>
+                    <div class="bg-zinc-900 h-[4px] w-[12px] left-[3px] top-[7px] absolute rounded-full"></div>
+                </div>
+            {:else}
+                <div
+                    contenteditable="true"
+                    oninput={handleInput}
+                    onkeydown={handleKeydown}
+                    class="bg-zinc-900 rounded-md p-1 focus:outline-none inline-block min-w-48 cursor-text text-indigo-300 text-sm"
+                    use:focusOnCreate
+                ></div>
+                {#if dropdownPosition !== null}
+                    <SubjectDropdown {...dropdownPosition} bind:input={boundVal} bind:dropdownSelected />
+                {/if}
+            {/if}
+        </div>
+    </div>

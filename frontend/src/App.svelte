@@ -9,18 +9,16 @@
     import TasksPage from "./tasks/TasksPage.svelte";
 
     // api
-    import { type Task } from "./api/Objects";
-    import ConfigPage from "./config/ConfigPage.svelte";
+    import { type Project, type Task } from "./api/Objects";
+    import ConfigPage from "./pages/ConfigPage.svelte";
+    import ProjectsPage from "./pages/ProjectsPage.svelte";
     import {
         setGlobalCategories,
         setGlobalSubjects,
         setGlobalProperties,
         setGlobalPropertyValues,
     } from "./api/Globals.svelte";
-    import { getCategories } from "./api/Categories";
-    import { getSubjects } from "./api/Subjects";
-    import { getProperties } from "./api/Properties";
-    import { getPropertyValues } from "./api/PropertyValues";
+    import { getCategories, getSubjects, getProperties, getPropertyValues } from "./api/Api";
 
     onMount(async () => {
         setGlobalCategories(await getCategories());
@@ -29,8 +27,9 @@
         setGlobalPropertyValues(await getPropertyValues());
     });
 
-    let activeTab: number = $state(4);
+    let activeTab: number = $state(2);
     let tasksData: Task[] = $state([]);
+    let projectsData: Project[] = $state([]);
 </script>
 
 <main>
@@ -42,7 +41,9 @@
     <div class="w-[95vw] mx-auto flex justify-center">
         {#if activeTab == 1}
             <TasksPage bind:tasksData />
-        {:else if activeTab == 4}
+        {:else if activeTab == 2}
+            <ProjectsPage bind:projectsData />
+        {:else if activeTab == 5}
             <ConfigPage />
         {:else}
             <div></div>

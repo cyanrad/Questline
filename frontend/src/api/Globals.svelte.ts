@@ -3,14 +3,18 @@ import { type Category, type Subject, type Property, type PropertyValue } from "
 // API requests
 const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
 export const API_URL = currentPort == "5173" ? "http://localhost:8080" : "";
-export function joinURLPath(...segments) {
-    return segments.join("/");
+export function getAPIURI(...segments: string[]) {
+    return API_URL + "/" + API_RESOURCE_PATH + "/" + segments.join("/");
 }
+export const API_RESOURCE_PATH = "resource";
 
 export const CATEGORY_RESOURCE = "categories";
 export const SUBJECT_RESOURCE = "subjects";
 export const PROPERTY_RESOURCE = "properties";
 export const PROPERTY_VALUE_RESOURCE = "property-values";
+export const PROJECT_RESOURCE = "projects";
+export const TASK_RESOURCE = "tasks";
+export const SUBJECT_PERC_RESOURCE = "subject-percs";
 
 // Util internal functions
 export function handleFetchFailError(resource: string, response: Response) {
@@ -40,6 +44,21 @@ let GLOBAL_PROPERTY_VALUES: PropertyValue[] = $state([]);
 // doing it here becuase it's really akward to concat in the class str and usually messes up the LSP
 export function getColorBG(color: string) {
     return `bg-${color}-200`;
+}
+
+export function generateResourceKV(resourceArr) {
+    return resourceArr.map((resource) => ({
+        key: resource.id,
+        value: resource.name || resource.value,
+    }));
+}
+
+export function generateResourceKVC(resourceArr) {
+    return resourceArr.map((resource) => ({
+        key: resource.id,
+        value: resource.name || resource.value,
+        color: resource.color,
+    }));
 }
 
 // = categories =
@@ -161,6 +180,16 @@ export function updateGlobalProperty(newProperty: Property) {
     throw new Error("unexpected condition in updateProperties - property was not found");
 }
 
+export function getGlobalPropertyById(id: string): Property {
+    for (const property of GLOBAL_PROPERTIES) {
+        if (property.id == id) {
+            return property;
+        }
+    }
+
+    return null;
+}
+
 // = property values =
 export function getGlobalPropertyValues(): PropertyValue[] {
     return GLOBAL_PROPERTY_VALUES;
@@ -196,5 +225,33 @@ export function updateGlobalPropertyValue(updatedValue: PropertyValue) {
 }
 
 export function getGlobalPropertyValuesByPropertyId(propertyId: string): PropertyValue[] {
-    return GLOBAL_PROPERTY_VALUES.filter((propertyValue) => propertyValue.propertyId == propertyId);
+    const result: PropertyValue[] = [];
+    for (let i = 0; i < GLOBAL_PROPERTY_VALUES.length; i++) {
+        const propertyValue = GLOBAL_PROPERTY_VALUES[i];
+        if (propertyValue.propertyId == propertyId) {
+            result.push(propertyValue);
+        }
+    }
+    return result;
+}
+
+export function getGlobalPropertyValueById(id: string): PropertyValue {
+    for (const propertyValue of GLOBAL_PROPERTY_VALUES) {
+        if (propertyValue.id == id) {
+            return propertyValue;
+        }
+    }
+
+    return null;
+}
+
+export function getDefaultProjectPropertyValueIds(): string[] {
+    let defaultPropertyValues = [];
+    for (const property of getGlobalProperties()) {
+        if (property.isProject == true) {
+            let propVals = getGlobalPropertyValuesByPropertyId(property.id);
+            if (propVals.length > 0) defaultPropertyValues.push(propVals[0].id);
+        }
+    }
+    return defaultPropertyValues;
 }

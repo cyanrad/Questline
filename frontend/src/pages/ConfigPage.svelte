@@ -10,9 +10,20 @@
     import Chip from "../components/Chip.svelte";
 
     // api
-    import { postCategory, putCategory } from "../api/Categories";
-    import { postProperty, putProperty } from "../api/Properties";
-    import { postPropertyValue, putPropertyValue } from "../api/PropertyValues";
+    import {
+        postCategory,
+        putCategory,
+        postProperty,
+        putProperty,
+        postPropertyValue,
+        putPropertyValue,
+        postSubject,
+        putSubject,
+    } from "../api/Api";
+
+    import { getSubjectHeirarchy } from "../api/Transforms";
+
+    // resources
     import {
         getGlobalCategories,
         getGlobalSubjects,
@@ -32,7 +43,7 @@
         pushGlobalPropertyValue,
     } from "../api/Globals.svelte";
     import { type Subject, type Category, type Property, type PropertyValue } from "../api/Objects";
-    import { getSubjectHeirarchy, postSubject, putSubject } from "../api/Subjects";
+    import Checkbox from "../components/Checkbox.svelte";
 
     const INPUT_NONE = "";
     const INPUT_EDITING_CATEGORY = "category-edit";
@@ -139,10 +150,12 @@
             saveInput();
             currentInput = INPUT_NONE;
             tempInput = null;
+            currentEditId = "";
         } else if (e.key === "Escape") {
             e.preventDefault();
             currentInput = INPUT_NONE;
             tempInput = null;
+            currentEditId = "";
         }
     }
 
@@ -257,17 +270,18 @@
     <div class="bg-zinc-800 border-emerald-300 border-1 max-w-full flex flex-col grow p-1.5 pl-2 pb-2 mb-4 rounded-xl">
         <h1 class="text-md text-left text-emerald-300 font-bold mb-1">Properties</h1>
 
-        <div class="flex flex-col">
+        <div class="flex flex-col gap-y-1">
             {#each properties as property}
                 <div class="flex items-center gap-2">
                     {#if currentInput == INPUT_EDITING_PROPERTY && currentEditId == property.id}
                         <TextInput bind:tempInput={tempInput.name} minw="108" />
+                        <Checkbox bind:tempInput={tempInput.isProject} />
                     {:else}
                         <ChipClickable
                             color={"inverted"}
                             data={property.name}
                             callback={() => {
-                                tempInput = { name: property.name };
+                                tempInput = { name: property.name, isProject: property.isProject };
                                 currentInput = INPUT_EDITING_PROPERTY;
                                 currentEditId = property.id;
                             }}
@@ -276,7 +290,7 @@
 
                     <!-- Property Values -->
                     <!-- Create Property Values -->
-                    {#if currentInput != INPUT_CREATING_PROPERTY_VALUE}
+                    {#if currentInput != INPUT_CREATING_PROPERTY_VALUE || currentEditId != property.id}
                         <PlusButton
                             callback={() => {
                                 tempInput = {
@@ -288,6 +302,7 @@
                                     isComplete: false,
                                 };
                                 currentInput = INPUT_CREATING_PROPERTY_VALUE;
+                                currentEditId = property.id;
                             }}
                         />
                     {/if}
@@ -313,11 +328,12 @@
                         />
                     {/each}
                 </div>
-                {#if currentInput == INPUT_CREATING_PROPERTY_VALUE || currentInput == INPUT_EDITING_PROPERTY_VALUE}
-                    <div class="flex gap-x-2 mt-1">
+                {#if (currentInput == INPUT_CREATING_PROPERTY_VALUE || currentInput == INPUT_EDITING_PROPERTY_VALUE) && tempInput.propertyId == property.id}
+                    <div class="flex gap-x-2 mt-1 items-center">
                         <TextColorInput bind:tempInput={tempInput.value} bind:colorInput={tempInput.color} />
                         <TextInput bind:tempInput={tempInput.priority} />
                         <TextInput bind:tempInput={tempInput.xpModifier} />
+                        <Checkbox bind:tempInput={tempInput.isComplete} />
                     </div>
                 {/if}
             {/each}
@@ -328,12 +344,13 @@
             {#if currentInput != INPUT_CREATING_PROPERTY}
                 <PlusButton
                     callback={() => {
-                        tempInput = { name: "" };
+                        tempInput = { name: "", isProject: false };
                         currentInput = INPUT_CREATING_PROPERTY;
                     }}
                 />
             {:else}
                 <TextInput bind:tempInput={tempInput.name} minw="108" />
+                <Checkbox bind:tempInput={tempInput.isProject} />
             {/if}
         </div>
     </div>

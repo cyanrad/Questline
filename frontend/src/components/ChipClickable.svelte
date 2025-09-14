@@ -13,6 +13,9 @@
     });
 </script>
 
-<div class="{colorClass} p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer inline-block" onclick={() => callback()}>
+<div
+    class="{colorClass} p-1 rounded-md text-sm pl-1.5 pr-1.5 cursor-pointer inline-block whitespace-nowrap"
+    onclick={() => callback()}
+>
     {data}
 </div>

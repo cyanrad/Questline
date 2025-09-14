@@ -48,6 +48,35 @@ func (q *Queries) DeleteProject(ctx context.Context, arg DeleteProjectParams) er
 	return err
 }
 
+const deleteProjectPropertyValue = `-- name: DeleteProjectPropertyValue :exec
+DELETE FROM project_property_values
+WHERE project_id = ? AND property_value_id = ?
+`
+
+type DeleteProjectPropertyValueParams struct {
+	ProjectID       int64 `json:"projectId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
+func (q *Queries) DeleteProjectPropertyValue(ctx context.Context, arg DeleteProjectPropertyValueParams) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPropertyValue, arg.ProjectID, arg.PropertyValueID)
+	return err
+}
+
+const deleteProjectPropertyValuesByProject = `-- name: DeleteProjectPropertyValuesByProject :exec
+DELETE FROM project_property_values 
+WHERE project_id = ?
+`
+
+type DeleteProjectPropertyValuesByProjectParams struct {
+	ProjectID int64 `json:"projectId"`
+}
+
+func (q *Queries) DeleteProjectPropertyValuesByProject(ctx context.Context, arg DeleteProjectPropertyValuesByProjectParams) error {
+	_, err := q.db.ExecContext(ctx, deleteProjectPropertyValuesByProject, arg.ProjectID)
+	return err
+}
+
 const deleteProperty = `-- name: DeleteProperty :exec
 DELETE FROM properties WHERE id = ?
 `

@@ -13,14 +13,18 @@
     >
     <button
         class="{activeTab == 2 ? activeTextStyle : ''} cursor-pointer hover:text-indigo-300"
-        onclick={() => (activeTab = 2)}>Levels</button
+        onclick={() => (activeTab = 2)}>Projects</button
     >
     <button
         class="{activeTab == 3 ? activeTextStyle : ''} cursor-pointer hover:text-indigo-300"
-        onclick={() => (activeTab = 3)}>Rewards</button
+        onclick={() => (activeTab = 3)}>Levels</button
     >
     <button
         class="{activeTab == 4 ? activeTextStyle : ''} cursor-pointer hover:text-indigo-300"
-        onclick={() => (activeTab = 4)}>Config</button
+        onclick={() => (activeTab = 4)}>Rewards</button
+    >
+    <button
+        class="{activeTab == 5 ? activeTextStyle : ''} cursor-pointer hover:text-indigo-300"
+        onclick={() => (activeTab = 5)}>Config</button
     >
 </div>

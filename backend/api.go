@@ -5,7 +5,6 @@ import (
 	"main/util"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/labstack/echo/v4"
 )
@@ -18,436 +17,393 @@ func CreateAPI(db *db.Queries) api {
 	return api{db}
 }
 
-func (a *api) getCategories(c echo.Context) error {
-	util.Log.Info("request - get categories")
-	categories, err := a.db.ListCategories(c.Request().Context())
-	if err != nil {
-		util.Log.Error("request - get categories - failed to read from db" + err.Error())
-		return failedDBReadError("categories", err)
+func (a *api) getResource(c echo.Context) error {
+	// Reading resource type from path parameter
+	resourceName := c.Param("resource")
+
+	util.Log.Infof("request - get %s", resourceName)
+
+	var result any
+	var err error
+
+	// Switch based on resource type
+	switch resourceName {
+	case "projects":
+		result, err = a.db.ListProjects(c.Request().Context())
+	case "tasks":
+		result, err = a.db.ListTasks(c.Request().Context())
+	case "categories":
+		result, err = a.db.ListCategories(c.Request().Context())
+	case "properties":
+		result, err = a.db.ListProperties(c.Request().Context())
+	case "property-values":
+		result, err = a.db.ListPropertyValues(c.Request().Context())
+	case "subjects":
+		result, err = a.db.ListSubjects(c.Request().Context())
+	case "levels":
+		result, err = a.db.ListLevels(c.Request().Context())
+	default:
+		util.Log.Warningf("request - get %s - requesting resource that doesn't exist", resourceName)
+		return badResourceError(resourceName)
 	}
 
-	return c.JSON(http.StatusOK, categories)
+	if err != nil {
+		util.Log.Errorf("request - get %s - failed to read from db: %v", resourceName, err)
+		return failedDBReadError(resourceName, err)
+	}
+
+	return c.JSON(http.StatusOK, result)
 }
 
-func (a *api) postCategory(c echo.Context) error {
-	util.Log.Info("request - post category")
+func (a *api) postResource(c echo.Context) error {
+	resourceName := c.Param("resource")
+	util.Log.Infof("request - post %s", resourceName)
 
-	// reading data from request
-	var categoryData db.CreateCategoryParams
-	if err := c.Bind(&categoryData); err != nil {
-		util.Log.Error("request - post category - malformed JSON body - " + err.Error())
+	var result any
+	var err error
+
+	switch resourceName {
+	case "categories":
+		var categoryData db.CreateCategoryParams
+		if err := c.Bind(&categoryData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if categoryData.Name == "" {
+			util.Log.Errorf("request - post %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+		if categoryData.Color == "" {
+			util.Log.Errorf("request - post %s - color must be specified", resourceName)
+			return emptyFieldError(resourceName, "color")
+		}
+
+		result, err = a.db.CreateCategory(c.Request().Context(), categoryData)
+
+	case "properties":
+		var propertyData db.CreatePropertyParams
+		if err := c.Bind(&propertyData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if propertyData.Name == "" {
+			util.Log.Errorf("request - post %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+
+		result, err = a.db.CreateProperty(c.Request().Context(), propertyData)
+
+	case "property-values":
+		var propertyValueData db.CreatePropertyValueParams
+		if err := c.Bind(&propertyValueData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if propertyValueData.Value == "" {
+			util.Log.Errorf("request - post %s - value must be specified", resourceName)
+			return emptyFieldError(resourceName, "value")
+		}
+		if propertyValueData.PropertyID == 0 {
+			util.Log.Errorf("request - post %s - property_id must be specified", resourceName)
+			return emptyFieldError(resourceName, "property_id")
+		}
+		if propertyValueData.Color == "" {
+			util.Log.Errorf("request - post %s - color must be specified", resourceName)
+			return emptyFieldError(resourceName, "color")
+		}
+
+		result, err = a.db.CreatePropertyValue(c.Request().Context(), propertyValueData)
+
+	case "subjects":
+		var subjectData db.CreateSubjectParams
+		if err := c.Bind(&subjectData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if subjectData.Name == "" {
+			util.Log.Errorf("request - post %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+
+		result, err = a.db.CreateSubject(c.Request().Context(), subjectData)
+
+	case "projects":
+		// Custom struct to handle the API format
+		var projectRequest struct {
+			Name             string  `json:"name"`
+			CategoryID       *int64  `json:"categoryId"`
+			PropertyValueIDs []int64 `json:"propertyValueIds"`
+		}
+
+		if err := c.Bind(&projectRequest); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if projectRequest.Name == "" {
+			util.Log.Errorf("request - post %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+		if projectRequest.CategoryID == nil {
+			util.Log.Errorf("request - post %s - category_id must be specified", resourceName)
+			return emptyFieldError(resourceName, "category_id")
+		}
+
+		// Create the project first
+		project, err := a.db.CreateProject(c.Request().Context(), db.CreateProjectParams{
+			Name:       projectRequest.Name,
+			CategoryID: projectRequest.CategoryID,
+		})
+		if err != nil {
+			util.Log.Errorf("request - post %s - failed to create project - %s", resourceName, err.Error())
+			return failedDBCreateError(resourceName, err)
+		}
+
+		// Create project_property_values relationships
+		for _, propertyValueID := range projectRequest.PropertyValueIDs {
+			_, err := a.db.CreateProjectPropertyValue(c.Request().Context(), db.CreateProjectPropertyValueParams{
+				ProjectID:       project.ID,
+				PropertyValueID: propertyValueID,
+			})
+			if err != nil {
+				util.Log.Errorf("request - post %s - failed to create project_property_value - %s", resourceName, err.Error())
+				return failedDBCreateError("project_property_value", err)
+			}
+		}
+
+		result = project
+
+	case "tasks":
+		var taskData db.CreateTaskParams
+		if err := c.Bind(&taskData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if taskData.Title == "" {
+			util.Log.Errorf("request - post %s - title must be specified", resourceName)
+			return emptyFieldError(resourceName, "title")
+		}
+
+		result, err = a.db.CreateTask(c.Request().Context(), taskData)
+
+	case "levels":
+		var levelData db.CreateLevelParams
+		if err := c.Bind(&levelData); err != nil {
+			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if levelData.SubjectID == 0 {
+			util.Log.Errorf("request - post %s - subject_id must be specified", resourceName)
+			return emptyFieldError(resourceName, "subject_id")
+		}
+
+		result, err = a.db.CreateLevel(c.Request().Context(), levelData)
+
+	default:
+		util.Log.Errorf("request - post %s - unsupported resource", resourceName)
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "unsupported resource type: " + resourceName,
+		})
+	}
+
+	if err != nil {
+		util.Log.Errorf("request - post %s - failed to create in db - %s", resourceName, err.Error())
+		return failedDBCreateError(resourceName, err)
+	}
+
+	util.Log.Infof("request - post %s - created successfully", resourceName)
+	return c.JSON(http.StatusCreated, result)
+}
+
+func (a *api) putResource(c echo.Context) error {
+	// reading resource type and id to be updated
+	resourceName := c.Param("resource")
+	idStr := c.Param("id")
+
+	util.Log.Infof("request - put %s", resourceName)
+
+	id, err := strconv.Atoi(idStr)
+	if err != nil {
+		util.Log.Errorf("request - put %s - bad id param - %s", resourceName, err.Error())
 		return badJSONBodyError(err)
 	}
 
-	// validity checks
-	if categoryData.Name == "" {
-		util.Log.Error("request - post category - name must be specificed")
-		return emptyFieldError("category", "name")
+	var result any
+
+	switch resourceName {
+	case "categories":
+		var data db.UpdateCategoryParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		// validity checks
+		if data.Name == "" {
+			util.Log.Errorf("request - put %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+		if data.Color == "" {
+			util.Log.Errorf("request - put %s - color must be specified", resourceName)
+			return emptyFieldError(resourceName, "color")
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdateCategory(c.Request().Context(), data)
+
+	case "properties":
+		var data db.UpdatePropertyParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		// validity checks
+		if data.Name == "" {
+			util.Log.Errorf("request - put %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdateProperty(c.Request().Context(), data)
+
+	case "property-values":
+		var data db.UpdatePropertyValueParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		// validity checks
+		if data.Value == "" {
+			util.Log.Errorf("request - put %s - value must be specified", resourceName)
+			return emptyFieldError(resourceName, "value")
+		}
+		if data.Color == "" {
+			util.Log.Errorf("request - put %s - color must be specified", resourceName)
+			return emptyFieldError(resourceName, "color")
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdatePropertyValue(c.Request().Context(), data)
+
+	case "subjects":
+		var data db.UpdateSubjectParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		// validity checks
+		if data.Name == "" {
+			util.Log.Errorf("request - put %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdateSubject(c.Request().Context(), data)
+
+	case "projects":
+		// Custom struct to handle the API format
+		var projectRequest struct {
+			Name             string  `json:"name"`
+			CategoryID       *int64  `json:"categoryId"`
+			PropertyValueIDs []int64 `json:"propertyValueIds"`
+		}
+
+		if err := c.Bind(&projectRequest); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		if projectRequest.Name == "" {
+			util.Log.Errorf("request - put %s - name must be specified", resourceName)
+			return emptyFieldError(resourceName, "name")
+		}
+		if projectRequest.CategoryID == nil {
+			util.Log.Errorf("request - put %s - category_id must be specified", resourceName)
+			return emptyFieldError(resourceName, "category_id")
+		}
+
+		// Update the project
+		project, err := a.db.UpdateProject(c.Request().Context(), db.UpdateProjectParams{
+			ID:         int64(id),
+			Name:       projectRequest.Name,
+			CategoryID: projectRequest.CategoryID,
+		})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to update project - %s", resourceName, err.Error())
+			return failedDBUpdateError(resourceName, err)
+		}
+
+		// Delete existing project_property_values
+		err = a.db.DeleteProjectPropertyValuesByProject(c.Request().Context(), db.DeleteProjectPropertyValuesByProjectParams{
+			ProjectID: int64(id),
+		})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to delete existing project_property_values - %s", resourceName, err.Error())
+			return failedDBUpdateError("project_property_values", err)
+		}
+
+		// Create new project_property_values relationships
+		for _, propertyValueID := range projectRequest.PropertyValueIDs {
+			_, err := a.db.CreateProjectPropertyValue(c.Request().Context(), db.CreateProjectPropertyValueParams{
+				ProjectID:       int64(id),
+				PropertyValueID: propertyValueID,
+			})
+			if err != nil {
+				util.Log.Errorf("request - put %s - failed to create project_property_value - %s", resourceName, err.Error())
+				return failedDBUpdateError("project_property_value", err)
+			}
+		}
+
+		result = project
+
+	case "tasks":
+		var data db.UpdateTaskParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		// validity checks
+		if data.Title == "" {
+			util.Log.Errorf("request - put %s - title must be specified", resourceName)
+			return emptyFieldError(resourceName, "title")
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdateTask(c.Request().Context(), data)
+
+	case "levels":
+		var data db.UpdateLevelParams
+		if err := c.Bind(&data); err != nil {
+			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
+			return badJSONBodyError(err)
+		}
+
+		data.ID = int64(id)
+		result, err = a.db.UpdateLevel(c.Request().Context(), data)
+
+	default:
+		util.Log.Errorf("request - put %s - unsupported resource", resourceName)
+		return c.JSON(http.StatusBadRequest, map[string]string{
+			"error": "unsupported resource type: " + resourceName,
+		})
 	}
 
-	if categoryData.Color == "" {
-		util.Log.Error("request - post category - color must be specificed")
-		return emptyFieldError("category", "color")
-	}
-
-	// lowering the text
-	categoryData.Name = strings.ToLower(categoryData.Name)
-	categoryData.Color = strings.ToLower(categoryData.Color)
-
-	// creating in db
-	newCategory, err := a.db.CreateCategory(c.Request().Context(), categoryData)
 	if err != nil {
-		util.Log.Error("request - post category - failed to create category from db - " + err.Error())
-		return failedDBCreateError("category", err)
-	}
-	util.Log.Infof("request - post category - created new category %s", newCategory.Name)
-
-	// response
-	return c.JSON(http.StatusCreated, newCategory)
-}
-
-func (a *api) putCategory(c echo.Context) error {
-	util.Log.Info("request - put category")
-
-	// reading id to be updated
-	categoryIDStr := c.Param("id")
-	categoryID, err := strconv.Atoi(categoryIDStr)
-	if err != nil {
-		util.Log.Error("request - put category - bad id param - " + err.Error())
-		return badJSONBodyError(err)
+		util.Log.Errorf("request - put %s - failed to update in db - %s", resourceName, err.Error())
+		return failedDBUpdateError(resourceName, err)
 	}
 
-	// reading data from request
-	var categoryData db.CreateCategoryParams
-	if err := c.Bind(&categoryData); err != nil {
-		util.Log.Error("request - put category - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
+	util.Log.Infof("request - put %s - updated id %d successfully", resourceName, id)
 
-	// validity checks
-	if categoryData.Name == "" {
-		util.Log.Error("request - put category - name must be specificed")
-		return emptyFieldError("category", "name")
-	}
-
-	if categoryData.Color == "" {
-		util.Log.Error("request - put category - color must be specificed")
-		return emptyFieldError("category", "color")
-	}
-
-	// lowering the text
-	categoryData.Name = strings.ToLower(categoryData.Name)
-	categoryData.Color = strings.ToLower(categoryData.Color)
-
-	// updating the row in the db
-	newCategory, err := a.db.UpdateCategory(c.Request().Context(), db.UpdateCategoryParams{
-		Name:  categoryData.Name,
-		Color: categoryData.Color,
-		ID:    int64(categoryID),
-	})
-	if err != nil {
-		util.Log.Error("request - put category - failed to update category in db - " + err.Error())
-		return failedDBUpdateError("category", err)
-	}
-
-	util.Log.Infof("request - put category - updated id %d to {%s, %s}", categoryID, newCategory.Name, newCategory.Color)
-
-	// response
-	return c.JSON(http.StatusOK, newCategory)
-}
-
-func (a *api) getSubjects(c echo.Context) error {
-	util.Log.Info("request - get subjects")
-	subjects, err := a.db.ListSubjects(c.Request().Context())
-	if err != nil {
-		util.Log.Error("request - get subjects - failed to read from db - " + err.Error())
-		return failedDBReadError("subjects", err)
-	}
-
-	return c.JSON(http.StatusOK, subjects)
-}
-
-func (a *api) postSubject(c echo.Context) error {
-	util.Log.Info("request - post subject")
-
-	// reading data from request
-	var subjectData db.CreateSubjectParams
-	if err := c.Bind(&subjectData); err != nil {
-		util.Log.Error("request - post subject - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if subjectData.Name == "" {
-		util.Log.Error("request - post subject - name must be specified")
-		return emptyFieldError("subject", "name")
-	}
-
-	// normalize
-	subjectData.Name = strings.ToLower(subjectData.Name)
-
-	// TODO: add a check to make sure the parent exists in the table if given
-
-	// creating in db
-	newSubject, err := a.db.CreateSubject(c.Request().Context(), subjectData)
-	if err != nil {
-		util.Log.Error("request - post subject - failed to create subject in db - " + err.Error())
-		return failedDBCreateError("subject", err)
-	}
-	util.Log.Infof("request - post subject - created new subject %s", newSubject.Name)
-
-	// response
-	return c.JSON(http.StatusCreated, newSubject)
-}
-
-func (a *api) putSubject(c echo.Context) error {
-	util.Log.Info("request - put subject")
-
-	// reading id to be updated
-	subjectIDStr := c.Param("id")
-	subjectID, err := strconv.Atoi(subjectIDStr)
-	if err != nil {
-		util.Log.Error("request - put subject - bad id param - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// reading data from request
-	var subjectData db.CreateSubjectParams
-	if err := c.Bind(&subjectData); err != nil {
-		util.Log.Error("request - put subject - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if subjectData.Name == "" {
-		util.Log.Error("request - put subject - name must be specified")
-		return emptyFieldError("subject", "name")
-	}
-	// TODO: add a check to make sure the parent exists in the table if given
-
-	// normalize
-	subjectData.Name = strings.ToLower(subjectData.Name)
-
-	// updating the row in the db
-	newSubject, err := a.db.UpdateSubject(c.Request().Context(), db.UpdateSubjectParams{
-		Name:            subjectData.Name,
-		ParentSubjectID: subjectData.ParentSubjectID,
-		ID:              int64(subjectID),
-	})
-	if err != nil {
-		util.Log.Error("request - put subject - failed to update subject in db - " + err.Error())
-		return failedDBUpdateError("subject", err)
-	}
-
-	util.Log.Infof("request - put subject - updated id %d to {%s, parent: %v}", subjectID, newSubject.Name, newSubject.ParentSubjectID)
-
-	// response
-	return c.JSON(http.StatusOK, newSubject)
-}
-
-func (a *api) getProperties(c echo.Context) error {
-	util.Log.Info("request - get properties")
-	properties, err := a.db.ListProperties(c.Request().Context())
-	if err != nil {
-		util.Log.Error("request - get properties - failed to read from db" + err.Error())
-		return failedDBReadError("properties", err)
-	}
-
-	return c.JSON(http.StatusOK, properties)
-}
-
-func (a *api) postProperty(c echo.Context) error {
-	util.Log.Info("request - post property")
-
-	// reading data from request
-	var propertyData db.CreatePropertyParams
-	if err := c.Bind(&propertyData); err != nil {
-		util.Log.Error("request - post property - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if propertyData.Name == "" {
-		util.Log.Error("request - post property - name must be specified")
-		return emptyFieldError("property", "name")
-	}
-
-	// lowering the text
-	propertyData.Name = strings.ToLower(propertyData.Name)
-
-	// creating in db
-	newProperty, err := a.db.CreateProperty(c.Request().Context(), propertyData)
-	if err != nil {
-		util.Log.Error("request - post property - failed to create property from db - " + err.Error())
-		return failedDBCreateError("property", err)
-	}
-	util.Log.Infof("request - post property - created new property %s", newProperty.Name)
-
-	// response
-	return c.JSON(http.StatusCreated, newProperty)
-}
-
-func (a *api) putProperty(c echo.Context) error {
-	util.Log.Info("request - put property")
-
-	// reading id to be updated
-	propertyIDStr := c.Param("id")
-	propertyID, err := strconv.Atoi(propertyIDStr)
-	if err != nil {
-		util.Log.Error("request - put property - bad id param - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// reading data from request
-	var propertyData db.CreatePropertyParams
-	if err := c.Bind(&propertyData); err != nil {
-		util.Log.Error("request - put property - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if propertyData.Name == "" {
-		util.Log.Error("request - put property - name must be specified")
-		return emptyFieldError("property", "name")
-	}
-
-	// lowering the text
-	propertyData.Name = strings.ToLower(propertyData.Name)
-
-	// updating the row in the db
-	newProperty, err := a.db.UpdateProperty(c.Request().Context(), db.UpdatePropertyParams{
-		Name: propertyData.Name,
-		ID:   int64(propertyID),
-	})
-	if err != nil {
-		util.Log.Error("request - put property - failed to update property in db - " + err.Error())
-		return failedDBUpdateError("property", err)
-	}
-
-	util.Log.Infof("request - put property - updated id %d to {%s}", propertyID, newProperty.Name)
-
-	// response
-	return c.JSON(http.StatusOK, newProperty)
-}
-
-func (a *api) getPropertyValues(c echo.Context) error {
-	util.Log.Info("request - get property values")
-	propertyValues, err := a.db.ListPropertyValues(c.Request().Context())
-	if err != nil {
-		util.Log.Error("request - get property values - failed to read from db" + err.Error())
-		return failedDBReadError("property values", err)
-	}
-
-	return c.JSON(http.StatusOK, propertyValues)
-}
-
-func (a *api) postPropertyValue(c echo.Context) error {
-	util.Log.Info("request - post property value")
-
-	// reading data from request
-	var propertyValueData db.CreatePropertyValueParams
-	if err := c.Bind(&propertyValueData); err != nil {
-		util.Log.Error("request - post property value - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if propertyValueData.Value == "" {
-		util.Log.Error("request - post property value - value must be specified")
-		return emptyFieldError("property_value", "value")
-	}
-
-	if propertyValueData.Color == "" {
-		util.Log.Error("request - post property value - color must be specified")
-		return emptyFieldError("property_value", "color")
-	}
-
-	if propertyValueData.Priority < 0 {
-		util.Log.Error("request - post property value - priority must be non-negative")
-		return invalidFieldError("property_value", "priority")
-	}
-
-	if propertyValueData.PropertyID == 0 {
-		util.Log.Error("request - post property value - property_id must be specified")
-		return emptyFieldError("property_value", "property_id")
-	}
-
-	// normalize values
-	propertyValueData.Value = strings.ToLower(propertyValueData.Value)
-	propertyValueData.Color = strings.ToLower(propertyValueData.Color)
-
-	// creating in db
-	newPropertyValue, err := a.db.CreatePropertyValue(c.Request().Context(), propertyValueData)
-	if err != nil {
-		util.Log.Error("request - post property value - failed to create in db - " + err.Error())
-		return failedDBCreateError("property_value", err)
-	}
-	util.Log.Infof("request - post property value - created new property value %s", newPropertyValue.Value)
-
-	// response
-	return c.JSON(http.StatusCreated, newPropertyValue)
-}
-
-func (a *api) putPropertyValue(c echo.Context) error {
-	util.Log.Info("request - put property value")
-
-	// reading id to be updated
-	propertyValueIDStr := c.Param("id")
-	propertyValueID, err := strconv.Atoi(propertyValueIDStr)
-	if err != nil {
-		util.Log.Error("request - put property value - bad id param - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// reading data from request
-	var propertyValueData db.CreatePropertyValueParams
-	if err := c.Bind(&propertyValueData); err != nil {
-		util.Log.Error("request - put property value - malformed JSON body - " + err.Error())
-		return badJSONBodyError(err)
-	}
-
-	// validity checks
-	if propertyValueData.Value == "" {
-		util.Log.Error("request - put property value - value must be specified")
-		return emptyFieldError("property_value", "value")
-	}
-
-	if propertyValueData.Color == "" {
-		util.Log.Error("request - put property value - color must be specified")
-		return emptyFieldError("property_value", "color")
-	}
-
-	if propertyValueData.Priority < 0 {
-		util.Log.Error("request - put property value - priority must be non-negative")
-		return invalidFieldError("property_value", "priority")
-	}
-
-	if propertyValueData.PropertyID == 0 {
-		util.Log.Error("request - put property value - property_id must be specified")
-		return emptyFieldError("property_value", "property_id")
-	}
-
-	// normalize values
-	propertyValueData.Value = strings.ToLower(propertyValueData.Value)
-	propertyValueData.Color = strings.ToLower(propertyValueData.Color)
-
-	// updating the row in the db
-	updatedPropertyValue, err := a.db.UpdatePropertyValue(
-		c.Request().Context(),
-		db.UpdatePropertyValueParams{
-			Value:      propertyValueData.Value,
-			Priority:   propertyValueData.Priority,
-			PropertyID: propertyValueData.PropertyID,
-			Color:      propertyValueData.Color,
-			XpModifier: propertyValueData.XpModifier,
-			IsComplete: propertyValueData.IsComplete,
-			ID:         int64(propertyValueID),
-		},
-	)
-	if err != nil {
-		util.Log.Error("request - put property value - failed to update in db - " + err.Error())
-		return failedDBUpdateError("property_value", err)
-	}
-
-	util.Log.Infof(
-		"request - put property value - updated id %d to {value:%s, priority:%d, property_id:%d, color:%s, xp_modifier:%f, is_complete:%t}",
-		propertyValueID,
-		updatedPropertyValue.Value,
-		updatedPropertyValue.Priority,
-		updatedPropertyValue.PropertyID,
-		updatedPropertyValue.Color,
-		updatedPropertyValue.XpModifier,
-		updatedPropertyValue.IsComplete,
-	)
-
-	// response
-	return c.JSON(http.StatusOK, updatedPropertyValue)
-}
-
-func failedDBReadError(resource string, err error) error {
-	return echo.NewHTTPError(http.StatusInternalServerError, "failed to read "+resource+" from db - "+err.Error())
-}
-
-func failedDBCreateError(resource string, err error) error {
-	return echo.NewHTTPError(http.StatusInternalServerError, "failed to create "+resource+" - "+err.Error())
-}
-
-func failedDBUpdateError(resource string, err error) error {
-	return echo.NewHTTPError(http.StatusInternalServerError, "failed to update "+resource+" - "+err.Error())
-}
-
-func badJSONBodyError(err error) error {
-	return echo.NewHTTPError(http.StatusBadRequest, "malformed JSON body - "+err.Error())
-}
-
-func emptyFieldError(resource string, field string) error {
-	return echo.NewHTTPError(http.StatusUnprocessableEntity, field+" is missing from  "+resource+" request")
-}
-
-func invalidFieldError(paramName string, paramValue string) error {
-	return echo.NewHTTPError(http.StatusBadRequest, paramName+" "+paramValue+"is invalid")
-}
-
-func badParamError(paramName string, paramValue string) error {
-	return echo.NewHTTPError(http.StatusBadRequest, paramName+" "+paramValue+"is incorrect, expecting number")
+	return c.JSON(http.StatusOK, result)
 }

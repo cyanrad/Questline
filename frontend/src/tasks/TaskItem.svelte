@@ -1,12 +1,11 @@
 <script lang="ts">
-    import { getTaskXP, getGold } from "../api/Objects";
     import ProjectDropdown from "./ProjectDropdown.svelte";
     import PropertyDropdown from "./PropertyDropdown.svelte";
     import SubjectDropdown from "./SubjectDropdown.svelte";
 
     let { data = $bindable() } = $props();
-    let xp = $derived(getTaskXP(data));
-    let gold = $derived(getGold(data));
+    let xp = $derived(0);
+    let gold = $derived(0);
 
     let currentlyEditing = $state("");
     let boundVal = $state("");

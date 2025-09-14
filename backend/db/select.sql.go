@@ -55,7 +55,7 @@ func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) 
 }
 
 const getPropertyByID = `-- name: GetPropertyByID :one
-SELECT id, name FROM properties WHERE id = ?
+SELECT id, name, is_project FROM properties WHERE id = ?
 `
 
 type GetPropertyByIDParams struct {
@@ -65,7 +65,7 @@ type GetPropertyByIDParams struct {
 func (q *Queries) GetPropertyByID(ctx context.Context, arg GetPropertyByIDParams) (Property, error) {
 	row := q.db.QueryRowContext(ctx, getPropertyByID, arg.ID)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.IsProject)
 	return i, err
 }
 
@@ -247,7 +247,7 @@ func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
 }
 
 const listProperties = `-- name: ListProperties :many
-SELECT id, name FROM properties
+SELECT id, name, is_project FROM properties
 `
 
 func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
@@ -259,7 +259,7 @@ func (q *Queries) ListProperties(ctx context.Context) ([]Property, error) {
 	var items []Property
 	for rows.Next() {
 		var i Property
-		if err := rows.Scan(&i.ID, &i.Name); err != nil {
+		if err := rows.Scan(&i.ID, &i.Name, &i.IsProject); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

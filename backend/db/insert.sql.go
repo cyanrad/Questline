@@ -63,20 +63,39 @@ func (q *Queries) CreateProject(ctx context.Context, arg CreateProjectParams) (P
 	return i, err
 }
 
+const createProjectPropertyValue = `-- name: CreateProjectPropertyValue :one
+INSERT INTO project_property_values (project_id, property_value_id)
+VALUES (?, ?)
+RETURNING project_id, property_value_id
+`
+
+type CreateProjectPropertyValueParams struct {
+	ProjectID       int64 `json:"projectId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
+func (q *Queries) CreateProjectPropertyValue(ctx context.Context, arg CreateProjectPropertyValueParams) (ProjectPropertyValue, error) {
+	row := q.db.QueryRowContext(ctx, createProjectPropertyValue, arg.ProjectID, arg.PropertyValueID)
+	var i ProjectPropertyValue
+	err := row.Scan(&i.ProjectID, &i.PropertyValueID)
+	return i, err
+}
+
 const createProperty = `-- name: CreateProperty :one
-INSERT INTO properties (name)
-VALUES (?)
-RETURNING id, name
+INSERT INTO properties (name, is_project)
+VALUES (?, ?)
+RETURNING id, name, is_project
 `
 
 type CreatePropertyParams struct {
-	Name string `json:"name"`
+	Name      string `json:"name"`
+	IsProject bool   `json:"isProject"`
 }
 
 func (q *Queries) CreateProperty(ctx context.Context, arg CreatePropertyParams) (Property, error) {
-	row := q.db.QueryRowContext(ctx, createProperty, arg.Name)
+	row := q.db.QueryRowContext(ctx, createProperty, arg.Name, arg.IsProject)
 	var i Property
-	err := row.Scan(&i.ID, &i.Name)
+	err := row.Scan(&i.ID, &i.Name, &i.IsProject)
 	return i, err
 }
 

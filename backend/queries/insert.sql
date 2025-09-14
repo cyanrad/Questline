@@ -9,8 +9,8 @@ VALUES (?, ?)
 RETURNING *;
 
 -- name: CreateProperty :one
-INSERT INTO properties (name)
-VALUES (?)
+INSERT INTO properties (name, is_project)
+VALUES (?, ?)
 RETURNING *;
 
 -- name: CreatePropertyValue :one
@@ -35,6 +35,11 @@ RETURNING *;
 
 -- name: CreateTaskPropertyValue :one
 INSERT INTO task_property_values (task_id, property_value_id)
+VALUES (?, ?)
+RETURNING *;
+
+-- name: CreateProjectPropertyValue :one
+INSERT INTO project_property_values (project_id, property_value_id)
 VALUES (?, ?)
 RETURNING *;
 

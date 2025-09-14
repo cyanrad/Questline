@@ -7,12 +7,14 @@ export interface Category {
 export interface Project {
     id: string;
     name: string;
-    category: Category;
+    categoryId: string;
+    propertyValueIds: string[];
 }
 
 export interface Property {
     id: string;
     name: string;
+    isProject: boolean;
 }
 
 export interface PropertyValue {
@@ -33,7 +35,8 @@ export interface Subject {
 
 export interface SubjectPerc {
     id: string;
-    subject: Subject;
+    taskId: string;
+    subjectId: string;
     percentage: number;
 }
 
@@ -41,29 +44,23 @@ export interface Task {
     id: string;
     title: string;
     description: string;
-    project: Project;
-    propertyValues: PropertyValue[];
-    subjectPercs: SubjectPerc[];
+    projectId: string;
+    propertyValueIds: string[];
+    subjectPercIds: string[];
     activeEffort: number;
 }
 
-export interface XP {
-    id: string;
-    subject: Subject;
-    xp: number;
-}
-
-export function getTaskXP(task: Task) {
-    let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
-
-    return task.subjectPercs.reduce((xps, subject) => {
-        xps[subject.subject.name] = Math.round(task.activeEffort * (subject.percentage / 100) * xpModifier);
-        return xps;
-    }, {});
-}
-
-export function getGold(task: Task) {
-    let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
-
-    return Math.round((task.activeEffort * xpModifier) / 20);
-}
+// export function getTaskXP(task: Task) {
+//     let xpModifier = task.propertyValueIds.reduce((product, property) => product * property.xpModifier, 1);
+//
+//     return task.subjectPercs.reduce((xps, subject) => {
+//         xps[subject.subject.name] = Math.round(task.activeEffort * (subject.percentage / 100) * xpModifier);
+//         return xps;
+//     }, {});
+// }
+//
+// export function getGold(task: Task) {
+//     let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
+//
+//     return Math.round((task.activeEffort * xpModifier) / 20);
+// }

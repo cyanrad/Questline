@@ -4,16 +4,10 @@ CREATE TABLE categories (
     color TEXT NOT NULL
 );
 
-CREATE TABLE projects (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL,
-    category_id INTEGER,
-    FOREIGN KEY (category_id) REFERENCES categories(id)
-);
-
 CREATE TABLE properties (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
-    name TEXT NOT NULL
+    name TEXT NOT NULL,
+    is_project BOOLEAN NOT NULL
 );
 
 CREATE TABLE property_values (
@@ -32,6 +26,21 @@ CREATE TABLE subjects (
     name TEXT NOT NULL,
     parent_subject_id INTEGER,
     FOREIGN KEY (parent_subject_id) REFERENCES subjects(id)
+);
+
+CREATE TABLE projects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    category_id INTEGER,
+    FOREIGN KEY (category_id) REFERENCES categories(id)
+);
+
+CREATE TABLE project_property_values (
+    project_id INTEGER NOT NULL,
+    property_value_id INTEGER NOT NULL,
+    PRIMARY KEY (project_id, property_value_id),
+    FOREIGN KEY (project_id) REFERENCES projects(id),
+    FOREIGN KEY (property_value_id) REFERENCES property_values(id)
 );
 
 CREATE TABLE tasks (

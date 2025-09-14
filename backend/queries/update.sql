@@ -12,7 +12,7 @@ RETURNING *;
 
 -- name: UpdateProperty :one
 UPDATE properties
-SET name = ?
+SET name = ?, is_project = ?
 WHERE id = ?
 RETURNING *;
 

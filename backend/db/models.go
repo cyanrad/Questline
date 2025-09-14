@@ -22,9 +22,15 @@ type Project struct {
 	CategoryID *int64 `json:"categoryId"`
 }
 
+type ProjectPropertyValue struct {
+	ProjectID       int64 `json:"projectId"`
+	PropertyValueID int64 `json:"propertyValueId"`
+}
+
 type Property struct {
-	ID   int64  `json:"id"`
-	Name string `json:"name"`
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	IsProject bool   `json:"isProject"`
 }
 
 type PropertyValue struct {
