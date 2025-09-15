@@ -17,7 +17,7 @@
     import { type Project } from "../api/Objects";
 
     // output: the bindable data that will be modified
-    let { output = $bindable<Omit<Project, "id">>() } = $props();
+    let { output = $bindable() } = $props();
 
     // resources
     let categoriesKV = $derived(generateResourceKV(getGlobalCategories()));
@@ -25,14 +25,6 @@
     // TODO: why the fuck are they different
     const textInputMinWidth: string = "178";
     const textDropdownMinWidth: string = "171";
-
-    onMount(() => {
-        output = {
-            name: "",
-            categoryId: "",
-            propertyValueIds: getDefaultProjectPropertyValueIds(),
-        };
-    });
 </script>
 
 <div class="rounded-xl bg-zinc-800 border-emerald-300 border-2 flex flex-col p-2 gap-2">

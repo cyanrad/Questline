@@ -182,11 +182,18 @@ export function projectTransformer(input: Omit<Project, "id">) {
     return {
         name: String(input.name),
         categoryId: input.categoryId ? Number(input.categoryId) : null,
+        propertyValueIds: input.propertyValueIds,
     };
 }
 
 export function getProjects() {
-    return getResources<Project>(PROJECT_RESOURCE);
+    // yes I know it's throwing an error but I'm too unbothered to create some strange ts concoction to solve this mess
+    return getResources<Project>(PROJECT_RESOURCE).then((raw) =>
+        raw.map((row) => ({
+            ...row,
+            propertyValueIds: row.propertyValueIds ? JSON.parse(row.propertyValueIds) : [],
+        }))
+    );
 }
 
 export function postProject(data: Omit<Project, "id">) {

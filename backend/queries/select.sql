@@ -5,10 +5,27 @@ SELECT * FROM categories WHERE id = ?;
 SELECT * FROM categories;
 
 -- name: GetProjectByID :one
-SELECT * FROM projects WHERE id = ?;
+SELECT
+    p.id,
+    p.name,
+    p.category_id,
+    COALESCE(json_group_array(ppv.property_value_id), '[]') AS property_value_ids
+FROM projects p
+LEFT JOIN project_property_values ppv
+    ON p.id = ppv.project_id
+WHERE p.id = ?
+GROUP BY p.id;
 
 -- name: ListProjects :many
-SELECT * FROM projects;
+SELECT
+    p.id,
+    p.name,
+    p.category_id,
+    COALESCE(json_group_array(ppv.property_value_id), '[]') AS property_value_ids
+FROM projects p
+LEFT JOIN project_property_values ppv
+    ON p.id = ppv.project_id
+GROUP BY p.id;
 
 -- name: GetPropertyByID :one
 SELECT * FROM properties WHERE id = ?;

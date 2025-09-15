@@ -173,6 +173,7 @@ func (a *api) postResource(c echo.Context) error {
 				util.Log.Errorf("request - post %s - failed to create project_property_value - %s", resourceName, err.Error())
 				return failedDBCreateError("project_property_value", err)
 			}
+			util.Log.Debugf("request - post %s - project property value created successfully", resourceName)
 		}
 
 		result = project

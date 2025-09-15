@@ -40,17 +40,38 @@ func (q *Queries) GetLevelByID(ctx context.Context, arg GetLevelByIDParams) (Lev
 }
 
 const getProjectByID = `-- name: GetProjectByID :one
-SELECT id, name, category_id FROM projects WHERE id = ?
+SELECT
+    p.id,
+    p.name,
+    p.category_id,
+    COALESCE(json_group_array(ppv.property_value_id), '[]') AS property_value_ids
+FROM projects p
+LEFT JOIN project_property_values ppv
+    ON p.id = ppv.project_id
+WHERE p.id = ?
+GROUP BY p.id
 `
 
 type GetProjectByIDParams struct {
 	ID int64 `json:"id"`
 }
 
-func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) (Project, error) {
+type GetProjectByIDRow struct {
+	ID               int64       `json:"id"`
+	Name             string      `json:"name"`
+	CategoryID       *int64      `json:"categoryId"`
+	PropertyValueIds interface{} `json:"propertyValueIds"`
+}
+
+func (q *Queries) GetProjectByID(ctx context.Context, arg GetProjectByIDParams) (GetProjectByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getProjectByID, arg.ID)
-	var i Project
-	err := row.Scan(&i.ID, &i.Name, &i.CategoryID)
+	var i GetProjectByIDRow
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.CategoryID,
+		&i.PropertyValueIds,
+	)
 	return i, err
 }
 
@@ -220,19 +241,39 @@ func (q *Queries) ListLevels(ctx context.Context) ([]Level, error) {
 }
 
 const listProjects = `-- name: ListProjects :many
-SELECT id, name, category_id FROM projects
+SELECT
+    p.id,
+    p.name,
+    p.category_id,
+    COALESCE(json_group_array(ppv.property_value_id), '[]') AS property_value_ids
+FROM projects p
+LEFT JOIN project_property_values ppv
+    ON p.id = ppv.project_id
+GROUP BY p.id
 `
 
-func (q *Queries) ListProjects(ctx context.Context) ([]Project, error) {
+type ListProjectsRow struct {
+	ID               int64       `json:"id"`
+	Name             string      `json:"name"`
+	CategoryID       *int64      `json:"categoryId"`
+	PropertyValueIds interface{} `json:"propertyValueIds"`
+}
+
+func (q *Queries) ListProjects(ctx context.Context) ([]ListProjectsRow, error) {
 	rows, err := q.db.QueryContext(ctx, listProjects)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Project
+	var items []ListProjectsRow
 	for rows.Next() {
-		var i Project
-		if err := rows.Scan(&i.ID, &i.Name, &i.CategoryID); err != nil {
+		var i ListProjectsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.CategoryID,
+			&i.PropertyValueIds,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

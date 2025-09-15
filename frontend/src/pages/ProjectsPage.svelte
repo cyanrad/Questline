@@ -7,19 +7,22 @@
 
     // resource
     import { type Project } from "../api/Objects";
+    import { getDefaultProjectPropertyValueIds, getGlobalProjects } from "../api/Globals.svelte";
 
     // api
     import { postProject } from "../api/Api";
+    import ProjectCard from "./ProjectCard.svelte";
 
     // === Variables ===
-    let { projectsData = $bindable() } = $props();
+    // resource
+    let projects: Project[] = $derived(getGlobalProjects());
 
     // state
     let isCreatingProject = $state(false);
     let newProjectData: Omit<Project, "id"> = $state({
         name: "",
         categoryId: "",
-        propertyValueIds: [],
+        propertyValueIds: getDefaultProjectPropertyValueIds(),
     });
 
     // === Functions ===
@@ -33,7 +36,7 @@
                 newProjectData = {
                     name: "",
                     categoryId: "",
-                    propertyValueIds: [],
+                    propertyValueIds: getDefaultProjectPropertyValueIds(),
                 };
             }
         } else if (e.key === "Escape") {
@@ -52,6 +55,7 @@
 </script>
 
 <div class="flex flex-col gap-4 items-center">
+    <!-- creating a project -->
     {#if isCreatingProject}
         <CreateProjectCard bind:output={newProjectData} />
     {:else}
@@ -61,4 +65,9 @@
             }}
         />
     {/if}
+
+    <!-- project list -->
+    {#each projects as project, i}
+        <ProjectCard input={project} editRequestCallback={() => {}} />
+    {/each}
 </div>
