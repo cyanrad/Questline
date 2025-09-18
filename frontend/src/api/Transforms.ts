@@ -1,5 +1,9 @@
-import { Subject } from "./Objects";
+// resource
+import { type Project, type Subject } from "./Objects";
+import { getDefaultProjectPropertyValueIds } from "./Globals.svelte";
 
+// = resource =
+// subjects
 export function getSubjectHeirarchy(
     originalSubjects: Subject[]
 ): { id: string; parentId: string; subjectName: string; parentNames: string[] }[] {
@@ -29,6 +33,15 @@ export function getSubjectHeirarchy(
             parentNames,
         };
     });
+}
+
+// projects
+export function getDefaultProject(): Omit<Project, "id"> {
+    return {
+        name: "",
+        categoryId: "",
+        propertyValueIds: getDefaultProjectPropertyValueIds(),
+    };
 }
 
 // = KVs =

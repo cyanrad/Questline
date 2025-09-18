@@ -12,6 +12,7 @@
         getGlobalPropertyValueById,
         getGlobalPropertyValuesByPropertyId,
         getGlobalCategories,
+        getGlobalCategoryById,
     } from "../api/Globals.svelte";
     import { generateResourceKVC, generateResourceKV } from "../api/Transforms";
     import { type Project } from "../api/Objects";
@@ -35,6 +36,7 @@
     <TextDropdownInput
         bind:formOutput={output.categoryId}
         placeholder={"Category"}
+        formPlaceholder={output.categoryId == "" ? "" : getGlobalCategoryById(output.categoryId).name}
         optionsKV={categoriesKV}
         minw={textDropdownMinWidth}
     />

@@ -13,9 +13,13 @@
 
     // resources
     let category: Category = $derived(getGlobalCategoryById(input.categoryId));
-    let propertyValues: PropertyValue[] = $derived(
-        input.propertyValueIds.map((propertyValueId) => getGlobalPropertyValueById(propertyValueId))
-    );
+    let propertyValues: PropertyValue[] = $derived.by(() => {
+        if (input.propertyValueIds !== undefined && input.propertyValueIds !== null) {
+            return input.propertyValueIds.map((propertyValueId) => getGlobalPropertyValueById(propertyValueId));
+        } else {
+            return [];
+        }
+    });
 </script>
 
 <div class="rounded-xl bg-zinc-800 border-emerald-300 border-2 flex flex-col text-zinc-300 w-[20vw] p-2 pl-4">
