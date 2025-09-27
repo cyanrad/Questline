@@ -86,9 +86,3 @@ WHERE task_id = ? AND property_value_id = ?;
 
 -- name: ListTaskPropertyValues :many
 SELECT * FROM task_property_values;
-
--- name: GetLevelByID :one
-SELECT * FROM level WHERE id = ?;
-
--- name: ListLevels :many
-SELECT * FROM level;

@@ -43,8 +43,6 @@ func (a *api) getResource(c echo.Context) error {
 		result, err = a.db.ListSubjects(c.Request().Context())
 	case "subject-percs":
 		result, err = a.db.ListSubjectPercs(c.Request().Context())
-	case "levels":
-		result, err = a.db.ListLevels(c.Request().Context())
 	default:
 		util.Log.Warningf("request - get %s - requesting resource that doesn't exist", resourceName)
 		return badResourceError(resourceName)
@@ -264,20 +262,6 @@ func (a *api) postResource(c echo.Context) error {
 			util.Log.Errorf("request - post %s - failed to read from db: %v", resourceName, err)
 			return failedDBReadError(resourceName, err)
 		}
-
-	case "levels":
-		var levelData db.CreateLevelParams
-		if err := c.Bind(&levelData); err != nil {
-			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
-			return badJSONBodyError(err)
-		}
-
-		if levelData.SubjectID == 0 {
-			util.Log.Errorf("request - post %s - subject_id must be specified", resourceName)
-			return emptyFieldError(resourceName, "subject_id")
-		}
-
-		result, err = a.db.CreateLevel(c.Request().Context(), levelData)
 
 	default:
 		util.Log.Errorf("request - post %s - unsupported resource", resourceName)
@@ -538,16 +522,6 @@ func (a *api) putResource(c echo.Context) error {
 			util.Log.Errorf("request - put %s - failed to read from db: %v", resourceName, err)
 			return failedDBReadError(resourceName, err)
 		}
-
-	case "levels":
-		var data db.UpdateLevelParams
-		if err := c.Bind(&data); err != nil {
-			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
-			return badJSONBodyError(err)
-		}
-
-		data.ID = int64(id)
-		result, err = a.db.UpdateLevel(c.Request().Context(), data)
 
 	default:
 		util.Log.Errorf("request - put %s - unsupported resource", resourceName)

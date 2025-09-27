@@ -39,9 +39,3 @@ UPDATE subject_percs
 SET task_id = ?, subject_id = ?, percentage = ?
 WHERE id = ?
 RETURNING *;
-
--- name: UpdateLevel :one
-UPDATE level
-SET subject_id = ?, xp = ?
-WHERE id = ?
-RETURNING *;

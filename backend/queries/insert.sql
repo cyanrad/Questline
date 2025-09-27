@@ -42,8 +42,3 @@ RETURNING *;
 INSERT INTO project_property_values (project_id, property_value_id)
 VALUES (?, ?)
 RETURNING *;
-
--- name: CreateLevel :one
-INSERT INTO level (subject_id, xp)
-VALUES (?, ?)
-RETURNING *;

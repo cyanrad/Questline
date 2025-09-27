@@ -68,10 +68,3 @@ CREATE TABLE task_property_values (
     FOREIGN KEY (task_id) REFERENCES tasks(id),
     FOREIGN KEY (property_value_id) REFERENCES property_values(id)
 );
-
-CREATE TABLE level (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    subject_id INTEGER NOT NULL,
-    xp INTEGER NOT NULL,
-    FOREIGN KEY (subject_id) REFERENCES subjects(id)
-);

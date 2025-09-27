@@ -34,6 +34,3 @@ WHERE project_id = ?;
 -- name: DeleteTaskPropertyValuesByTask :exec
 DELETE FROM task_property_values 
 WHERE task_id = ?;
-
--- name: DeleteLevel :exec
-DELETE FROM level WHERE id = ?;
