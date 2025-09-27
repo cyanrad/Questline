@@ -149,22 +149,46 @@ func (q *Queries) GetSubjectPercByID(ctx context.Context, arg GetSubjectPercByID
 }
 
 const getTaskByID = `-- name: GetTaskByID :one
-SELECT id, title, description, project_id, active_effort FROM tasks WHERE id = ?
+SELECT
+    t.id,
+    t.title,
+    t.description,
+    t.project_id,
+    t.active_effort,
+    COALESCE(json_group_array(DISTINCT tpv.property_value_id), '[]') AS property_value_ids,
+    COALESCE(json_group_array(DISTINCT s.id), '[]')                  AS subject_perc_ids
+FROM tasks t
+LEFT JOIN task_property_values tpv  ON t.id = tpv.task_id
+LEFT JOIN subject_percs s           ON t.id = s.task_id
+WHERE t.id = ?
+GROUP BY t.id
 `
 
 type GetTaskByIDParams struct {
 	ID int64 `json:"id"`
 }
 
-func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (Task, error) {
+type GetTaskByIDRow struct {
+	ID               int64       `json:"id"`
+	Title            string      `json:"title"`
+	Description      *string     `json:"description"`
+	ProjectID        int64       `json:"projectId"`
+	ActiveEffort     float64     `json:"activeEffort"`
+	PropertyValueIds interface{} `json:"propertyValueIds"`
+	SubjectPercIds   interface{} `json:"subjectPercIds"`
+}
+
+func (q *Queries) GetTaskByID(ctx context.Context, arg GetTaskByIDParams) (GetTaskByIDRow, error) {
 	row := q.db.QueryRowContext(ctx, getTaskByID, arg.ID)
-	var i Task
+	var i GetTaskByIDRow
 	err := row.Scan(
 		&i.ID,
 		&i.Title,
 		&i.Description,
 		&i.ProjectID,
 		&i.ActiveEffort,
+		&i.PropertyValueIds,
+		&i.SubjectPercIds,
 	)
 	return i, err
 }
@@ -436,24 +460,47 @@ func (q *Queries) ListTaskPropertyValues(ctx context.Context) ([]TaskPropertyVal
 }
 
 const listTasks = `-- name: ListTasks :many
-SELECT id, title, description, project_id, active_effort FROM tasks
+SELECT
+    t.id,
+    t.title,
+    t.description,
+    t.project_id,
+    t.active_effort,
+    COALESCE(json_group_array(DISTINCT tpv.property_value_id), '[]') AS property_value_ids,
+    COALESCE(json_group_array(DISTINCT s.id), '[]')                  AS subject_perc_ids
+FROM tasks t
+LEFT JOIN task_property_values tpv  ON t.id = tpv.task_id
+LEFT JOIN subject_percs s           ON t.id = s.task_id
+GROUP BY t.id
 `
 
-func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
+type ListTasksRow struct {
+	ID               int64       `json:"id"`
+	Title            string      `json:"title"`
+	Description      *string     `json:"description"`
+	ProjectID        int64       `json:"projectId"`
+	ActiveEffort     float64     `json:"activeEffort"`
+	PropertyValueIds interface{} `json:"propertyValueIds"`
+	SubjectPercIds   interface{} `json:"subjectPercIds"`
+}
+
+func (q *Queries) ListTasks(ctx context.Context) ([]ListTasksRow, error) {
 	rows, err := q.db.QueryContext(ctx, listTasks)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []Task
+	var items []ListTasksRow
 	for rows.Next() {
-		var i Task
+		var i ListTasksRow
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
 			&i.Description,
 			&i.ProjectID,
 			&i.ActiveEffort,
+			&i.PropertyValueIds,
+			&i.SubjectPercIds,
 		); err != nil {
 			return nil, err
 		}

@@ -17,7 +17,7 @@
     // api
     import { postProject, putProject } from "../api/Api";
     import ProjectCard from "./ProjectCard.svelte";
-    import { getDefaultProject } from "../api/Transforms";
+    import { getDefaultProject, isProjectValid } from "../api/Transforms";
 
     // === Variables ===
     // resource
@@ -43,12 +43,7 @@
         if (e.key === "Enter") {
             e.preventDefault();
             // error conditions, we should not send the request in these cases
-            // TODO: this validation should REALLY not be here
-            if (
-                tempProjectData.categoryId == "" ||
-                tempProjectData.name == "" ||
-                tempProjectData.propertyValueIds.length != getDefaultProjectPropertyValueIds().length
-            ) {
+            if (!isProjectValid(tempProjectData)) {
                 return;
             }
 

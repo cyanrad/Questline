@@ -190,7 +190,7 @@ RETURNING id, title, description, project_id, active_effort
 type UpdateTaskParams struct {
 	Title        string  `json:"title"`
 	Description  *string `json:"description"`
-	ProjectID    *int64  `json:"projectId"`
+	ProjectID    int64   `json:"projectId"`
 	ActiveEffort float64 `json:"activeEffort"`
 	ID           int64   `json:"id"`
 }

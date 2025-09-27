@@ -206,16 +206,34 @@ export function putProject(id: string, data: Omit<Project, "id">) {
 
 // = Tasks =
 export function taskTransformer(input: Omit<Task, "id">) {
+    console.log({
+        title: String(input.title),
+        description: input.description ? String(input.description) : null,
+        projectId: input.projectId ? Number(input.projectId) : null,
+        activeEffort: Number(input.activeEffort),
+        propertyValueIds: input.propertyValueIds,
+        subjectPercIds: input.subjectPercIds,
+    });
     return {
         title: String(input.title),
         description: input.description ? String(input.description) : null,
         projectId: input.projectId ? Number(input.projectId) : null,
         activeEffort: Number(input.activeEffort),
+        propertyValueIds: input.propertyValueIds,
+        subjectPercIds: input.subjectPercIds,
     };
 }
 
 export function getTasks() {
-    return getResources<Task>(TASK_RESOURCE);
+    return getResources<Task>(TASK_RESOURCE).then((raw) =>
+        raw
+            ? raw.map((row) => ({
+                  ...row,
+                  propertyValueIds: row.propertyValueIds ? JSON.parse(row.propertyValueIds) : [],
+                  subjectPercIds: row.subjectPercIds ? JSON.parse(row.subjectPercIds) : [],
+              }))
+            : []
+    );
 }
 
 export function postTask(data: Omit<Task, "id">) {

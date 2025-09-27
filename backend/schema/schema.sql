@@ -47,7 +47,7 @@ CREATE TABLE tasks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     title TEXT NOT NULL,
     description TEXT,
-    project_id INTEGER,
+    project_id INTEGER NOT NULL,
     active_effort REAL NOT NULL,
     FOREIGN KEY (project_id) REFERENCES projects(id)
 );

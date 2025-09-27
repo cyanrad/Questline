@@ -1,6 +1,10 @@
 // resource
-import { type Project, type Subject } from "./Objects";
-import { getDefaultProjectPropertyValueIds } from "./Globals.svelte";
+import { PropertyValue, Task, type Project, type Subject, type SubjectPerc } from "./Objects";
+import {
+    getDefaultProjectPropertyValueIds,
+    getDefaultTaskPropertyValueIds,
+    getGlobalSubjectPercById,
+} from "./Globals.svelte";
 
 // = resource =
 // subjects
@@ -44,6 +48,62 @@ export function getDefaultProject(): Omit<Project, "id"> {
     };
 }
 
+export function isProjectValid(project: Omit<Project, "id">): boolean {
+    if (project === null) return false;
+
+    return (
+        typeof project.name === "string" &&
+        project.name.trim() !== "" &&
+        typeof project.categoryId === "string" &&
+        project.categoryId.trim() !== "" &&
+        Array.isArray(project.propertyValueIds) &&
+        project.propertyValueIds.length === getDefaultProjectPropertyValueIds().length &&
+        project.propertyValueIds.every((id) => typeof id === "string") &&
+        project.propertyValueIds.length > 0
+    );
+}
+
+// tasks
+export function getDefaultTask(): Omit<Task, "id"> {
+    return {
+        title: "",
+        description: "",
+        projectId: "",
+        propertyValueIds: getDefaultTaskPropertyValueIds(),
+        subjectPercIds: [""],
+        activeEffort: null,
+    };
+}
+
+export function isTaskValid(task: Omit<Task, "id">): boolean {
+    if (task === null) return false;
+    return (
+        typeof task.title === "string" &&
+        typeof task.description === "string" &&
+        Array.isArray(task.propertyValueIds) &&
+        Array.isArray(task.subjectPercIds) &&
+        task.title !== "" &&
+        task.projectId !== "" &&
+        task.propertyValueIds.length === getDefaultTaskPropertyValueIds().length &&
+        task.subjectPercIds.length >= 1
+    );
+}
+
+export function getTaskXP(propertyValues: PropertyValue[], subjectPercs: SubjectPerc[], activeEffort: number) {
+    let xpModifier = propertyValues.reduce((product, property) => product * property.xpModifier, 1);
+
+    return subjectPercs.reduce((xps, subjectPerc) => {
+        xps[subjectPerc.subjectId] = Math.round(activeEffort * (subjectPerc.percentage / 100) * xpModifier);
+        return xps;
+    }, {});
+}
+
+export function getGold(propertyValues: PropertyValue[], activeEffort: number) {
+    let xpModifier = propertyValues.reduce((product, property) => product * property.xpModifier, 1);
+
+    return Math.round((activeEffort * xpModifier) / 20);
+}
+
 // = KVs =
 // dropdown components need a KV (id, name) pairs to both show the value name and id of the resource being selected
 export function generateResourceKV(resourceArr) {
@@ -66,18 +126,3 @@ export function generateResourceKVC(resourceArr) {
 export function getColorBG(color: string) {
     return `bg-${color}-200`;
 }
-
-// export function getTaskXP(task: Task) {
-//     let xpModifier = task.propertyValueIds.reduce((product, property) => product * property.xpModifier, 1);
-//
-//     return task.subjectPercs.reduce((xps, subject) => {
-//         xps[subject.subject.name] = Math.round(task.activeEffort * (subject.percentage / 100) * xpModifier);
-//         return xps;
-//     }, {});
-// }
-//
-// export function getGold(task: Task) {
-//     let xpModifier = task.propertyValues.reduce((product, property) => product * property.xpModifier, 1);
-//
-//     return Math.round((task.activeEffort * xpModifier) / 20);
-// }

@@ -27,6 +27,35 @@ LEFT JOIN project_property_values ppv
     ON p.id = ppv.project_id
 GROUP BY p.id;
 
+-- name: GetTaskByID :one
+SELECT
+    t.id,
+    t.title,
+    t.description,
+    t.project_id,
+    t.active_effort,
+    COALESCE(json_group_array(DISTINCT tpv.property_value_id), '[]') AS property_value_ids,
+    COALESCE(json_group_array(DISTINCT s.id), '[]')                  AS subject_perc_ids
+FROM tasks t
+LEFT JOIN task_property_values tpv  ON t.id = tpv.task_id
+LEFT JOIN subject_percs s           ON t.id = s.task_id
+WHERE t.id = ?
+GROUP BY t.id;
+
+-- name: ListTasks :many
+SELECT
+    t.id,
+    t.title,
+    t.description,
+    t.project_id,
+    t.active_effort,
+    COALESCE(json_group_array(DISTINCT tpv.property_value_id), '[]') AS property_value_ids,
+    COALESCE(json_group_array(DISTINCT s.id), '[]')                  AS subject_perc_ids
+FROM tasks t
+LEFT JOIN task_property_values tpv  ON t.id = tpv.task_id
+LEFT JOIN subject_percs s           ON t.id = s.task_id
+GROUP BY t.id;
+
 -- name: GetPropertyByID :one
 SELECT * FROM properties WHERE id = ?;
 
@@ -44,12 +73,6 @@ SELECT * FROM subjects WHERE id = ?;
 
 -- name: ListSubjects :many
 SELECT * FROM subjects;
-
--- name: GetTaskByID :one
-SELECT * FROM tasks WHERE id = ?;
-
--- name: ListTasks :many
-SELECT * FROM tasks;
 
 -- name: GetSubjectPercByID :one
 SELECT * FROM subject_percs WHERE id = ?;

@@ -12,13 +12,13 @@
     let {
         color,
         input,
-        output = $bindable<string>(),
+        output = $bindable<number>(),
         optionsKVC,
     }: {
         color: string;
         input: string;
-        output?: string;
-        optionsKVC: { key: string; value: string; color: string }[];
+        output?: number;
+        optionsKVC: { key: number; value: string; color: string }[];
     } = $props();
 
     // State
@@ -59,7 +59,7 @@
         isDropdownOpen = true;
     }
 
-    function chooseOption(option: { key: string; value: string; color: string }) {
+    function chooseOption(option: { key: number; value: string; color: string }) {
         output = option.key;
         chipText = option.value;
         color = option.color;

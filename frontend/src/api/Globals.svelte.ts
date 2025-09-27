@@ -90,7 +90,7 @@ export function getResource<T>(resourceType: string): T[] {
     return resource as T[];
 }
 
-export function getResourceById<T extends { id: string }>(resourceType: string, id: string): T | null {
+export function getResourceById<T extends { id: number }>(resourceType: string, id: number): T | null {
     const resource = getResource<T>(resourceType);
     for (const item of resource) {
         if (item.id === id) {
@@ -98,6 +98,12 @@ export function getResourceById<T extends { id: string }>(resourceType: string, 
         }
     }
     return null;
+}
+
+export function getManyResourcesById<T extends { id: number }>(resourceType: string, ids: number[]): T[] {
+    const resource = getResource<T>(resourceType);
+    const idSet = new Set(ids);
+    return resource.filter((item) => idSet.has(item.id));
 }
 
 export function setResource<T>(resourceType: string, newItems: T[]) {
@@ -128,7 +134,7 @@ export function pushResource<T>(resourceType: string, newItem: T) {
     resource.push(newItem);
 }
 
-export function updateResource<T extends { id: string }>(resourceType: string, updatedItem: T) {
+export function updateResource<T extends { id: number }>(resourceType: string, updatedItem: T) {
     const resource = RESOURCE_REGISTRY.get(resourceType);
     if (!resource) {
         throw new Error(`Unknown resource type: ${resourceType}`);
@@ -166,8 +172,12 @@ export function updateGlobalCategory(newCategory: Category) {
     updateResource<Category>(CATEGORY_RESOURCE, newCategory);
 }
 
-export function getGlobalCategoryById(id: string): Category | null {
+export function getGlobalCategoryById(id: number): Category | null {
     return getResourceById<Category>(CATEGORY_RESOURCE, id);
+}
+
+export function getManyGlobalCategoriesById(ids: number[]): Category[] {
+    return getManyResourcesById<Category>(CATEGORY_RESOURCE, ids);
 }
 
 // = Subjects =
@@ -187,8 +197,12 @@ export function updateGlobalSubject(newSubject: Subject) {
     updateResource<Subject>(SUBJECT_RESOURCE, newSubject);
 }
 
-export function getGlobalSubjectById(id: string): Subject | null {
+export function getGlobalSubjectById(id: number): Subject | null {
     return getResourceById<Subject>(SUBJECT_RESOURCE, id);
+}
+
+export function getManyGlobalSubjectsById(ids: number[]): Subject[] {
+    return getManyResourcesById<Subject>(SUBJECT_RESOURCE, ids);
 }
 
 // = Properties =
@@ -208,8 +222,12 @@ export function updateGlobalProperty(newProperty: Property) {
     updateResource<Property>(PROPERTY_RESOURCE, newProperty);
 }
 
-export function getGlobalPropertyById(id: string): Property | null {
+export function getGlobalPropertyById(id: number): Property | null {
     return getResourceById<Property>(PROPERTY_RESOURCE, id);
+}
+
+export function getManyGlobalPropertiesById(ids: number[]): Property[] {
+    return getManyResourcesById<Property>(PROPERTY_RESOURCE, ids);
 }
 
 // = Property Values =
@@ -229,11 +247,15 @@ export function updateGlobalPropertyValue(updatedValue: PropertyValue) {
     updateResource<PropertyValue>(PROPERTY_VALUE_RESOURCE, updatedValue);
 }
 
-export function getGlobalPropertyValueById(id: string): PropertyValue | null {
+export function getGlobalPropertyValueById(id: number): PropertyValue | null {
     return getResourceById<PropertyValue>(PROPERTY_VALUE_RESOURCE, id);
 }
 
-export function getGlobalPropertyValuesByPropertyId(propertyId: string): PropertyValue[] {
+export function getManyGlobalPropertyValuesById(ids: number[]): PropertyValue[] {
+    return getManyResourcesById<PropertyValue>(PROPERTY_VALUE_RESOURCE, ids);
+}
+
+export function getGlobalPropertyValuesByPropertyId(propertyId: number): PropertyValue[] {
     const result: PropertyValue[] = [];
     const propertyValues = getResource<PropertyValue>(PROPERTY_VALUE_RESOURCE);
 
@@ -249,7 +271,18 @@ export function getGlobalPropertyValuesByPropertyId(propertyId: string): Propert
 export function getDefaultProjectPropertyValueIds(): string[] {
     let defaultPropertyValues = [];
     for (const property of getGlobalProperties()) {
-        if (property.isProject === true) {
+        if (property.isProject) {
+            let propVals = getGlobalPropertyValuesByPropertyId(property.id);
+            if (propVals.length > 0) defaultPropertyValues.push(propVals[0].id);
+        }
+    }
+    return defaultPropertyValues;
+}
+
+export function getDefaultTaskPropertyValueIds(): string[] {
+    let defaultPropertyValues = [];
+    for (const property of getGlobalProperties()) {
+        if (!property.isProject) {
             let propVals = getGlobalPropertyValuesByPropertyId(property.id);
             if (propVals.length > 0) defaultPropertyValues.push(propVals[0].id);
         }
@@ -274,8 +307,12 @@ export function updateGlobalProject(newProject: Project) {
     updateResource<Project>(PROJECT_RESOURCE, newProject);
 }
 
-export function getGlobalProjectById(id: string): Project | null {
+export function getGlobalProjectById(id: number): Project | null {
     return getResourceById<Project>(PROJECT_RESOURCE, id);
+}
+
+export function getManyGlobalProjectsById(ids: number[]): Project[] {
+    return getManyResourcesById<Project>(PROJECT_RESOURCE, ids);
 }
 
 // = Tasks =
@@ -295,8 +332,12 @@ export function updateGlobalTask(newTask: Task) {
     updateResource<Task>(TASK_RESOURCE, newTask);
 }
 
-export function getGlobalTaskById(id: string): Task | null {
+export function getGlobalTaskById(id: number): Task | null {
     return getResourceById<Task>(TASK_RESOURCE, id);
+}
+
+export function getManyGlobalTasksById(ids: number[]): Task[] {
+    return getManyResourcesById<Task>(TASK_RESOURCE, ids);
 }
 
 // = Subject Percentages =
@@ -316,6 +357,10 @@ export function updateGlobalSubjectPerc(newSubjectPerc: SubjectPerc) {
     updateResource<SubjectPerc>(SUBJECT_PERC_RESOURCE, newSubjectPerc);
 }
 
-export function getGlobalSubjectPercById(id: string): SubjectPerc | null {
+export function getGlobalSubjectPercById(id: number): SubjectPerc | null {
     return getResourceById<SubjectPerc>(SUBJECT_PERC_RESOURCE, id);
+}
+
+export function getManyGlobalSubjectPercsById(ids: number[]): SubjectPerc[] {
+    return getManyResourcesById<SubjectPerc>(SUBJECT_PERC_RESOURCE, ids);
 }

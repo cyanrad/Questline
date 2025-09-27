@@ -60,7 +60,7 @@ type Task struct {
 	ID           int64   `json:"id"`
 	Title        string  `json:"title"`
 	Description  *string `json:"description"`
-	ProjectID    *int64  `json:"projectId"`
+	ProjectID    int64   `json:"projectId"`
 	ActiveEffort float64 `json:"activeEffort"`
 }
 

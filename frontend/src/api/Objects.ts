@@ -1,51 +1,51 @@
 export interface Category {
-    id: string;
+    id: number;
     name: string;
     color: string;
 }
 
 export interface Project {
-    id: string;
+    id: number;
     name: string;
-    categoryId: string;
-    propertyValueIds: string[];
+    categoryId: number;
+    propertyValueIds: number[];
 }
 
 export interface Property {
-    id: string;
+    id: number;
     name: string;
     isProject: boolean;
 }
 
 export interface PropertyValue {
-    id: string;
+    id: number;
     value: string;
     priority: number;
-    propertyId: string;
+    propertyId: number;
     color: string;
     xpModifier: number;
     isComplete: boolean;
 }
 
 export interface Subject {
-    id: string;
+    id: number;
     name: string;
-    parentSubjectId: string;
+    parentSubjectId: number;
 }
 
 export interface SubjectPerc {
-    id: string;
-    taskId: string;
-    subjectId: string;
+    id: number;
+    taskId: number;
+    subjectId: number;
     percentage: number;
 }
 
 export interface Task {
-    id: string;
+    id: number;
     title: string;
     description: string;
-    projectId: string;
-    propertyValueIds: string[];
-    subjectPercIds: string[];
+    projectId: number;
+    propertyValueIds: number[];
+    subjectPercIds: number[];
     activeEffort: number;
 }

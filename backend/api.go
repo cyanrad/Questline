@@ -5,6 +5,7 @@ import (
 	"main/util"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/labstack/echo/v4"
 )
@@ -40,6 +41,8 @@ func (a *api) getResource(c echo.Context) error {
 		result, err = a.db.ListPropertyValues(c.Request().Context())
 	case "subjects":
 		result, err = a.db.ListSubjects(c.Request().Context())
+	case "subject-percs":
+		result, err = a.db.ListSubjectPercs(c.Request().Context())
 	case "levels":
 		result, err = a.db.ListLevels(c.Request().Context())
 	default:
@@ -177,20 +180,90 @@ func (a *api) postResource(c echo.Context) error {
 		}
 
 		result = project
-
 	case "tasks":
-		var taskData db.CreateTaskParams
-		if err := c.Bind(&taskData); err != nil {
+		// Struct to map incoming JSON
+		var taskRequest struct {
+			Title            string   `json:"title"`
+			Description      *string  `json:"description"`
+			ProjectID        int64    `json:"projectId"`
+			PropertyValueIDs []int64  `json:"propertyValueIds"`
+			SubjectPercIDs   []string `json:"subjectPercIds"` // format: "subjectId-perc"
+			ActiveEffort     float64  `json:"activeEffort"`
+		}
+
+		if err := c.Bind(&taskRequest); err != nil {
 			util.Log.Errorf("request - post %s - malformed JSON body - %s", resourceName, err.Error())
 			return badJSONBodyError(err)
 		}
 
-		if taskData.Title == "" {
+		// Basic validations
+		if taskRequest.Title == "" {
 			util.Log.Errorf("request - post %s - title must be specified", resourceName)
 			return emptyFieldError(resourceName, "title")
 		}
 
-		result, err = a.db.CreateTask(c.Request().Context(), taskData)
+		// Create task
+		task, err := a.db.CreateTask(c.Request().Context(), db.CreateTaskParams{
+			Title:        taskRequest.Title,
+			Description:  taskRequest.Description,
+			ProjectID:    taskRequest.ProjectID,
+			ActiveEffort: taskRequest.ActiveEffort,
+		})
+		if err != nil {
+			util.Log.Errorf("request - post %s - failed to create task - %s", resourceName, err.Error())
+			return failedDBCreateError(resourceName, err)
+		}
+
+		// Insert task_property_values relationships
+		for _, pvID := range taskRequest.PropertyValueIDs {
+			_, err := a.db.CreateTaskPropertyValue(c.Request().Context(), db.CreateTaskPropertyValueParams{
+				TaskID:          task.ID,
+				PropertyValueID: pvID,
+			})
+			if err != nil {
+				util.Log.Errorf("request - post %s - failed to create task_property_value - %s",
+					resourceName, err.Error())
+				return failedDBCreateError("task_property_value", err)
+			}
+			util.Log.Debugf("request - post %s - task_property_value created successfully", resourceName)
+		}
+
+		// Insert subject_percs (parsing "subjectId-perc")
+		for _, sp := range taskRequest.SubjectPercIDs {
+			parts := strings.Split(sp, "-")
+			if len(parts) != 2 {
+				util.Log.Warningf("request - post %s - invalid subjectPercId format: %s", resourceName, sp)
+				continue
+			}
+			subjectID, err := strconv.ParseInt(parts[0], 10, 64)
+			if err != nil {
+				util.Log.Warningf("request - post %s - invalid subjectId in subjectPercId: %s", resourceName, sp)
+				continue
+			}
+			perc, err := strconv.ParseFloat(parts[1], 64)
+			if err != nil {
+				util.Log.Warningf("request - post %s - invalid percentage in subjectPercId: %s", resourceName, sp)
+				continue
+			}
+
+			_, err = a.db.CreateSubjectPerc(c.Request().Context(), db.CreateSubjectPercParams{
+				TaskID:     task.ID,
+				SubjectID:  subjectID,
+				Percentage: perc,
+			})
+			if err != nil {
+				util.Log.Errorf("request - post %s - failed to create subject_perc - %s",
+					resourceName, err.Error())
+				return failedDBCreateError("subject_perc", err)
+			}
+			util.Log.Debugf("request - post %s - subject_perc created successfully", resourceName)
+		}
+
+		result, err = a.db.GetTaskByID(c.Request().Context(), db.GetTaskByIDParams{ID: task.ID})
+		if err != nil {
+			util.Log.Errorf("request - post %s - failed to read from db: %v", resourceName, err)
+			return failedDBReadError(resourceName, err)
+		}
 
 	case "levels":
 		var levelData db.CreateLevelParams
@@ -367,20 +440,104 @@ func (a *api) putResource(c echo.Context) error {
 		result = project
 
 	case "tasks":
-		var data db.UpdateTaskParams
-		if err := c.Bind(&data); err != nil {
+		// Custom struct to handle the API format
+		var taskRequest struct {
+			Title            string   `json:"title"`
+			Description      *string  `json:"description"`
+			ProjectID        int64    `json:"projectId"`
+			PropertyValueIDs []int64  `json:"propertyValueIds"`
+			SubjectPercIDs   []string `json:"subjectPercIds"` // format: "subjectId-perc"
+			ActiveEffort     float64  `json:"activeEffort"`
+		}
+
+		if err := c.Bind(&taskRequest); err != nil {
 			util.Log.Errorf("request - put %s - malformed JSON body - %s", resourceName, err.Error())
 			return badJSONBodyError(err)
 		}
 
-		// validity checks
-		if data.Title == "" {
+		// Validations
+		if taskRequest.Title == "" {
 			util.Log.Errorf("request - put %s - title must be specified", resourceName)
 			return emptyFieldError(resourceName, "title")
 		}
 
-		data.ID = int64(id)
-		result, err = a.db.UpdateTask(c.Request().Context(), data)
+		// Update the core task
+		task, err := a.db.UpdateTask(c.Request().Context(), db.UpdateTaskParams{
+			ID:           int64(id),
+			Title:        taskRequest.Title,
+			Description:  taskRequest.Description,
+			ProjectID:    taskRequest.ProjectID,
+			ActiveEffort: taskRequest.ActiveEffort,
+		})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to update task - %s", resourceName, err.Error())
+			return failedDBUpdateError(resourceName, err)
+		}
+
+		// Delete existing task_property_values
+		err = a.db.DeleteTaskPropertyValuesByTask(c.Request().Context(), db.DeleteTaskPropertyValuesByTaskParams{
+			TaskID: int64(id),
+		})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to delete existing task_property_values - %s", resourceName, err.Error())
+			return failedDBUpdateError("task_property_values", err)
+		}
+
+		// Recreate task_property_values relationships
+		for _, pvID := range taskRequest.PropertyValueIDs {
+			_, err := a.db.CreateTaskPropertyValue(c.Request().Context(), db.CreateTaskPropertyValueParams{
+				TaskID:          int64(id),
+				PropertyValueID: pvID,
+			})
+			if err != nil {
+				util.Log.Errorf("request - put %s - failed to create task_property_value - %s", resourceName, err.Error())
+				return failedDBUpdateError("task_property_value", err)
+			}
+		}
+
+		// Delete existing subject_percs
+		err = a.db.DeleteSubjectPercsByTask(c.Request().Context(), db.DeleteSubjectPercsByTaskParams{
+			TaskID: int64(id),
+		})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to delete existing subject_percs - %s", resourceName, err.Error())
+			return failedDBUpdateError("subject_percs", err)
+		}
+
+		// Recreate subject_percs
+		for _, sp := range taskRequest.SubjectPercIDs {
+			parts := strings.Split(sp, "-")
+			if len(parts) != 2 {
+				util.Log.Warningf("request - put %s - invalid subjectPercId format: %s", resourceName, sp)
+				continue
+			}
+			subjectID, err := strconv.ParseInt(parts[0], 10, 64)
+			if err != nil {
+				util.Log.Warningf("request - put %s - invalid subjectId in subjectPercId: %s", resourceName, sp)
+				continue
+			}
+			perc, err := strconv.ParseFloat(parts[1], 64)
+			if err != nil {
+				util.Log.Warningf("request - put %s - invalid percentage in subjectPercId: %s", resourceName, sp)
+				continue
+			}
+
+			_, err = a.db.CreateSubjectPerc(c.Request().Context(), db.CreateSubjectPercParams{
+				TaskID:     int64(id),
+				SubjectID:  subjectID,
+				Percentage: perc,
+			})
+			if err != nil {
+				util.Log.Errorf("request - put %s - failed to create subject_perc - %s", resourceName, err.Error())
+				return failedDBUpdateError("subject_perc", err)
+			}
+		}
+
+		result, err = a.db.GetTaskByID(c.Request().Context(), db.GetTaskByIDParams{ID: task.ID})
+		if err != nil {
+			util.Log.Errorf("request - put %s - failed to read from db: %v", resourceName, err)
+			return failedDBReadError(resourceName, err)
+		}
 
 	case "levels":
 		var data db.UpdateLevelParams

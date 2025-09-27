@@ -116,16 +116,16 @@ func (q *Queries) DeleteSubject(ctx context.Context, arg DeleteSubjectParams) er
 	return err
 }
 
-const deleteSubjectPerc = `-- name: DeleteSubjectPerc :exec
-DELETE FROM subject_percs WHERE id = ?
+const deleteSubjectPercsByTask = `-- name: DeleteSubjectPercsByTask :exec
+DELETE FROM subject_percs WHERE task_id = ?
 `
 
-type DeleteSubjectPercParams struct {
-	ID int64 `json:"id"`
+type DeleteSubjectPercsByTaskParams struct {
+	TaskID int64 `json:"taskId"`
 }
 
-func (q *Queries) DeleteSubjectPerc(ctx context.Context, arg DeleteSubjectPercParams) error {
-	_, err := q.db.ExecContext(ctx, deleteSubjectPerc, arg.ID)
+func (q *Queries) DeleteSubjectPercsByTask(ctx context.Context, arg DeleteSubjectPercsByTaskParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSubjectPercsByTask, arg.TaskID)
 	return err
 }
 
@@ -154,5 +154,19 @@ type DeleteTaskPropertyValueParams struct {
 
 func (q *Queries) DeleteTaskPropertyValue(ctx context.Context, arg DeleteTaskPropertyValueParams) error {
 	_, err := q.db.ExecContext(ctx, deleteTaskPropertyValue, arg.TaskID, arg.PropertyValueID)
+	return err
+}
+
+const deleteTaskPropertyValuesByTask = `-- name: DeleteTaskPropertyValuesByTask :exec
+DELETE FROM task_property_values 
+WHERE task_id = ?
+`
+
+type DeleteTaskPropertyValuesByTaskParams struct {
+	TaskID int64 `json:"taskId"`
+}
+
+func (q *Queries) DeleteTaskPropertyValuesByTask(ctx context.Context, arg DeleteTaskPropertyValuesByTaskParams) error {
+	_, err := q.db.ExecContext(ctx, deleteTaskPropertyValuesByTask, arg.TaskID)
 	return err
 }

@@ -6,7 +6,7 @@
 
     // components
     import Header from "./Header.svelte";
-    import TasksPage from "./tasks/TasksPage.svelte";
+    import TasksPage from "./pages/TasksPage.svelte";
     import ConfigPage from "./pages/ConfigPage.svelte";
     import ProjectsPage from "./pages/ProjectsPage.svelte";
 
@@ -18,10 +18,20 @@
         setGlobalProperties,
         setGlobalPropertyValues,
         setGlobalProjects,
+        setGlobalTasks,
+        setGlobalSubjectPercs,
     } from "./api/Globals.svelte";
 
     // api
-    import { getCategories, getSubjects, getProperties, getPropertyValues, getProjects } from "./api/Api";
+    import {
+        getCategories,
+        getSubjects,
+        getProperties,
+        getPropertyValues,
+        getProjects,
+        getTasks,
+        getSubjectPercs,
+    } from "./api/Api";
 
     // === Variables ===
     // status
@@ -36,6 +46,8 @@
         setGlobalProperties(await getProperties());
         setGlobalPropertyValues(await getPropertyValues());
         setGlobalProjects(await getProjects());
+        setGlobalTasks(await getTasks());
+        setGlobalSubjectPercs(await getSubjectPercs());
         isReady = true;
     });
 </script>
@@ -49,7 +61,7 @@
     <div class="w-[95vw] mx-auto flex justify-center">
         {#if isReady}
             {#if activeTab == 1}
-                <TasksPage bind:tasksData />
+                <TasksPage />
             {:else if activeTab == 2}
                 <ProjectsPage />
             {:else if activeTab == 5}
