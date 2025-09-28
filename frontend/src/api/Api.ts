@@ -24,7 +24,7 @@ import {
 // used to get the current port to determine if the data is being served from a vite dev instance or production
 // the production backend will serve both the frontend and act as an API layer, while in dev it only does the API part
 const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
-const API_URL = currentPort == "5173" ? "http://localhost:8080" : "";
+const API_URL = currentPort == "5173" ? "http://localhost:8081" : "";
 const API_RESOURCE_PATH = "resource";
 
 // === Functions ===

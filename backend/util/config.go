@@ -31,7 +31,7 @@ var (
 func InitConfig() {
 	// === Flag Configs (Public Info) ===
 	// Define command line flags with default values
-	flag.IntVar(&PORT, "port", 8080, "Server port")
+	flag.IntVar(&PORT, "port", 8081, "Server port")
 	flag.StringVar(&MEDIA_PATH, "media-path", "./files", "Base media directory path")
 
 	// getting paths relative to media folder
