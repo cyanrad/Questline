@@ -17,7 +17,7 @@
     // api
     import { postTask, putTask } from "../api/Api";
     import TaskCard from "./TaskCard.svelte";
-    import { getDefaultTask, isTaskValid } from "../api/Transforms";
+    import { getDefaultTask, getSubjectXps, isTaskValid } from "../api/Transforms";
 
     // === Variables ===
     // resource
@@ -48,12 +48,14 @@
             }
 
             if (isCreatingTask) {
-                tempTaskData.subjectPercIds = [tempTaskData.subjectPercIds + "-100"];
+                // a bit hacky but the subjectPercId here is actually a subjectId
+                tempTaskData.subjectPercIds = [String(tempTaskData.subjectPercIds) + "-100"];
                 let newTask = await postTask(tempTaskData);
                 resetState();
                 pushGlobalTask(newTask);
             } else if (isEditingTask) {
-                tempTaskData.subjectPercIds = [tempTaskData.subjectPercIds + "-100"];
+                // a bit hacky but the subjectPercId here is actually a subjectId
+                tempTaskData.subjectPercIds = [String(tempTaskData.subjectPercIds) + "-100"];
                 let newTask = await putTask(currentlyEditingId, tempTaskData);
                 resetState();
                 updateGlobalTask(newTask);

@@ -3,15 +3,18 @@ import { PropertyValue, Task, type Project, type Subject, type SubjectPerc } fro
 import {
     getDefaultProjectPropertyValueIds,
     getDefaultTaskPropertyValueIds,
-    getGlobalSubjectPercById,
+    getManyGlobalSubjectPercsById,
+    getManyGlobalPropertyValuesById,
+    getManyGlobalSubjectsById,
+    getGlobalTasks,
 } from "./Globals.svelte";
 
 // = resource =
 // subjects
 export function getSubjectHeirarchy(
     originalSubjects: Subject[]
-): { id: string; parentId: string; subjectName: string; parentNames: string[] }[] {
-    const subjectMap = new Map<string, Subject>();
+): { id: number; parentId: number; subjectName: string; parentNames: string[] }[] {
+    const subjectMap = new Map<number, Subject>();
     originalSubjects.forEach((subject) => {
         subjectMap.set(subject.id, subject);
     });
@@ -39,11 +42,39 @@ export function getSubjectHeirarchy(
     });
 }
 
+// this is an atrocious function
+export function getSubjectXps(): Map<Subject, number> {
+    let tasks: Task[] = getGlobalTasks();
+    let subjectXps: Map<Subject, number> = new Map();
+
+    for (const task of tasks) {
+        let propertyValues: PropertyValue[] = getManyGlobalPropertyValuesById(task.propertyValueIds);
+
+        // if any of the property values mark the task as complete we select it
+        if (!propertyValues.some((pv) => pv.isComplete)) return;
+
+        let subjectPercs: SubjectPerc[] = getManyGlobalSubjectPercsById(task.subjectPercIds);
+        let taskXps = getTaskXP(propertyValues, subjectPercs, task.activeEffort);
+        let subjectIds: number[] = subjectPercs.map((value) => value.subjectId);
+        let subjects: Subject[] = getManyGlobalSubjectsById(subjectIds);
+
+        for (const s of subjects) {
+            if (subjectXps.has(s)) {
+                subjectXps.set(s, subjectXps.get(s) + taskXps[s.id]);
+            } else {
+                subjectXps.set(s, taskXps[s.id]);
+            }
+        }
+    }
+
+    return subjectXps;
+}
+
 // projects
 export function getDefaultProject(): Omit<Project, "id"> {
     return {
         name: "",
-        categoryId: "",
+        categoryId: 0,
         propertyValueIds: getDefaultProjectPropertyValueIds(),
     };
 }
@@ -55,7 +86,7 @@ export function isProjectValid(project: Omit<Project, "id">): boolean {
         typeof project.name === "string" &&
         project.name.trim() !== "" &&
         typeof project.categoryId === "string" &&
-        project.categoryId.trim() !== "" &&
+        project.categoryId !== 0 &&
         Array.isArray(project.propertyValueIds) &&
         project.propertyValueIds.length === getDefaultProjectPropertyValueIds().length &&
         project.propertyValueIds.every((id) => typeof id === "string") &&
@@ -68,9 +99,9 @@ export function getDefaultTask(): Omit<Task, "id"> {
     return {
         title: "",
         description: "",
-        projectId: "",
+        projectId: 0,
         propertyValueIds: getDefaultTaskPropertyValueIds(),
-        subjectPercIds: [""],
+        subjectPercIds: [],
         activeEffort: null,
     };
 }
@@ -83,7 +114,7 @@ export function isTaskValid(task: Omit<Task, "id">): boolean {
         Array.isArray(task.propertyValueIds) &&
         Array.isArray(task.subjectPercIds) &&
         task.title !== "" &&
-        task.projectId !== "" &&
+        task.projectId !== 0 &&
         task.propertyValueIds.length === getDefaultTaskPropertyValueIds().length &&
         task.subjectPercIds.length >= 1
     );

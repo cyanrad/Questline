@@ -24,6 +24,8 @@ export const PROJECT_RESOURCE = "projects";
 export const TASK_RESOURCE = "tasks";
 export const SUBJECT_PERC_RESOURCE = "subject-percs";
 
+export const XP_PER_LEVEL: number = 2000;
+
 // = Global Resource States =
 // note to self never make a glob null please
 let GLOBAL_CATEGORIES: Category[] = $state([]);
@@ -268,7 +270,7 @@ export function getGlobalPropertyValuesByPropertyId(propertyId: number): Propert
     return result;
 }
 
-export function getDefaultProjectPropertyValueIds(): string[] {
+export function getDefaultProjectPropertyValueIds(): number[] {
     let defaultPropertyValues = [];
     for (const property of getGlobalProperties()) {
         if (property.isProject) {
@@ -279,7 +281,7 @@ export function getDefaultProjectPropertyValueIds(): string[] {
     return defaultPropertyValues;
 }
 
-export function getDefaultTaskPropertyValueIds(): string[] {
+export function getDefaultTaskPropertyValueIds(): number[] {
     let defaultPropertyValues = [];
     for (const property of getGlobalProperties()) {
         if (!property.isProject) {

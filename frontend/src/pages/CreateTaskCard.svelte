@@ -43,6 +43,16 @@
     // TODO: why the fuck are they different
     const textInputMinWidth: string = "178";
     const textDropdownMinWidth: string = "171";
+
+    // TODO: this is exteremly hacky
+    // defaulting the subjectpercid to subjectid
+    onMount(() => {
+        if (output.subjectPercIds.length >= 1) {
+            console.log(output.subjectPercIds[0]);
+            output.subjectPercIds[0] = getGlobalSubjectPercById(output.subjectPercIds[0]).subjectId;
+            console.log(output.subjectPercIds[0]);
+        }
+    });
 </script>
 
 <div class="rounded-xl bg-zinc-800 border-emerald-300 border-2 flex flex-col p-2 gap-2">

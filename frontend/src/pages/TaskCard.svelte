@@ -14,6 +14,7 @@
         getManyGlobalSubjectsById,
         getGlobalSubjectById,
         getGlobalSubjectPercs,
+        getGlobalSubjects,
     } from "../api/Globals.svelte";
     import { getGold, getTaskXP } from "../api/Transforms";
 
@@ -26,7 +27,7 @@
     let propertyValues: PropertyValue[] = $derived(getManyGlobalPropertyValuesById(input.propertyValueIds));
     let subjectPercs: SubjectPerc[] = $derived(getManyGlobalSubjectPercsById(input.subjectPercIds));
     let subjects: Subject[] = $derived.by(() => {
-        let subjectIds: string[] = subjectPercs.map((value) => value.subjectId);
+        let subjectIds: number[] = subjectPercs.map((value) => value.subjectId);
         return getManyGlobalSubjectsById(subjectIds);
     });
     let subjectXp = $derived(getTaskXP(propertyValues, subjectPercs, input.activeEffort));

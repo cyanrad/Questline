@@ -20,6 +20,7 @@
         setGlobalProjects,
         setGlobalTasks,
         setGlobalSubjectPercs,
+        getGlobalProjects,
     } from "./api/Globals.svelte";
 
     // api
@@ -32,10 +33,12 @@
         getTasks,
         getSubjectPercs,
     } from "./api/Api";
+    import { getSubjectXps } from "./api/Transforms";
+    import LevelsPage from "./pages/LevelsPage.svelte";
 
     // === Variables ===
     // status
-    let activeTab: number = $state(2);
+    let activeTab: number = $state(3);
     let tasksData: Task[] = $state([]);
     let isReady: boolean = $state(false);
 
@@ -64,6 +67,8 @@
                 <TasksPage />
             {:else if activeTab == 2}
                 <ProjectsPage />
+            {:else if activeTab == 3}
+                <LevelsPage />
             {:else if activeTab == 5}
                 <ConfigPage />
             {:else}
