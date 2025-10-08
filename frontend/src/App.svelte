@@ -38,7 +38,7 @@
 
     // === Variables ===
     // status
-    let activeTab: number = $state(3);
+    let activeTab: number = $state(5);
     let tasksData: Task[] = $state([]);
     let isReady: boolean = $state(false);
 

@@ -24,7 +24,7 @@ import {
 // used to get the current port to determine if the data is being served from a vite dev instance or production
 // the production backend will serve both the frontend and act as an API layer, while in dev it only does the API part
 const currentPort = window.location.port || (window.location.protocol === "https:" ? "443" : "80");
-const API_URL = currentPort == "5173" ? "http://localhost:8081" : "";
+const API_URL = currentPort == "5173" ? "http://localhost:8080" : "";
 const API_RESOURCE_PATH = "resource";
 
 // === Functions ===
@@ -188,12 +188,16 @@ export function projectTransformer(input: Omit<Project, "id">) {
 
 export function getProjects() {
     // yes I know it's throwing an error but I'm too unbothered to create some strange ts concoction to solve this mess
-    return getResources<Project>(PROJECT_RESOURCE).then((raw) =>
-        raw.map((row) => ({
-            ...row,
-            propertyValueIds: row.propertyValueIds ? JSON.parse(row.propertyValueIds) : [],
-        }))
-    );
+    return getResources<Project>(PROJECT_RESOURCE).then((raw) => {
+        if (raw !== null) {
+            raw.map((row) => ({
+                ...row,
+                propertyValueIds: row.propertyValueIds ? JSON.parse(row.propertyValueIds) : [],
+            }));
+        } else {
+            return [];
+        }
+    });
 }
 
 export function postProject(data: Omit<Project, "id">) {
