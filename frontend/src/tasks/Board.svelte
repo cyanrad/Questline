@@ -265,7 +265,7 @@
 
   /* The king's card tilts toward the pointer like a trading card held to the light. */
   .cards [data-boss='king']:hover {
-    transform: perspective(620px) rotateX(calc((0.5 - var(--on-y, 0.5)) * 13deg)) rotateY(calc((var(--on-x, 0.5) - 0.5) * 15deg));
+    transform: perspective(620px) rotateX(calc((0.5 - var(--on-y, 0.5)) * 5deg)) rotateY(calc((var(--on-x, 0.5) - 0.5) * 6deg));
     z-index: 1;
   }
 

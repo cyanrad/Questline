@@ -29,10 +29,6 @@
 </span>
 
 <style>
-  .arena {
-    --glitter: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.75' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 11 0 0 0 -7.2'/%3E%3C/filter%3E%3Crect width='180' height='180'/%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
-  }
-
   .title {
     position: relative;
     display: block;
@@ -278,50 +274,32 @@
     padding: 2px;
     background: conic-gradient(
       from var(--turn),
-      #ffe9a8, #ff9ab0 12%, var(--boss) 22%, #9dffb0 36%, #8fe9ff 48%, #fff6d6 56%, #a9a4ff 68%, #f5a4ff 80%, #ffe9a8
+      var(--boss), #fff6d6 8%, var(--boss) 18%, #7a5510 40%, var(--boss) 58%, #fff6d6 64%, var(--boss) 72%, #7a5510 90%, var(--boss)
     );
     animation: turn 7s linear infinite;
   }
 
-  /* The king is printed on holographic foil. Its rainbow slides with the pointer, wherever that is,
-     and drifts a little by itself. */
+  /* The king is gold first. One soft band of pale rainbow slides across him as the pointer moves,
+     the way foil only shows its colors at the right angle. */
   .foil,
-  .foil::before,
   .glare {
     position: absolute;
     inset: 0;
   }
 
   .foil {
-    --x: calc(var(--light, 0.5) * 100%);
-    --y: calc(var(--light-y, 0.5) * 100%);
-    background:
-      repeating-linear-gradient(
+    background: linear-gradient(
         112deg,
-        #e0506f 0%, #d9b04a 9%, #62cf74 18%, #4cc3dc 27%, #6a6ee0 36%, #cf66dc 45%, #e0506f 54%
-      ) var(--x) var(--y) / 260% 260%,
-      repeating-linear-gradient(-68deg, #6b6b6b 0, #929292 2.5px, #6b6b6b 5px);
-    background-blend-mode: overlay;
-    mix-blend-mode: color-dodge;
-    opacity: 0.7;
-    /* Calmer behind the title and ratings, brightest over the king. */
-    mask: linear-gradient(100deg, #0006 15%, #000 70%);
-    animation: drift 9s ease-in-out infinite alternate;
+        transparent 36%, #ffc9d3 43%, #ffeec2 47%, #cdf5d8 51%, #c5e9f7 55%, #d5d0fb 59%, transparent 66%
+      )
+      calc(100% - var(--light, 0.5) * 100%) calc(100% - var(--light-y, 0.5) * 100%) / 230% 230%;
+    mix-blend-mode: soft-light;
+    opacity: 0.6;
   }
 
-  /* Glitter pressed into the foil. Different grains catch the light as it moves. */
-  .foil::before {
-    content: '';
-    background:
-      var(--glitter) calc(var(--light, 0.5) * -60px) calc(var(--light-y, 0.5) * 40px) / 120px,
-      linear-gradient(112deg, transparent 20%, #fff 48%, transparent 76%) var(--x) var(--y) / 240% 240%;
-    background-blend-mode: multiply;
-    mix-blend-mode: screen;
-  }
-
-  /* A soft highlight under the pointer while it is on the card. */
+  /* A faint highlight under the pointer while it is on the card. */
   .glare {
-    background: radial-gradient(circle at calc(var(--on-x, 0.5) * 100%) calc(var(--on-y, 0.5) * 100%), #ffffff73, #fff0 46%);
+    background: radial-gradient(circle at calc(var(--on-x, 0.5) * 100%) calc(var(--on-y, 0.5) * 100%), #ffffff38, #fff0 48%);
     mix-blend-mode: overlay;
     opacity: 0;
     transition: opacity 220ms ease;
@@ -354,11 +332,6 @@
 
   @keyframes heave {
     50% { transform: scale(1.05, 1.03); }
-  }
-
-  @keyframes drift {
-    from { filter: hue-rotate(-28deg); }
-    to { filter: hue-rotate(38deg); }
   }
 
   @keyframes flicker {
