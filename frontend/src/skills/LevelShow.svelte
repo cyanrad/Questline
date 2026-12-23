@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Tag } from '../game.svelte.js';
   import { Particles, burst, random, ring } from '../reward/particles.js';
+  import { Shaker } from '../reward/shake.js';
   import IconButton from '../ui/IconButton.svelte';
   import SkillBadge from './SkillBadge.svelte';
   import { tree } from './tree.svelte.js';
@@ -76,7 +77,7 @@
     let playing = -1;
     let start = 0;
     let last = performance.now();
-    let shaking = 0;
+    const shaker = new Shaker();
     let frame = 0;
 
     const reset = (now: number) => {
@@ -99,7 +100,6 @@
 
       g.setTransform(ratio, 0, 0, ratio, 0, 0);
       g.clearRect(0, 0, width, height);
-      shaking *= Math.exp(-dt * 7);
 
       shown.forEach((tag, i) => {
         const box = badges[i]?.getBoundingClientRect();
@@ -111,7 +111,7 @@
 
         if (surge) drawPillar(x, y, box.width, tone, at, now);
         if (surge && at > 0 && at < 1) {
-          shaking = Math.max(shaking, at * at * 9);
+          shaker.kick(at * at * 9);
           // Energy streams in from every side while it charges.
           for (let n = 0; n < 5; n++) {
             const angle = random(0, Math.PI * 2);
@@ -130,14 +130,14 @@
         }
         if (surge && at === 1 && !released.has(i) && !prefersReducedMotion.current) {
           released.add(i);
-          shaking = 24;
+          shaker.kick(24);
           for (let n = 0; n < 4; n++) particles.add(ring(x, y, box.width * (1.3 + n * 0.9), n % 2 ? '#fff' : tone, n * 0.08));
           particles.add(...burst(x, y, 170, 1500, [tone, '#fff', tone]));
         }
       });
 
       particles.draw(g, dt);
-      const [sx, sy] = shaking > 0.3 ? [random(-1, 1) * shaking * 0.5, random(-1, 1) * shaking * 0.5] : [0, 0];
+      const [sx, sy] = shaker.step(dt).map((n) => n * 0.5);
       shake(sx, sy);
       // Only the badges, because moving the canvas's container would knock the sparks out of line.
       stage.style.transform = sx || sy ? `translate(${sx}px, ${sy}px)` : '';

@@ -1,4 +1,6 @@
-export type Shape = 'square' | 'streak' | 'coin' | 'ring';
+import { COIN_CELL, COIN_FRAMES, coinStrip } from './sprites.js';
+
+export type Shape = 'square' | 'streak' | 'coin' | 'ring' | 'shard';
 
 export interface Particle {
   shape: Shape;
@@ -18,6 +20,9 @@ export interface Particle {
   sway?: number;
   /** Stays put, fully drawn, until its delay is over. */
   waits?: boolean;
+  /** What a shard shows, and how fast it tumbles in radians per second. */
+  picture?: HTMLCanvasElement;
+  spin?: number;
   /** Pixels of size gained each second, for things flying at the viewer. */
   grow?: number;
   /** Rings close in instead of spreading. */
@@ -34,7 +39,7 @@ export class Particles {
   #list: Particle[] = [];
 
   add(...particles: Particle[]): void {
-    this.#list.push(...particles);
+    for (const p of particles) this.#list.push(p);
   }
 
   clear(): void {
@@ -44,6 +49,7 @@ export class Particles {
   /** Moves everything on by dt seconds and draws it. */
   draw(g: CanvasRenderingContext2D, dt: number): void {
     const kept: Particle[] = [];
+    const base = g.getTransform();
     for (const p of this.#list) {
       if (p.delay > 0) {
         p.delay -= dt;
@@ -64,36 +70,46 @@ export class Particles {
       p.y += p.vy * dt;
       if (p.grow) p.size += p.grow * dt;
       kept.push(p);
-      this.#paint(g, p, age / p.life);
+      this.#paint(g, base, p, age / p.life);
     }
     this.#list = kept;
     g.globalAlpha = 1;
   }
 
-  #paint(g: CanvasRenderingContext2D, p: Particle, t: number): void {
+  /** Moves to a point and turns, on top of a base that only scales and shifts. */
+  #turn(g: CanvasRenderingContext2D, base: DOMMatrix, x: number, y: number, cos: number, sin: number): void {
+    const { a: scale, e, f } = base;
+    g.setTransform(scale * cos, scale * sin, -scale * sin, scale * cos, scale * x + e, scale * y + f);
+  }
+
+  #paint(g: CanvasRenderingContext2D, base: DOMMatrix, p: Particle, t: number): void {
     g.globalAlpha = Math.min(1, (1 - t) * 1.8);
     g.fillStyle = g.strokeStyle = p.color;
     switch (p.shape) {
       case 'square':
         g.fillRect(p.x, p.y, p.size, p.size);
         break;
-      case 'streak':
-        g.lineWidth = p.size;
-        g.beginPath();
-        g.moveTo(p.x, p.y);
-        g.lineTo(p.x - p.vx * 0.035, p.y - p.vy * 0.035);
-        g.stroke();
+      case 'streak': {
+        // A turned rectangle. Graphics cards draw thousands of those at once, and lines one by one.
+        const speed = Math.hypot(p.vx, p.vy) || 1;
+        const [cos, sin] = [p.vx / speed, p.vy / speed];
+        this.#turn(g, base, p.x, p.y, cos, sin);
+        g.fillRect(-speed * 0.035, -p.size / 2, speed * 0.035, p.size);
+        g.setTransform(base);
         break;
+      }
       case 'coin': {
-        // A spinning disc is a circle that keeps getting narrower and wider.
-        const turn = Math.cos((p.age ?? 0) * 11 + p.size);
-        g.beginPath();
-        g.ellipse(p.x, p.y, Math.max(Math.abs(turn) * p.size, 1), p.size, 0, 0, TAU);
-        g.fill();
-        if (Math.abs(turn) > 0.35) {
-          g.fillStyle = '#ffffff8c';
-          g.fillRect(p.x - p.size * 0.12, p.y - p.size * 0.5, p.size * 0.24, p.size);
-        }
+        const turn = Math.abs(Math.cos((p.age ?? 0) * 11 + p.size));
+        const frame = Math.round(turn * (COIN_FRAMES - 1));
+        const size = p.size * 2;
+        g.drawImage(coinStrip(p.color), frame * COIN_CELL, 0, COIN_CELL, COIN_CELL, p.x - p.size, p.y - p.size, size, size);
+        break;
+      }
+      case 'shard': {
+        const angle = (p.age ?? 0) * (p.spin ?? 0);
+        this.#turn(g, base, p.x, p.y, Math.cos(angle), Math.sin(angle));
+        g.drawImage(p.picture!, -p.size / 2, -p.size / 2, p.size, p.size);
+        g.setTransform(base);
         break;
       }
       case 'ring': {

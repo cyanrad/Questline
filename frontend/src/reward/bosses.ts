@@ -1,5 +1,6 @@
 import type { BossName } from '../bosses/art.js';
 import { burst, pick, random, ring, type Particle, type Particles } from './particles.js';
+import { shatter } from './sprites.js';
 
 export interface Stage {
   g: CanvasRenderingContext2D;
@@ -37,10 +38,15 @@ const FIGHTS: Record<Foe, { blows: number[]; breaks: number }> = {
   elder: { blows: [], breaks: 760 },
 };
 
+/** How large a boss is drawn. The king is given a little more room, and grows from there. */
+export function bossSize(boss: BossName, { width, height }: { width: number; height: number }): number {
+  return boss === 'king' ? Math.min(height * 0.78, width * 0.7, 660) : Math.min(height * 0.74, width * 0.7, 620);
+}
+
 /** Plays a boss arriving, being beaten and falling apart in its own way. */
 export class BossFight {
   readonly boss: Foe;
-  readonly image: HTMLImageElement;
+  readonly image: HTMLCanvasElement;
   readonly stage: Stage;
   readonly #size: number;
   readonly #left: number;
@@ -50,11 +56,11 @@ export class BossFight {
   #blows = 0;
   #broken = false;
 
-  constructor(boss: Foe, image: HTMLImageElement, stage: Stage) {
+  constructor(boss: Foe, image: HTMLCanvasElement, stage: Stage) {
     this.boss = boss;
     this.image = image;
     this.stage = stage;
-    this.#size = Math.min(stage.height * 0.74, stage.width * 0.7, 620);
+    this.#size = bossSize(boss, stage);
     this.#left = (stage.width - this.#size) / 2;
     this.#top = stage.height * 0.44 - this.#size / 2;
     this.#tone = stage.color(`--boss-${boss}`);
@@ -120,16 +126,17 @@ export class BossFight {
       g.restore();
     }
     g.globalCompositeOperation = 'lighter';
-    g.globalAlpha = 1 - t * 0.6;
-    g.strokeStyle = '#fff';
-    g.shadowColor = this.#tone;
-    g.shadowBlur = 34;
-    g.lineWidth = 9 * (1 - t) + 2;
-    g.beginPath();
-    g.moveTo(x - size * 0.2, y + size * 1.2);
-    g.lineTo(x + size * 1.2, y - size * 0.2);
-    g.stroke();
-    g.shadowBlur = 0;
+    // Wide, faint lines under a bright one pass for a glow, without the cost of a blur.
+    const width = 9 * (1 - t) + 2;
+    for (const [color, alpha, line] of [[this.#tone, 0.14, width + 56], [this.#tone, 0.22, width + 30], [this.#tone, 0.4, width + 12], ['#fff', 1, width]] as const) {
+      g.globalAlpha = alpha * (1 - t * 0.6);
+      g.strokeStyle = color;
+      g.lineWidth = line;
+      g.beginPath();
+      g.moveTo(x - size * 0.2, y + size * 1.2);
+      g.lineTo(x + size * 1.2, y - size * 0.2);
+      g.stroke();
+    }
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
   }
@@ -192,7 +199,7 @@ export class BossFight {
     const { particles } = stage;
     const cx = this.#left + this.#size / 2;
     const cy = this.#top + this.#size / 2;
-    const pieces = cutPieces(this.image, this.#left, this.#top, this.#size);
+    const pieces = this.boss === 'brute' ? [] : cutPieces(this.image, this.#left, this.#top, this.#size);
     const fall = (p: Piece, how: Partial<Particle>): Particle => ({
       shape: 'square', color: p.color, x: p.x, y: p.y, size: STEP, vx: 0, vy: 0, delay: 0, life: 1, ...how,
     });
@@ -221,15 +228,13 @@ export class BossFight {
         stage.shake(30);
         stage.flash(0.4);
         particles.add(ring(cx, cy, 460, this.#tone), ...burst(cx, cy, 90, 1000, ['#fff', this.#tone]));
-        // Pieces nearest the same seed fall together, as one slab.
-        const slabs = Array.from({ length: 16 }, () => {
-          const [u, v] = [Math.random(), Math.random()];
-          return { u, v, vx: (u - 0.5) * 900 + random(-90, 90), vy: (v - 0.75) * 760 - random(0, 200) };
-        });
-        for (const p of pieces) {
-          const far = (s: { u: number; v: number }) => Math.hypot(s.u - p.u, s.v - p.v);
-          const slab = slabs.reduce((a, b) => (far(b) < far(a) ? b : a));
-          particles.add(fall(p, { life: random(0.95, 1.2), vx: slab.vx, vy: slab.vy, gravity: 2100 }));
+        for (const shard of shatter(this.image, this.#size, 18)) {
+          particles.add({
+            shape: 'shard', color: '', picture: shard.picture, size: shard.size,
+            x: this.#left + shard.u * this.#size, y: this.#top + shard.v * this.#size,
+            vx: (shard.u - 0.5) * 900 + random(-90, 90), vy: (shard.v - 0.75) * 760 - random(0, 200),
+            spin: random(-2.4, 2.4), delay: 0, life: random(1, 1.3), gravity: 2100,
+          });
         }
         break;
       }
@@ -267,7 +272,7 @@ export class BossFight {
 }
 
 /** Cuts the art into small squares, each remembering its color. */
-export function cutPieces(image: HTMLImageElement, left: number, top: number, size: number): Piece[] {
+export function cutPieces(image: HTMLCanvasElement, left: number, top: number, size: number): Piece[] {
   const n = Math.floor(size / STEP);
   const small = document.createElement('canvas');
   small.width = small.height = n;

@@ -1,5 +1,6 @@
 import { prefersReducedMotion } from 'svelte/motion';
 import type { TransitionConfig } from 'svelte/transition';
+import { hold } from '../reward/hold.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DURATION = 1300;
@@ -16,13 +17,8 @@ interface Ember {
 
 let count = 0;
 
-/**
- * Burns a card away like paper: holes with glowing edges eat through it while embers rise.
- * It only happens if the card is lit, so cards that merely move elsewhere leave at once.
- */
-export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): TransitionConfig {
-  if (!lit() || prefersReducedMotion.current) return { duration: 0 };
-
+/** Adds the filter that burns whatever wears it. Its three cuts start below the noise, where nothing is burnt yet. */
+export function addFire(): { url: string; cuts: SVGElement[]; remove: () => void } {
   const id = `burn-${++count}`;
   const svg = document.createElementNS(SVG, 'svg');
   svg.setAttribute('width', '0');
@@ -41,8 +37,19 @@ export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): Transi
     <feGaussianBlur in="burning" stdDeviation="5" result="glow"/>
     <feMerge><feMergeNode in="glow"/><feMergeNode in="burning"/><feMergeNode in="charred"/><feMergeNode in="left"/></feMerge>
   </filter>`;
-  const [paper, char, flame] = svg.querySelectorAll('feFuncA');
   document.body.append(svg);
+  return { url: `url(#${id})`, cuts: [...svg.querySelectorAll('feFuncA')], remove: () => svg.remove() };
+}
+
+/**
+ * Burns a card away like paper: holes with glowing edges eat through it while embers rise.
+ * It only happens if the card is lit, so cards that merely move elsewhere leave at once.
+ */
+export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): TransitionConfig {
+  if (!lit() || prefersReducedMotion.current) return { duration: 0 };
+
+  const fire = addFire();
+  const [paper, char, flame] = fire.cuts;
 
   const box = node.getBoundingClientRect();
   const margin = 90;
@@ -69,15 +76,22 @@ export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): Transi
 
   node.style.pointerEvents = 'none';
   node.style.zIndex = '3';
-  node.style.filter = `url(#${id})`;
+  let release: (() => void) | null = null;
 
   return {
+    // The popup that asked for this is still closing.
+    delay: 130,
     duration: DURATION,
     tick: (_, u) => {
       if (u === 1) {
-        svg.remove();
+        fire.remove();
         canvas.remove();
+        release?.();
         return;
+      }
+      if (!release) {
+        node.style.filter = fire.url;
+        release = hold(node.closest('main') ?? node);
       }
       // Nearly all of the noise lies between 0.75 and 1.2, so sweep the cuts across that.
       const cut = 0.74 + u * 0.6;

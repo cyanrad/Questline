@@ -45,7 +45,7 @@
 
 <svelte:window {onkeydowncapture} />
 
-<div class="app" bind:this={app}>
+<div class={['app', { behind: game.award }]} bind:this={app}>
   <Titlebar />
   {#if game.ready}
     {#if game.page === 'tasks'}
@@ -88,6 +88,11 @@
     height: 100%;
     display: flex;
     flex-direction: column;
+  }
+
+  /* While a reward plays, the app is one flat picture that can be shaken without being redrawn. */
+  .behind {
+    will-change: transform;
   }
 
   .error {

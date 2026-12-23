@@ -8,6 +8,7 @@
   import StatusGlyph, { STATUSES } from '../ui/StatusGlyph.svelte';
   import Card from './Card.svelte';
   import { PointerEffects } from './pointer.js';
+  import Rehearsal from './Rehearsal.svelte';
   import SortMenu from './SortMenu.svelte';
 
   /** With a project, only its tasks show. */
@@ -44,6 +45,8 @@
   interface Drag {
     task: Task;
     width: number;
+    /** Set once the card has actually moved. Until then it is only pressed. */
+    moving: boolean;
     over: Status | null;
   }
 
@@ -93,19 +96,21 @@
   function onpointerdown(e: PointerEvent, task: Task): void {
     if (e.button !== 0) return;
     wasDragged = false;
-    press = { task, x: e.clientX, y: e.clientY, box: (e.currentTarget as HTMLElement).getBoundingClientRect() };
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    press = { task, x: e.clientX, y: e.clientY, box };
+    carry = { gripX: e.clientX - box.x, gripY: e.clientY - box.y, x: e.clientX, y: e.clientY, tilt: 0 };
+    // The carried card is made now, unseen, so that it is ready by the time it moves.
+    drag = { task, width: box.width, moving: false, over: task.status };
   }
 
-  function pickUp(e: PointerEvent): void {
-    const { task, x, y, box } = press!;
+  function pickUp(): void {
     wasDragged = true;
     effects?.release();
     stops = [...board.querySelectorAll<HTMLElement>('[data-status]')].map((el) => ({
       status: el.dataset.status as Status,
       box: el.getBoundingClientRect(),
     }));
-    carry = { gripX: x - box.x, gripY: y - box.y, x: e.clientX, y: e.clientY, tilt: 0 };
-    drag = { task, width: box.width, over: task.status };
+    drag!.moving = true;
   }
 
   function onpointermove(e: PointerEvent): void {
@@ -113,9 +118,9 @@
       effects?.move(e);
       return;
     }
-    if (!drag) {
+    if (!drag?.moving) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < THRESHOLD) return;
-      pickUp(e);
+      pickUp();
     }
     // The card leans into the direction it is being carried.
     const lean = Math.max(-7, Math.min(7, e.movementX * 0.7));
@@ -131,7 +136,7 @@
     const dropped = drag;
     press = null;
     drag = null;
-    if (dropped?.over) void game.move(dropped.task, dropped.over);
+    if (dropped?.moving && dropped.over) void game.move(dropped.task, dropped.over);
   }
 
   function cancel(): void {
@@ -151,7 +156,7 @@
 <main bind:this={board} onpointerleave={() => effects?.release()}>
   {#each columns as column (column.value)}
     <section
-      class={['well', { over: drag && drag.over === column.value && drag.task.status !== column.value }]}
+      class={['well', { over: drag?.moving && drag.over === column.value && drag.task.status !== column.value }]}
       style:--tone={column.tone}
       data-status={column.value}
       aria-label={column.label}
@@ -167,14 +172,17 @@
         {#each column.tasks as task (task.id)}
           <button
             type="button"
-            class={['card', { lifted: drag?.task.id === task.id, boss: task.boss }]}
+            class={['card', { lifted: drag?.moving && drag.task.id === task.id, boss: task.boss }]}
             data-task={task.id}
             data-boss={task.boss || undefined}
             animate:flip={{ duration: 220 }}
             out:burn={{ lit: () => game.burning === task.id }}
             onpointerdown={(e) => onpointerdown(e, task)}
             onclick={() => !wasDragged && (game.editing = task)}
-            onkeydown={() => (wasDragged = false)}
+            onkeydown={(e) => {
+              // A click from the keyboard is never the end of a drag. Escape is not a click.
+              if (e.key === 'Enter' || e.key === ' ') wasDragged = false;
+            }}
           >
             <Card {task} />
           </button>
@@ -188,9 +196,11 @@
   {/each}
 </main>
 
+<Rehearsal />
+
 {#if drag}
   <!-- Covers the board so that nothing under the card reacts to it passing over. -->
-  <div class="grabbing">
+  <div class={['grabbing', { moving: drag.moving }]}>
     <div class={['card carried', { boss: drag.task.boss }]} style:width="{drag.width}px" {@attach holdCarried}>
       <Card task={drag.task} />
     </div>
@@ -310,6 +320,14 @@
     position: fixed;
     inset: 0;
     z-index: 15;
+    pointer-events: none;
+    /* Barely there rather than hidden, because a hidden card wouldn't be prepared. */
+    opacity: 0.01;
+  }
+
+  .grabbing.moving {
+    pointer-events: auto;
+    opacity: 1;
     cursor: grabbing;
   }
 

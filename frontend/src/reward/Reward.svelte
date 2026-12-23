@@ -3,6 +3,7 @@
   import { prefersReducedMotion } from 'svelte/motion';
   import type { BossName } from '../bosses/art.js';
   import type { Award } from '../game.svelte.js';
+  import { hold } from './hold.js';
   import { play } from './show.js';
   import { TIERS, timing } from './tiers.js';
 
@@ -39,6 +40,8 @@
 
   let root: HTMLElement;
   let canvas: HTMLCanvasElement;
+  let started = $state(false);
+  let flash: HTMLElement;
 
   onMount(() => {
     if (prefersReducedMotion.current) {
@@ -50,7 +53,8 @@
       element,
       count: Number(element.dataset.pearls),
     }));
-    return play(canvas, {
+    let release = () => {};
+    const stop = play(canvas, {
       kind: prize.kind,
       amount: prize.amount,
       tier: award.tier,
@@ -59,20 +63,34 @@
       boss,
       pearls,
       shake,
+      onstart: () => {
+        started = true;
+        release = hold(document.querySelector('.app')!);
+      },
+      flash: (color, strength) => {
+        flash.style.opacity = strength.toFixed(3);
+        if (strength) flash.style.backgroundColor = color;
+      },
       onland,
       onend,
     });
+    return () => {
+      stop();
+      release();
+    };
   });
 </script>
 
 <div
-  class="reward"
+  class={['reward', { started }]}
   role="status"
   aria-label="Earned {prize.amount} {prize.name}"
   data-tier={award.tier}
   bind:this={root}
 >
+  <i class={['dim', { grand: award.tier >= 4 || boss }]} style:--end="{at.end - 420}ms"></i>
   <canvas bind:this={canvas}></canvas>
+  <i class="flash" bind:this={flash}></i>
   <div
     class="skills"
     style:--start="{at.impact}ms"
@@ -94,6 +112,44 @@
     inset: 0;
     z-index: 20;
     pointer-events: none;
+  }
+
+  /* The dimming and the flashes are plain elements over the whole window. Fading one is free, while
+     filling a canvas that size sixty times a second is not. */
+  .dim,
+  .flash {
+    position: absolute;
+    inset: 0;
+    will-change: opacity;
+  }
+
+  .dim {
+    background: radial-gradient(circle max(66vw, 66vh) at 50% 42%, rgb(9 9 11 / 0.88), rgb(9 9 11 / 0.5) 55%, rgb(9 9 11 / 0));
+    opacity: 0;
+  }
+
+  .started .dim {
+    opacity: 1;
+    animation: dim 240ms linear both, lift 420ms linear var(--end) forwards;
+  }
+
+  .dim.grand {
+    background: radial-gradient(
+      circle max(66vw, 66vh) at 50% 42%,
+      rgb(9 9 11 / 0.94), rgb(9 9 11 / 0.86) 55%, rgb(9 9 11 / 0.78)
+    );
+  }
+
+  .flash {
+    opacity: 0;
+  }
+
+  @keyframes dim {
+    from { opacity: 0; }
+  }
+
+  @keyframes lift {
+    to { opacity: 0; }
   }
 
   canvas {
@@ -120,6 +176,10 @@
     font-size: 22px;
     font-weight: 500;
     text-shadow: 0 0 10px var(--edge), 0 0 4px var(--edge);
+    opacity: 0;
+  }
+
+  .started p {
     animation: show var(--length) ease calc(var(--start) + var(--i) * 80ms) both;
   }
 
@@ -138,7 +198,12 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    .dim {
+      display: none;
+    }
+
     p {
+      opacity: 1 !important;
       animation: none !important;
     }
   }

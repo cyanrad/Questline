@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  export const ART_SIZE = 188;
+</script>
+
 <script lang="ts">
   import type { BossName } from '../bosses/art.js';
   import { bossBitmap } from '../bosses/image.js';
@@ -8,7 +12,6 @@
 
   let { task }: { task: Task } = $props();
 
-  const ART_SIZE = 188;
   const SWEEP = 2.6;
 
   const boss = $derived((task.boss || null) as BossName | null);
