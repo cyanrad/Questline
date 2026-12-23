@@ -8,8 +8,8 @@
 
   const PAGES: { page: Page; label: string }[] = [
     { page: 'tasks', label: 'Tasks (Ctrl+T)' },
-    { page: 'projects', label: 'Projects' },
-    { page: 'skills', label: 'Skills' },
+    { page: 'projects', label: 'Projects (Ctrl+P)' },
+    { page: 'skills', label: 'Skills (Ctrl+L)' },
   ];
 
   let maximised = $state(false);

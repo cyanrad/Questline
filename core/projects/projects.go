@@ -13,6 +13,7 @@ import (
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/store"
+	"questline/core/words"
 )
 
 type Status string
@@ -51,6 +52,12 @@ type Project struct {
 	Gems      int64 `json:"gems"`
 	CreatedAt int64 `json:"createdAt"`
 	UpdatedAt int64 `json:"updatedAt"`
+}
+
+// Preview is what a project would earn. The bonus is the percentage its description adds.
+type Preview struct {
+	Gems  int64 `json:"gems"`
+	Bonus int   `json:"bonus"`
 }
 
 type Service struct {
@@ -111,16 +118,18 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
-// Gems previews what a project would earn with these ratings. A new project has ID 0.
-func (s *Service) Gems(ctx context.Context, id int64, importance int, scale *int) (int64, error) {
-	if scale == nil {
-		return 0, nil
+// Preview tells what a project would earn as it is being edited. A new project has ID 0.
+func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, error) {
+	p := Preview{Bonus: config.ProjectBonus(words.Count(in.Description))}
+	if in.Scale == nil {
+		return p, nil
 	}
 	tickets, err := ledger.PaidTickets(ctx, s.db, id)
 	if err != nil {
-		return 0, err
+		return p, err
 	}
-	return config.Gems(importance, *scale, tickets), nil
+	p.Gems = config.Gems(in.Importance, *in.Scale, tickets, p.Bonus)
+	return p, nil
 }
 
 func (s *Service) write(ctx context.Context, change func(tx *sql.Tx, now int64) (int64, error)) (Project, error) {
@@ -200,7 +209,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]P
 		if p.Status == Done {
 			p.Gems = earned.Int64
 		} else if p.Scale != nil {
-			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets)
+			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets, config.ProjectBonus(words.Count(p.Description)))
 		}
 		list = append(list, p)
 	}

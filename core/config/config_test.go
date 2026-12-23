@@ -19,7 +19,7 @@ func TestCoins(t *testing.T) {
 		{1, 1, 1, 0},   // 0.3
 		{1, 1, 2, 1},   // 0.6
 	} {
-		if got := Coins(c.importance, c.impedance, c.minutes); got != c.want {
+		if got := Coins(c.importance, c.impedance, c.minutes, 0); got != c.want {
 			t.Errorf("Coins(%d, %d, %d) = %d, want %d", c.importance, c.impedance, c.minutes, got, c.want)
 		}
 	}
@@ -35,7 +35,7 @@ func TestGems(t *testing.T) {
 		{1, 2, 1, 1}, // 0.75 rounds up
 		{3, 1, 7, 7},
 	} {
-		if got := Gems(c.importance, c.scale, c.tickets); got != c.want {
+		if got := Gems(c.importance, c.scale, c.tickets, 0); got != c.want {
 			t.Errorf("Gems(%d, %d, %d) = %d, want %d", c.importance, c.scale, c.tickets, got, c.want)
 		}
 	}
@@ -139,5 +139,25 @@ func TestShineAndTiers(t *testing.T) {
 	}
 	if GemTier(5) != 1 || GemTier(40) != 3 || GemTier(100) != 5 {
 		t.Error("gem tiers are off")
+	}
+}
+
+func TestDescriptionBonus(t *testing.T) {
+	for words, want := range map[int][2]int{
+		0: {0, 0}, 99: {0, 0}, 100: {10, 5}, 199: {10, 5}, 250: {20, 10}, 1000: {100, 50}, 1500: {100, 75}, 2000: {100, 100}, 9999: {100, 100},
+	} {
+		if got := [2]int{TaskBonus(words), ProjectBonus(words)}; got != want {
+			t.Errorf("%d words give %v, want %v", words, got, want)
+		}
+	}
+	// The bonus applies before rounding.
+	if got := Coins(1, 2, 20, 10); got != 11 {
+		t.Errorf("10 coins with 100 words = %d, want 11", got)
+	}
+	if got := Coins(3, 3, 25, 10); got != 25 { // 22.5 * 1.1 = 24.75
+		t.Errorf("got %d, want 25", got)
+	}
+	if got := Gems(4, 4, 20, 100); got != 80 {
+		t.Errorf("got %d gems, want 80", got)
 	}
 }

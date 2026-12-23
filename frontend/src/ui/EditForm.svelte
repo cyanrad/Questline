@@ -12,6 +12,7 @@
     dirty,
     save,
     remove,
+    askRemove,
     onclose,
     children,
   }: {
@@ -23,6 +24,8 @@
     save: () => Promise<void>;
     /** Leave out for something that doesn't exist yet. */
     remove?: () => Promise<void>;
+    /** Takes over from the second click when deleting needs more than a yes. */
+    askRemove?: () => void;
     onclose: () => void;
     children: Snippet;
   } = $props();
@@ -96,7 +99,8 @@
           lit={deleting}
           disabled={busy}
           onclick={() => {
-            if (deleting) void run(remove);
+            if (askRemove) askRemove();
+            else if (deleting) void run(remove);
             else deleting = true;
           }}
           onblur={() => (deleting = false)}
@@ -159,13 +163,6 @@
       flex: 1 1 210px;
       min-height: 110px;
       display: grid;
-    }
-
-    .amount {
-      display: flex;
-      align-items: center;
-      gap: 9px;
-      margin-left: auto;
     }
   }
 

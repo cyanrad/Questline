@@ -5,7 +5,6 @@ import (
 	"context"
 
 	"questline/core"
-	"questline/core/config"
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/projects"
@@ -50,9 +49,14 @@ func (s *Tasks) Move(ctx context.Context, id int64, status tasks.Status, actualM
 
 func (s *Tasks) Delete(ctx context.Context, id int64) error { return s.core.Tasks.Delete(ctx, id) }
 
-// Coins previews what a task would earn while it is being edited.
-func (s *Tasks) Coins(importance, impedance, minutes int) int64 {
-	return config.Coins(importance, impedance, minutes)
+// Preview tells what a task would earn while it is being edited.
+func (s *Tasks) Preview(ctx context.Context, id int64, in tasks.Input) (tasks.Preview, error) {
+	return s.core.Tasks.Preview(ctx, id, in)
+}
+
+// Gains lists the level-ups each unfinished task would bring.
+func (s *Tasks) Gains(ctx context.Context) (map[int64][]ledger.Gain, error) {
+	return s.core.Tasks.Gains(ctx)
 }
 
 type Projects struct{ core *core.Core }
@@ -69,11 +73,13 @@ func (s *Projects) Update(ctx context.Context, id int64, in projects.Input) (pro
 	return s.core.Projects.Update(ctx, id, in)
 }
 
-func (s *Projects) Delete(ctx context.Context, id int64) error { return s.core.Projects.Delete(ctx, id) }
+func (s *Projects) Delete(ctx context.Context, id int64) error {
+	return s.core.Projects.Delete(ctx, id)
+}
 
-// Gems previews what a project would earn while it is being edited.
-func (s *Projects) Gems(ctx context.Context, id int64, importance int, scale *int) (int64, error) {
-	return s.core.Projects.Gems(ctx, id, importance, scale)
+// Preview tells what a project would earn while it is being edited.
+func (s *Projects) Preview(ctx context.Context, id int64, in projects.Input) (projects.Preview, error) {
+	return s.core.Projects.Preview(ctx, id, in)
 }
 
 type Tags struct{ core *core.Core }
@@ -84,9 +90,15 @@ func (s *Tags) Create(ctx context.Context, name string, parentID *int64, x, y fl
 	return s.core.Tags.Create(ctx, name, parentID, x, y)
 }
 
-func (s *Tags) Rename(ctx context.Context, id int64, name string) (tags.Tag, error) {
-	return s.core.Tags.Rename(ctx, id, name)
+func (s *Tags) Update(ctx context.Context, id int64, name string, parentID *int64) (tags.Tag, error) {
+	return s.core.Tags.Update(ctx, id, name, parentID)
 }
+
+func (s *Tags) Detail(ctx context.Context, id int64) (tags.Detail, error) {
+	return s.core.Tags.Detail(ctx, id)
+}
+
+func (s *Tags) MarkSeen(ctx context.Context) ([]tags.Tag, error) { return s.core.Tags.MarkSeen(ctx) }
 
 func (s *Tags) Reparent(ctx context.Context, id int64, parentID *int64) (tags.Tag, error) {
 	return s.core.Tags.Reparent(ctx, id, parentID)
@@ -96,7 +108,9 @@ func (s *Tags) Place(ctx context.Context, id int64, x, y float64) (tags.Tag, err
 	return s.core.Tags.Place(ctx, id, x, y)
 }
 
-func (s *Tags) Delete(ctx context.Context, id int64) error { return s.core.Tags.Delete(ctx, id) }
+func (s *Tags) Delete(ctx context.Context, id int64, moves []tags.Move) error {
+	return s.core.Tags.Delete(ctx, id, moves)
+}
 
 // Player covers what belongs to the user rather than to any one page.
 type Player struct{ core *core.Core }

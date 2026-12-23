@@ -4,6 +4,7 @@ import (
 	"errors"
 	"math"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -98,11 +99,11 @@ func TestNames(t *testing.T) {
 	a := add("Go", nil)
 	add("Rust", nil)
 	for name, want := range map[string]error{"  ": ErrName, "rust": ErrTaken, strings.Repeat("é", 41): ErrLongName} {
-		if _, err := s.Rename(t.Context(), a.ID, name); !errors.Is(err, want) {
+		if _, err := s.Update(t.Context(), a.ID, name, nil); !errors.Is(err, want) {
 			t.Errorf("renaming to %q gave %v, want %v", name, err, want)
 		}
 	}
-	if got, err := s.Rename(t.Context(), a.ID, "GO"); err != nil || got.Name != "GO" {
+	if got, err := s.Update(t.Context(), a.ID, "GO", nil); err != nil || got.Name != "GO" {
 		t.Errorf("changing only case gave %+v, %v", got, err)
 	}
 	if _, err := s.Place(t.Context(), a.ID, math.NaN(), 0); !errors.Is(err, ErrPosition) {
@@ -110,25 +111,101 @@ func TestNames(t *testing.T) {
 	}
 }
 
-func TestDelete(t *testing.T) {
+func TestDeleteRelocatesSubSkills(t *testing.T) {
 	s, add := setup(t)
 	a := add("a", nil)
 	b := add("b", &a)
-	c := add("c", &b)
-	undo := earn(t, s, b, 100)
-	if err := s.Delete(t.Context(), b.ID); !errors.Is(err, ErrHasXP) {
-		t.Errorf("deleting a skill with XP gave %v", err)
+	c, d := add("c", &b), add("d", &b)
+	e := add("e", &c)
+	undo := earn(t, s, b, 200)
+
+	for name, moves := range map[string][]Move{
+		"no moves":        nil,
+		"one missing":     {{c.ID, &a.ID}},
+		"under itself":    {{c.ID, &b.ID}, {d.ID, nil}},
+		"under its child": {{c.ID, &e.ID}, {d.ID, nil}},
+	} {
+		if err := s.Delete(t.Context(), b.ID, moves); err == nil {
+			t.Errorf("%s was allowed", name)
+		}
 	}
-	undo()
-	if err := s.Delete(t.Context(), b.ID); err != nil {
+	if err := s.Delete(t.Context(), b.ID, []Move{{c.ID, &a.ID}, {d.ID, nil}}); err != nil {
 		t.Fatal(err)
 	}
 	list, err := s.List(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 || list[1].ID != c.ID || *list[1].ParentID != a.ID {
-		t.Errorf("left %+v, want c under a", list)
+	parents := map[string]*int64{}
+	for _, tag := range list {
+		parents[tag.Name] = tag.ParentID
+	}
+	if len(list) != 4 || *parents["c"] != a.ID || parents["d"] != nil || *parents["e"] != c.ID {
+		t.Errorf("left %+v", list)
 	}
 	add("b", nil) // The name is free again.
+
+	// The finished task that taught it keeps working, and gives everything back if undone.
+	undo()
+	var pearls int
+	if err := s.db.QueryRow(`SELECT coalesce(sum(amount), 0) FROM ledger WHERE currency = 'pearl'`).Scan(&pearls); err != nil || pearls != 0 {
+		t.Errorf("%d pearls left (%v)", pearls, err)
+	}
+}
+
+func TestDetail(t *testing.T) {
+	s, add := setup(t)
+	a := add("a", nil)
+	b := add("b", &a)
+	c := add("c", &b)
+	idle := add("idle", &a)
+	earn(t, s, a, 100)
+	earn(t, s, c, 200) // 140 stays, 50 to b, 10 to a.
+	d, err := s.Detail(t.Context(), a.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d.XP != 110_000 || d.Direct != 100_000 || len(d.Tasks) != 2 || d.Tasks[0].XP != 10_000 {
+		t.Errorf("got %+v", d)
+	}
+	want := []Branch{{c.ID, "c", 0, 10_000}, {b.ID, "b", 0, 0}, {idle.ID, "idle", 0, 0}}
+	if !slices.Equal(d.Branches, want) {
+		t.Errorf("branches are %+v, want %+v", d.Branches, want)
+	}
+
+	// Moving c away keeps what it already gave.
+	if _, err := s.Reparent(t.Context(), c.ID, nil); err != nil {
+		t.Fatal(err)
+	}
+	if d, err = s.Detail(t.Context(), a.ID); err != nil || len(d.Branches) != 3 || d.Branches[0].XP != 10_000 {
+		t.Errorf("after moving: %+v (%v)", d, err)
+	}
+}
+
+func TestLevelsAreShownOnce(t *testing.T) {
+	s, add := setup(t)
+	a := add("a", nil)
+	gained := func() int {
+		t.Helper()
+		list, err := s.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return list[0].Gained
+	}
+	undo := earn(t, s, a, 1600) // Level 6.
+	if got := gained(); got != 6 {
+		t.Errorf("gained %d, want 6", got)
+	}
+	if list, err := s.MarkSeen(t.Context()); err != nil || list[0].Gained != 0 {
+		t.Errorf("marked %+v (%v)", list, err)
+	}
+	if got := gained(); got != 0 {
+		t.Errorf("gained %d after being seen", got)
+	}
+	undo()
+	earn(t, s, a, 200)
+	if got := gained(); got != 1 {
+		t.Errorf("gained %d after losing everything and earning a level, want 1", got)
+	}
 }

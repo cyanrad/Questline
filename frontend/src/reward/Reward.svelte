@@ -13,7 +13,7 @@
     onend,
   }: {
     award: Award;
-    shake: (x: number, y: number) => void;
+    shake: (x: number, y: number, zoom?: number) => void;
     onland: () => void;
     onend: () => void;
   } = $props();
@@ -35,7 +35,7 @@
       : { kind: 'coin' as const, amount: award.coins, name: 'coins' },
   );
   const boss = $derived((award.boss || null) as BossName | null);
-  const at = $derived(timing(award.tier, award.impedance, !!boss));
+  const at = $derived(timing(award.tier, award.impedance, boss));
 
   let root: HTMLElement;
   let canvas: HTMLCanvasElement;

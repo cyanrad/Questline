@@ -2,11 +2,10 @@
   import { untrack } from 'svelte';
   import { Projects } from '../../bindings/questline/services/index.js';
   import { game, ProjectStatus, type Project, type ProjectInput } from '../game.svelte.js';
-  import Currency from '../ui/Currency.svelte';
   import EditForm from '../ui/EditForm.svelte';
   import Editor from '../ui/Editor.svelte';
+  import Estimate from '../ui/Estimate.svelte';
   import LedSlider from '../ui/LedSlider.svelte';
-  import PixelNumber from '../ui/PixelNumber.svelte';
   import { preview } from '../ui/preview.svelte.js';
   import { INDEFINITE, PROJECT_STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusPicker from '../ui/StatusPicker.svelte';
@@ -25,9 +24,9 @@
 
   const dirty = $derived(JSON.stringify(form) !== JSON.stringify(before));
 
-  const gems = preview(
-    untrack(() => project?.gems ?? 0),
-    () => (form.scale ? Projects.Gems(project?.id ?? 0, form.importance, form.scale) : null),
+  const estimate = preview(
+    untrack(() => ({ gems: project?.gems ?? 0, bonus: 0 })),
+    () => Projects.Preview(project?.id ?? 0, $state.snapshot(form)),
   );
 
   function setScale(scale: number): void {
@@ -64,10 +63,7 @@
       onpick={(s) => (form.status = s as ProjectStatus)}
     />
     {#if form.scale}
-      <span class="amount">
-        <Currency kind="gem" size={14} />
-        <PixelNumber value={gems.value} tone="var(--gem)" size={3} />
-      </span>
+      <Estimate kind="gem" amount={estimate.value.gems} bonus={estimate.value.bonus} />
     {/if}
   </div>
 </EditForm>

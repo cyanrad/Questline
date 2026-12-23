@@ -18,6 +18,10 @@ export interface Particle {
   sway?: number;
   /** Stays put, fully drawn, until its delay is over. */
   waits?: boolean;
+  /** Pixels of size gained each second, for things flying at the viewer. */
+  grow?: number;
+  /** Rings close in instead of spreading. */
+  inward?: boolean;
   age?: number;
 }
 
@@ -31,6 +35,10 @@ export class Particles {
 
   add(...particles: Particle[]): void {
     this.#list.push(...particles);
+  }
+
+  clear(): void {
+    this.#list = [];
   }
 
   /** Moves everything on by dt seconds and draws it. */
@@ -54,6 +62,7 @@ export class Particles {
       p.vy = p.vy * slow + (p.gravity ?? 0) * dt;
       p.x += (p.vx + (p.sway ? Math.sin(age * 7 + p.y * 0.05) * p.sway : 0)) * dt;
       p.y += p.vy * dt;
+      if (p.grow) p.size += p.grow * dt;
       kept.push(p);
       this.#paint(g, p, age / p.life);
     }
@@ -88,9 +97,9 @@ export class Particles {
         break;
       }
       case 'ring': {
-        const spread = 1 - (1 - t) ** 3;
-        g.globalAlpha = (1 - t) ** 1.5;
-        g.lineWidth = 1 + (1 - t) * 13;
+        const spread = p.inward ? (1 - t) ** 2 : 1 - (1 - t) ** 3;
+        g.globalAlpha = p.inward ? Math.sin(t * Math.PI) * 0.8 : (1 - t) ** 1.5;
+        g.lineWidth = p.inward ? 2 + t * 5 : 1 + (1 - t) * 13;
         g.beginPath();
         g.arc(p.x, p.y, p.size * spread, 0, TAU);
         g.stroke();

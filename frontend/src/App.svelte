@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { game } from './game.svelte.js';
+  import { game, type Page } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
@@ -12,11 +12,18 @@
   import FinishDialog from './tasks/FinishDialog.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
 
+  const PAGE_KEYS: [key: string, page: Page][] = [
+    ['t', 'tasks'],
+    ['h', 'tasks'],
+    ['p', 'projects'],
+    ['l', 'skills'],
+  ];
+
   onMount(() => game.start());
 
   let app: HTMLElement;
-  const shake = (x: number, y: number): void => {
-    app.style.translate = x || y ? `${x}px ${y}px` : '';
+  const shake = (x: number, y: number, zoom = 1): void => {
+    app.style.transform = x || y || zoom !== 1 ? `translate(${x}px, ${y}px) scale(${zoom})` : '';
   };
 
   $effect(() => {
@@ -26,13 +33,13 @@
 
   // Runs in the capture phase, before the markdown editor or the webview can act on the key.
   function onkeydowncapture(e: KeyboardEvent): void {
-    const create = isShortcut(e, 'n');
-    if (!create && !isShortcut(e, 't')) return;
+    const page = PAGE_KEYS.find(([key]) => isShortcut(e, key))?.[1];
+    if (!page && !isShortcut(e, 'n')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat || !game.ready || game.popupOpen) return;
-    if (create) game.editing = 'new';
-    else game.page = 'tasks';
+    if (page) game.go(page);
+    else game.editing = 'new';
   }
 </script>
 
@@ -44,7 +51,7 @@
     {#if game.page === 'tasks'}
       <Board />
     {:else if game.page === 'skills'}
-      <SkillTree />
+      <SkillTree {shake} />
     {:else if game.openProject}
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}

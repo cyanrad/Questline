@@ -1,12 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { Tasks } from '../../bindings/questline/services/index.js';
-  import { game, messageOf, Status, type Input, type Task } from '../game.svelte.js';
-  import Currency from '../ui/Currency.svelte';
-  import PixelNumber from '../ui/PixelNumber.svelte';
+  import { game, messageOf, Status, type Gain, type Input, type Task } from '../game.svelte.js';
   import DurationInput from '../ui/DurationInput.svelte';
   import EditForm from '../ui/EditForm.svelte';
   import Editor from '../ui/Editor.svelte';
+  import Estimate from '../ui/Estimate.svelte';
   import LedSlider from '../ui/LedSlider.svelte';
   import Picker from '../ui/Picker.svelte';
   import { preview } from '../ui/preview.svelte.js';
@@ -19,7 +18,7 @@
 
   function initial(): Input {
     if (task) {
-      const { id: _id, coins: _coins, shine: _shine, boss: _boss, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
+      const { id: _id, coins: _coins, shine: _shine, boss: _boss, xp: _xp, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
@@ -55,10 +54,9 @@
   });
   const dirty = $derived(JSON.stringify(input) !== JSON.stringify(before));
 
-  const minutes = $derived(done ? actual : expected);
-  const coins = preview(
-    untrack(() => task?.coins ?? 0),
-    () => (minutes ? Tasks.Coins(form.importance, form.impedance, minutes) : null),
+  const estimate = preview(
+    untrack(() => ({ coins: task?.coins ?? 0, bonus: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
+    () => Tasks.Preview(task?.id ?? 0, $state.snapshot(input)),
   );
 
   function setStatus(status: Status): void {
@@ -145,10 +143,13 @@
     {:else}
       <DurationInput bind:minutes={expected} label="Expected duration" />
     {/if}
-    <span class="amount">
-      <Currency kind="coin" size={14} />
-      <PixelNumber value={coins.value} tone="var(--coin)" size={3} />
-    </span>
+    <Estimate
+      kind="coin"
+      amount={estimate.value.coins}
+      bonus={estimate.value.bonus}
+      xp={estimate.value.xp}
+      gains={estimate.value.gains}
+    />
   </div>
 </EditForm>
 

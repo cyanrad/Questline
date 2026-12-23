@@ -1,27 +1,25 @@
 /**
- * Keeps an amount calculated by Go current while its inputs are being edited.
- * The question is asked again whenever anything it reads changes. Null means there is nothing to ask yet.
+ * Keeps an answer from Go current while its inputs are being edited.
+ * The question is asked again whenever anything it reads changes.
  */
-export function preview(initial: number, ask: () => PromiseLike<number> | null) {
-  let amount = $state(initial);
+export function preview<T>(initial: T, ask: () => PromiseLike<T>) {
+  let answer = $state.raw(initial);
   $effect(() => {
-    const answer = ask();
-    if (!answer) {
-      amount = 0;
-      return;
-    }
     let stale = false;
-    const show = (n: number) => {
-      if (!stale) amount = n;
-    };
-    answer.then(show, () => show(0));
+    ask().then(
+      (fresh) => {
+        if (!stale) answer = fresh;
+      },
+      // An unfinished form can be unanswerable. The last answer stays until it makes sense again.
+      () => {},
+    );
     return () => {
       stale = true;
     };
   });
   return {
     get value() {
-      return amount;
+      return answer;
     },
   };
 }

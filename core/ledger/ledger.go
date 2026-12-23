@@ -13,6 +13,7 @@ import (
 	"questline/core/config"
 	"questline/core/event"
 	"questline/core/store"
+	"questline/core/words"
 )
 
 const (
@@ -75,6 +76,7 @@ type taskBasis struct {
 	Importance int              `json:"importance"`
 	Impedance  int              `json:"impedance"`
 	Minutes    int              `json:"minutes"`
+	Bonus      int              `json:"bonus,omitempty"`
 	Lineages   []config.Lineage `json:"lineages,omitempty"`
 }
 
@@ -91,15 +93,17 @@ type entry struct {
 // The returned award is non-nil only when a task newly earned one, not when an existing one was corrected.
 func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award, error) {
 	var done bool
+	var description string
 	var actual sql.NullInt64
 	var want taskBasis
 	err := tx.QueryRowContext(ctx,
-		`SELECT status = 'done' AND deleted_at IS NULL, importance, impedance, actual_minutes FROM tasks WHERE id = ?`, taskID,
-	).Scan(&done, &want.Importance, &want.Impedance, &actual)
+		`SELECT status = 'done' AND deleted_at IS NULL, importance, impedance, actual_minutes, description FROM tasks WHERE id = ?`, taskID,
+	).Scan(&done, &want.Importance, &want.Impedance, &actual, &description)
 	if err != nil {
 		return nil, fmt.Errorf("read task %d: %w", taskID, err)
 	}
 	want.Minutes = int(actual.Int64)
+	want.Bonus = config.TaskBonus(words.Count(description))
 
 	var held taskBasis
 	awardID, err := activeAward(ctx, tx, sourceTask, taskID, &held)
@@ -126,7 +130,7 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 		touched = append(touched, tagsIn(held.Lineages)...)
 	}
 
-	coins := config.Coins(want.Importance, want.Impedance, want.Minutes)
+	coins := config.Coins(want.Importance, want.Impedance, want.Minutes, want.Bonus)
 	if done {
 		entries := []entry{{currency: "coin", amount: coins}}
 		for _, s := range config.SplitXP(want.Minutes, want.Lineages) {
@@ -175,6 +179,7 @@ type projectBasis struct {
 	Importance int `json:"importance"`
 	Scale      int `json:"scale"`
 	Tickets    int `json:"tickets"`
+	Bonus      int `json:"bonus,omitempty"`
 }
 
 // SyncProject makes the ledger agree with a project's current state, like SyncTask.
@@ -183,15 +188,17 @@ type projectBasis struct {
 // stand on their own, so correcting a Done project never picks up extra gems.
 func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.Award, error) {
 	var done bool
+	var description string
 	var scale sql.NullInt64
 	var want projectBasis
 	err := tx.QueryRowContext(ctx,
-		`SELECT status = 'done' AND deleted_at IS NULL, importance, scale FROM projects WHERE id = ?`, projectID,
-	).Scan(&done, &want.Importance, &scale)
+		`SELECT status = 'done' AND deleted_at IS NULL, importance, scale, description FROM projects WHERE id = ?`, projectID,
+	).Scan(&done, &want.Importance, &scale, &description)
 	if err != nil {
 		return nil, fmt.Errorf("read project %d: %w", projectID, err)
 	}
 	want.Scale = int(scale.Int64)
+	want.Bonus = config.ProjectBonus(words.Count(description))
 
 	var held projectBasis
 	awardID, err := activeAward(ctx, tx, sourceProject, projectID, &held)
@@ -213,7 +220,7 @@ func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.
 		return nil, nil
 	}
 
-	gems := config.Gems(want.Importance, want.Scale, want.Tickets)
+	gems := config.Gems(want.Importance, want.Scale, want.Tickets, want.Bonus)
 	if err := grant(ctx, tx, sourceProject, projectID, 0, want, []entry{{currency: "gem", amount: gems}}, now); err != nil {
 		return nil, err
 	}
@@ -326,6 +333,10 @@ func settleLevels(ctx context.Context, tx *sql.Tx, tagID, now int64) ([]event.Le
 				return nil, err
 			}
 		}
+	}
+	// A level that was lost and earned again deserves to be shown again.
+	if _, err := tx.ExecContext(ctx, `UPDATE tags SET seen_level = ?1 WHERE id = ?2 AND seen_level > ?1`, level, tagID); err != nil {
+		return nil, fmt.Errorf("update seen level: %w", err)
 	}
 	var ups []event.LevelUp
 	for n := 1; n <= level; n++ {

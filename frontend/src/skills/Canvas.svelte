@@ -133,7 +133,7 @@
     onpaneclick={() => {
       // Empty space means no parent.
       if (tree.linking !== null) void tree.linkTo(null);
-      else if (!tree.draft && tree.renaming === null) tree.select(null);
+      else if (!tree.draft) tree.select(null);
     }}
     onnodedragstop={({ targetNode }) => {
       if (targetNode) void tree.place(Number(targetNode.id), targetNode.position);

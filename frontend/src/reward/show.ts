@@ -2,6 +2,7 @@ import type { BossName } from '../bosses/art.js';
 import { bossImage } from '../bosses/image.js';
 import { PIXEL_ROWS, layoutPixels } from '../lib/pixels.js';
 import { BossFight, type Stage } from './bosses.js';
+import { KingFight } from './king.js';
 import { Particles, burst, fountain, random, ring } from './particles.js';
 import { FLY, LIGHT, STAGGER, TIERS, timing } from './tiers.js';
 
@@ -15,7 +16,7 @@ export interface Show {
   /** Elements that pearls fly out of, with how many each gives. */
   pearls: { element: Element; count: number }[];
   /** Moves the app underneath, for impacts. */
-  shake: (x: number, y: number) => void;
+  shake: (x: number, y: number, zoom?: number) => void;
   /** The first of the reward has reached the balance. */
   onland: () => void;
   onend: () => void;
@@ -52,7 +53,7 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
   const style = getComputedStyle(document.documentElement);
   const color = (name: string) => style.getPropertyValue(name).trim();
   const tier = TIERS[show.tier - 1];
-  const at = timing(show.tier, show.impedance, !!show.boss);
+  const at = timing(show.tier, show.impedance, show.boss);
   const main = color(`--${show.kind}`);
   const center = { x: width / 2, y: height * 0.42 };
   const grand = show.tier >= 4 || !!show.boss;
@@ -64,6 +65,7 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
   const particles = new Particles();
   let shaking = 0;
   let flash = 0;
+  let zoom = 1;
   let flashColor = '#fff';
   const stage: Stage = {
     g, width, height, particles, color,
@@ -74,16 +76,19 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
       flash = Math.max(flash, strength);
       flashColor = tint;
     },
+    zoom: (to) => {
+      zoom = to;
+    },
   };
 
-  let fight: BossFight | null = null;
+  let fight: { draw: (time: number) => void } | null = null;
   if (show.boss) {
     const { boss } = show;
-    const image = new Image();
-    image.src = bossImage(boss);
-    void image.decode().then(() => {
-      fight = new BossFight(boss, image, stage);
-    });
+    void (async () => {
+      const image = await load(bossImage(boss));
+      if (boss === 'king') fight = new KingFight(image, await load(bossImage(boss, false)), stage);
+      else fight = new BossFight(boss, image, stage);
+    })();
   }
 
   const flyers = [...numberFlyers(), ...show.pearls.flatMap(({ element, count }) => pearlFlyers(element, count))];
@@ -110,7 +115,7 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
     }
     shaking *= Math.exp(-dt * 7);
     const [sx, sy] = shaking > 0.3 ? [random(-1, 1) * shaking, random(-1, 1) * shaking] : [0, 0];
-    show.shake(sx * 0.6, sy * 0.6);
+    show.shake(sx * 0.6, sy * 0.6, zoom);
 
     g.setTransform(ratio, 0, 0, ratio, 0, 0);
     g.clearRect(0, 0, width, height);
@@ -330,6 +335,13 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
     for (const draw of bodies) draw();
     g.globalAlpha = 1;
   }
+}
+
+async function load(source: string): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = source;
+  await image.decode();
+  return image;
 }
 
 function counterCenter(kind: string): { x: number; y: number } {

@@ -1,12 +1,28 @@
 <script lang="ts">
   import { SvelteFlowProvider } from '@xyflow/svelte';
   import '@xyflow/svelte/dist/base.css';
+  import { game } from '../game.svelte.js';
   import Canvas from './Canvas.svelte';
+  import LevelShow from './LevelShow.svelte';
+  import SkillDialog from './SkillDialog.svelte';
+
+  let { shake }: { shake: (x: number, y: number) => void } = $props();
+
+  const editing = $derived(game.tags.find((t) => t.id === game.editingSkill));
+  const leveled = $derived(game.tags.filter((t) => t.gained > 0));
 </script>
 
 <main>
   <SvelteFlowProvider><Canvas /></SvelteFlowProvider>
+  <!-- After a reward from a task finished right here, not on top of it. -->
+  {#if leveled.length && !game.award && !game.popupOpen}
+    <LevelShow tags={leveled} {shake} onseen={() => game.attempt(() => game.markLevelsSeen())} />
+  {/if}
 </main>
+
+{#if editing}
+  <SkillDialog tag={editing} onclose={() => (game.editingSkill = null)} />
+{/if}
 
 <style>
   main {

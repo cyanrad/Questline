@@ -4,7 +4,19 @@
   import { devicePixelRatio } from 'svelte/reactivity/window';
   import { PIXEL_ROWS, layoutPixels } from '../lib/pixels.js';
 
-  let { value, tone, size = 2 }: { value: number; tone: string; /** Width of one font pixel. */ size?: number } = $props();
+  let {
+    value,
+    tone,
+    size = 2,
+    still = false,
+  }: {
+    value: number;
+    tone: string;
+    /** Width of one font pixel. */
+    size?: number;
+    /** Shows new values at once instead of counting toward them. */
+    still?: boolean;
+  } = $props();
 
   let shown = $state(untrack(() => value));
 
@@ -13,7 +25,7 @@
     const to = value;
     const from = untrack(() => shown);
     if (from === to) return;
-    if (prefersReducedMotion.current) {
+    if (still || prefersReducedMotion.current) {
       shown = to;
       return;
     }

@@ -15,6 +15,7 @@ import (
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/store"
+	"questline/core/words"
 )
 
 type Status string
@@ -58,10 +59,21 @@ type Task struct {
 	// Coins is what a Done task earned, or what an unfinished one is expected to earn.
 	Coins int64 `json:"coins"`
 	// Shine is how much the coin value shows off. Finished tasks have had their moment, so theirs is 0.
-	Shine     int         `json:"shine"`
+	Shine int `json:"shine"`
+	// XP is what the task's skills earned, or are expected to earn, in whole points. Untagged tasks have none.
+	XP        int         `json:"xp"`
 	Boss      config.Boss `json:"boss"`
 	CreatedAt int64       `json:"createdAt"`
 	UpdatedAt int64       `json:"updatedAt"`
+}
+
+// Preview is what a task would earn as it is being edited.
+type Preview struct {
+	Coins int64 `json:"coins"`
+	// Bonus is the percentage the description adds.
+	Bonus int           `json:"bonus"`
+	XP    int           `json:"xp"`
+	Gains []ledger.Gain `json:"gains"`
 }
 
 type Service struct {
@@ -78,12 +90,70 @@ func (s *Service) List(ctx context.Context) ([]Task, error) {
 	return query(ctx, s.db, `WHERE t.deleted_at IS NULL ORDER BY t.created_at DESC, t.id DESC`)
 }
 
+// Preview tells what a task would earn. A new task has ID 0.
+func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, error) {
+	minutes := in.ExpectedMinutes
+	if in.Status == Done {
+		minutes = 0
+		if in.ActualMinutes != nil {
+			minutes = *in.ActualMinutes
+		}
+	}
+	p := Preview{Bonus: config.TaskBonus(words.Count(in.Description)), Gains: []ledger.Gain{}}
+	if minutes <= 0 || minutes > config.MaxTaskMinutes {
+		return p, nil
+	}
+	p.Coins = config.Coins(in.Importance, in.Impedance, minutes, p.Bonus)
+	p.XP = xp(minutes, in.TagIDs)
+
+	// A task that is already Done has given its levels.
+	var done bool
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM tasks WHERE id = ? AND status = 'done')`, id).Scan(&done)
+	if err != nil || done || len(in.TagIDs) == 0 {
+		return p, err
+	}
+	skills, err := ledger.ReadSkills(ctx, s.db)
+	if err != nil {
+		return p, err
+	}
+	p.Gains = skills.Gains(minutes, in.TagIDs)
+	return p, nil
+}
+
+// Gains lists the levels each unfinished task would bring if it were the next one finished.
+// Tasks that wouldn't bring any are left out.
+func (s *Service) Gains(ctx context.Context) (map[int64][]ledger.Gain, error) {
+	open, err := query(ctx, s.db, `WHERE t.deleted_at IS NULL AND t.status <> 'done'
+		AND EXISTS (SELECT 1 FROM task_tags WHERE task_id = t.id)`)
+	if err != nil {
+		return nil, err
+	}
+	skills, err := ledger.ReadSkills(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	all := map[int64][]ledger.Gain{}
+	for _, t := range open {
+		if gains := skills.Gains(t.ExpectedMinutes, t.TagIDs); len(gains) > 0 {
+			all[t.ID] = gains
+		}
+	}
+	return all, nil
+}
+
+func xp(minutes int, tagIDs []int64) int {
+	if len(tagIDs) == 0 {
+		return 0
+	}
+	return minutes * config.XPPerMinute
+}
+
 func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 	if err := in.normalize(); err != nil {
 		return Task{}, err
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
-		if err := in.checkLinks(ctx, tx); err != nil {
+		if err := in.checkLinks(ctx, tx, 0); err != nil {
 			return 0, err
 		}
 		res, err := tx.ExecContext(ctx, `
@@ -108,7 +178,7 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 		return Task{}, err
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
-		if err := in.checkLinks(ctx, tx); err != nil {
+		if err := in.checkLinks(ctx, tx, id); err != nil {
 			return 0, err
 		}
 		res, err := tx.ExecContext(ctx, `
@@ -159,6 +229,13 @@ func (s *Service) write(ctx context.Context, change func(tx *sql.Tx, now int64) 
 		if err != nil {
 			return nil, err
 		}
+		// Once a task is reopened, it lets go of skills that no longer exist.
+		_, err = tx.ExecContext(ctx, `
+			DELETE FROM task_tags WHERE task_id = ?1 AND tag_id IN (SELECT id FROM tags WHERE deleted_at IS NOT NULL)
+			  AND EXISTS (SELECT 1 FROM tasks WHERE id = ?1 AND status <> 'done')`, id)
+		if err != nil {
+			return nil, fmt.Errorf("drop deleted skills: %w", err)
+		}
 		award, err := ledger.SyncTask(ctx, tx, id, now)
 		if err != nil {
 			return nil, err
@@ -202,7 +279,8 @@ func (in *Input) normalize() error {
 }
 
 // checkLinks makes sure the project and skills still exist. Deleted ones are only hidden, so foreign keys allow them.
-func (in *Input) checkLinks(ctx context.Context, tx *sql.Tx) error {
+// A finished task may keep a skill that was deleted after it earned XP there.
+func (in *Input) checkLinks(ctx context.Context, tx *sql.Tx, taskID int64) error {
 	ids, err := json.Marshal(append([]int64{}, in.TagIDs...))
 	if err != nil {
 		return err
@@ -211,8 +289,9 @@ func (in *Input) checkLinks(ctx context.Context, tx *sql.Tx) error {
 	var skills int
 	err = tx.QueryRowContext(ctx, `
 		SELECT EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL),
-		       (SELECT count(*) FROM tags WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL)`,
-		in.ProjectID, string(ids)).Scan(&project, &skills)
+		       (SELECT count(*) FROM tags WHERE id IN (SELECT value FROM json_each(?))
+		         AND (deleted_at IS NULL OR id IN (SELECT tag_id FROM task_tags WHERE task_id = ?)))`,
+		in.ProjectID, string(ids), taskID).Scan(&project, &skills)
 	switch {
 	case err != nil:
 		return fmt.Errorf("check task: %w", err)
@@ -306,9 +385,10 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		if t.Status == Done {
 			minutes = *t.ActualMinutes
 		} else {
-			t.Coins = config.Coins(t.Importance, t.Impedance, minutes)
+			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, config.TaskBonus(words.Count(t.Description)))
 			t.Shine = config.Shine(t.Coins)
 		}
+		t.XP = xp(minutes, t.TagIDs)
 		t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 		list = append(list, t)
 	}

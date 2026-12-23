@@ -14,7 +14,6 @@ export interface Draft extends Point {
 /** What the user is doing in the skill tree. */
 class Tree {
   selected = $state<number | null>(null);
-  renaming = $state<number | null>(null);
   draft = $state<Draft | null>(null);
   /** The skill whose new parent is being chosen. */
   linking = $state<number | null>(null);
@@ -43,7 +42,7 @@ class Tree {
   }
 
   reset(): void {
-    this.selected = this.renaming = this.linking = this.draft = null;
+    this.selected = this.linking = this.draft = null;
   }
 
   select(id: number | null): void {
@@ -63,25 +62,20 @@ class Tree {
     this.draft = { ...spot, parentId: parent.id };
   }
 
-  /** Names the draft or renames a skill. A refused name stays in its field to be fixed. */
+  /** Names the draft. A refused name stays in its field to be fixed. */
   async submitName(name: string): Promise<void> {
-    const { draft, renaming } = this;
+    const { draft } = this;
     // Pressing Enter also blurs the field, which would submit a second time.
-    if (this.#naming) return;
+    if (this.#naming || !draft) return;
     if (!name.trim()) {
-      this.draft = this.renaming = null;
+      this.draft = null;
       return;
     }
     this.#naming = true;
     await game.attempt(async () => {
-      if (draft) {
-        const tag = await Tags.Create(name, draft.parentId, draft.x, draft.y);
-        game.putTag(tag);
-        this.select(tag.id);
-      } else if (renaming !== null) {
-        game.putTag(await Tags.Rename(renaming, name));
-        this.renaming = null;
-      }
+      const tag = await Tags.Create(name, draft.parentId, draft.x, draft.y);
+      game.putTag(tag);
+      this.select(tag.id);
     });
     this.#naming = false;
   }
@@ -94,13 +88,6 @@ class Tree {
 
   place(id: number, at: Point): Promise<void> {
     return game.attempt(async () => game.putTag(await Tags.Place(id, at.x, at.y)));
-  }
-
-  async remove(id: number): Promise<void> {
-    await game.attempt(async () => {
-      await game.removeTag(id);
-      this.reset();
-    });
   }
 }
 

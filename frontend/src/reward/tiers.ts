@@ -1,3 +1,5 @@
+import type { BossName } from '../bosses/art.js';
+
 /** How each of the five celebrations behaves. Times are milliseconds, distances are pixels. */
 export interface Tier {
   /** Size of one pixel of the number. */
@@ -31,6 +33,8 @@ export const STAGGER = 380;
 /** Each point of impedance above 1 makes the number fight a little longer before it breaks through. */
 const STRAIN = 110;
 const BOSS_TIME = 2300;
+/** The king takes longer to fall than anyone. */
+const KING_TIME = 5000;
 
 export interface Timing {
   /** When the boss is gone and the number begins. */
@@ -41,9 +45,9 @@ export interface Timing {
   end: number;
 }
 
-export function timing(tier: number, impedance: number, boss: boolean): Timing {
+export function timing(tier: number, impedance: number, boss: BossName | null): Timing {
   const t = TIERS[tier - 1];
-  const number = boss ? BOSS_TIME : 0;
+  const number = !boss ? 0 : boss === 'king' ? KING_TIME : BOSS_TIME;
   const impact = number + LIGHT + (t.slam ? (impedance - 1) * STRAIN : 0);
   const leave = impact + t.hold;
   return { number, impact, leave, end: leave + STAGGER + 90 + FLY };

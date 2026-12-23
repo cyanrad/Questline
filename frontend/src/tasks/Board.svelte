@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { flip } from 'svelte/animate';
   import { game, Status, type Task } from '../game.svelte.js';
   import { asSortKey, sortTasks } from '../lib/sort.js';
@@ -7,6 +7,7 @@
   import IconButton from '../ui/IconButton.svelte';
   import StatusGlyph, { STATUSES } from '../ui/StatusGlyph.svelte';
   import Card from './Card.svelte';
+  import { PointerEffects } from './pointer.js';
   import SortMenu from './SortMenu.svelte';
 
   /** With a project, only its tasks show. */
@@ -42,22 +43,51 @@
 
   interface Drag {
     task: Task;
-    /** Where on the card it was grabbed. */
-    grip: { x: number; y: number };
-    x: number;
-    y: number;
     width: number;
-    tilt: number;
     over: Status | null;
+  }
+
+  interface Column {
+    status: Status;
+    box: DOMRect;
   }
 
   let press: { task: Task; x: number; y: number; box: DOMRect } | null = null;
   let drag = $state<Drag | null>(null);
   let wasDragged = false;
 
+  // Where the carried card is. It changes with every pointer event, so it goes straight to the
+  // element and never through the component's state.
+  let carried: HTMLElement | null = null;
+  let carry = { gripX: 0, gripY: 0, x: 0, y: 0, tilt: 0 };
+  let stops: Column[] = [];
+
+  let board: HTMLElement;
+  let effects: PointerEffects | undefined;
+
+  onMount(() => {
+    effects = new PointerEffects(board);
+    return () => effects?.stop();
+  });
+
+  function moveCarried(): void {
+    if (!carried) return;
+    const { gripX, gripY, x, y, tilt } = carry;
+    carried.style.transform = `translate(${x - gripX}px, ${y - gripY}px) rotate(${tilt.toFixed(2)}deg) scale(1.03)`;
+  }
+
+  const holdCarried = (node: HTMLElement) => {
+    carried = node;
+    node.style.transformOrigin = `${carry.gripX}px ${carry.gripY}px`;
+    moveCarried();
+    return () => {
+      carried = null;
+    };
+  };
+
   function columnAt(x: number, y: number): Status | null {
-    const el = document.elementFromPoint(x, y)?.closest<HTMLElement>('[data-status]');
-    return (el?.dataset.status as Status) ?? null;
+    const at = stops.find(({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
+    return at?.status ?? null;
   }
 
   function onpointerdown(e: PointerEvent, task: Task): void {
@@ -66,48 +96,35 @@
     press = { task, x: e.clientX, y: e.clientY, box: (e.currentTarget as HTMLElement).getBoundingClientRect() };
   }
 
-  let light = 0;
-  /** Polished coins catch the light from wherever the pointer is. */
-  function moveLight(e: PointerEvent): void {
-    if (light) return;
-    const [x, y] = [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
-    const foil = (e.target as Element).closest?.<HTMLElement>('[data-boss="king"]');
-    light = requestAnimationFrame(() => {
-      light = 0;
-      board?.style.setProperty('--light', x.toFixed(3));
-      board?.style.setProperty('--light-y', y.toFixed(3));
-      if (!foil) return;
-      const box = foil.getBoundingClientRect();
-      foil.style.setProperty('--on-x', ((e.clientX - box.x) / box.width).toFixed(3));
-      foil.style.setProperty('--on-y', ((e.clientY - box.y) / box.height).toFixed(3));
-    });
+  function pickUp(e: PointerEvent): void {
+    const { task, x, y, box } = press!;
+    wasDragged = true;
+    effects?.release();
+    stops = [...board.querySelectorAll<HTMLElement>('[data-status]')].map((el) => ({
+      status: el.dataset.status as Status,
+      box: el.getBoundingClientRect(),
+    }));
+    carry = { gripX: x - box.x, gripY: y - box.y, x: e.clientX, y: e.clientY, tilt: 0 };
+    drag = { task, width: box.width, over: task.status };
   }
 
-  let board: HTMLElement | undefined;
-
   function onpointermove(e: PointerEvent): void {
-    moveLight(e);
-    if (!press) return;
+    if (!press) {
+      effects?.move(e);
+      return;
+    }
     if (!drag) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < THRESHOLD) return;
-      const { task, box } = press;
-      wasDragged = true;
-      drag = {
-        task,
-        grip: { x: press.x - box.x, y: press.y - box.y },
-        x: e.clientX,
-        y: e.clientY,
-        width: box.width,
-        tilt: 0,
-        over: task.status,
-      };
+      pickUp(e);
     }
     // The card leans into the direction it is being carried.
     const lean = Math.max(-7, Math.min(7, e.movementX * 0.7));
-    drag.tilt += (lean - drag.tilt) * 0.25;
-    drag.x = e.clientX;
-    drag.y = e.clientY;
-    drag.over = columnAt(e.clientX, e.clientY);
+    carry.tilt += (lean - carry.tilt) * 0.25;
+    carry.x = e.clientX;
+    carry.y = e.clientY;
+    moveCarried();
+    const over = columnAt(e.clientX, e.clientY);
+    if (drag && drag.over !== over) drag.over = over;
   }
 
   function drop(): void {
@@ -131,7 +148,7 @@
   onkeydown={(e) => e.key === 'Escape' && drag && cancel()}
 />
 
-<main bind:this={board} class={{ dragging: drag }}>
+<main bind:this={board} onpointerleave={() => effects?.release()}>
   {#each columns as column (column.value)}
     <section
       class={['well', { over: drag && drag.over === column.value && drag.task.status !== column.value }]}
@@ -172,13 +189,11 @@
 </main>
 
 {#if drag}
-  <div
-    class={['card carried', { boss: drag.task.boss }]}
-    style:width="{drag.width}px"
-    style:transform="translate({drag.x - drag.grip.x}px, {drag.y - drag.grip.y}px) rotate({drag.tilt}deg) scale(1.03)"
-    style:transform-origin="{drag.grip.x}px {drag.grip.y}px"
-  >
-    <Card task={drag.task} />
+  <!-- Covers the board so that nothing under the card reacts to it passing over. -->
+  <div class="grabbing">
+    <div class={['card carried', { boss: drag.task.boss }]} style:width="{drag.width}px" {@attach holdCarried}>
+      <Card task={drag.task} />
+    </div>
   </div>
 {/if}
 
@@ -192,10 +207,6 @@
     gap: var(--board-gap);
     padding: 10px 20px 20px;
     user-select: none;
-  }
-
-  main.dragging {
-    cursor: grabbing;
   }
 
   section {
@@ -245,6 +256,9 @@
   .card {
     flex: none;
     position: relative;
+    /* Cards scrolled out of view cost nothing, animations included. */
+    content-visibility: auto;
+    contain-intrinsic-size: auto 84px;
     display: flex;
     flex-direction: column;
     width: 100%;
@@ -255,7 +269,7 @@
     border-radius: var(--radius-m);
     box-shadow: var(--shadow-plate);
     cursor: grab;
-    transition: border-color var(--quick), opacity var(--quick);
+    transition: transform 160ms ease-out, border-color var(--quick), opacity var(--quick), box-shadow 160ms ease-out;
   }
 
   .boss {
@@ -263,34 +277,50 @@
     border-color: transparent;
   }
 
-  /* The king's card tilts toward the pointer like a trading card held to the light. */
-  .cards [data-boss='king']:hover {
-    transform: perspective(620px) rotateX(calc((0.5 - var(--on-y, 0.5)) * 5deg)) rotateY(calc((var(--on-x, 0.5) - 0.5) * 6deg));
+  /* Cards tilt toward the pointer. Bosses loom. */
+  .card {
+    --tilt: 7deg;
+  }
+
+  .boss {
+    --tilt: 15deg;
+  }
+
+  .card:global(.tilted) {
+    transform: perspective(700px) rotateX(calc((0.5 - var(--on-y, 0.5)) * var(--tilt)))
+      rotateY(calc((var(--on-x, 0.5) - 0.5) * var(--tilt))) scale(1.015);
+    box-shadow: 0 10px 24px #00000080;
+    will-change: transform;
     z-index: 1;
   }
 
-  .cards [data-boss='king'] {
-    transition: transform 160ms ease-out;
+  .boss:global(.tilted) {
+    box-shadow: 0 16px 34px #0000009e;
   }
 
   .card:not(.boss):hover {
     border-color: var(--line-strong);
   }
 
-  .dragging .card {
-    cursor: grabbing;
-  }
-
   .lifted {
     opacity: 0.25;
   }
 
-  .carried {
+  .grabbing {
     position: fixed;
+    inset: 0;
     z-index: 15;
+    cursor: grabbing;
+  }
+
+  .carried {
+    content-visibility: visible;
+    position: absolute;
     top: 0;
     left: 0;
     pointer-events: none;
+    transition: none;
+    will-change: transform;
     border-color: transparent;
     box-shadow: var(--shadow-lifted);
   }

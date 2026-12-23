@@ -1,15 +1,15 @@
 import { Events } from '@wailsio/runtime';
 import type { Award } from '../bindings/questline/core/event/models.js';
-import type { Balances } from '../bindings/questline/core/ledger/models.js';
+import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
 import { Status as ProjectStatus, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
-import type { Tag } from '../bindings/questline/core/tags/models.js';
+import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
 import { Player, Projects, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
 
 export { ProjectStatus, Status };
-export type { Award, Input, Project, ProjectInput, Tag, Task };
+export type { Award, Gain, Input, Move, Project, ProjectInput, Tag, Task };
 
 export type Page = 'tasks' | 'projects' | 'skills';
 
@@ -25,6 +25,8 @@ class Game {
   tasks = $state<Task[]>([]);
   projects = $state<Project[]>([]);
   tags = $state<Tag[]>([]);
+  /** The levels each unfinished task would bring if it were finished next. */
+  gains = $state<Record<string, Gain[] | null | undefined>>({});
   ui = $state<UI>({ theme: 'steel', layout: 'default', sort: {} });
   error = $state('');
 
@@ -45,6 +47,7 @@ class Game {
   /** The card being deleted, so the board knows to burn it rather than let it vanish. */
   burning = $state<number | null>(null);
   editingProject = $state<Project | 'new' | null>(null);
+  editingSkill = $state<number | null>(null);
   /** A task waiting for its actual duration before it can be Done. */
   finishing = $state<Task | null>(null);
 
@@ -67,26 +70,23 @@ class Game {
 
   async #load(): Promise<void> {
     await this.attempt(async () => {
-      const [ui, balances, projects, tags, tasks] = await Promise.all([
-        Player.UI(), Player.Balances(), Projects.List(), Tags.List(), Tasks.List(),
-      ]);
+      const [ui, balances, tasks] = await Promise.all([Player.UI(), Player.Balances(), Tasks.List(), this.#refresh()]);
       this.ui = ui;
       this.balances = balances;
-      this.projects = projects ?? [];
-      this.tags = tags ?? [];
       this.tasks = tasks ?? [];
       this.ready = true;
     });
   }
 
   async #refresh(): Promise<void> {
-    const [projects, tags] = await Promise.all([Projects.List(), Tags.List()]);
+    const [projects, tags, gains] = await Promise.all([Projects.List(), Tags.List(), Tasks.Gains()]);
     this.projects = projects ?? [];
     this.tags = tags ?? [];
+    this.gains = gains ?? {};
   }
 
   get popupOpen(): boolean {
-    return !!(this.editing || this.editingProject || this.finishing);
+    return !!(this.editing || this.editingProject || this.editingSkill !== null || this.finishing);
   }
 
   go(page: Page): void {
@@ -171,10 +171,21 @@ class Game {
     this.tags = [...this.tags.filter((t) => t.id !== tag.id), tag].sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  async removeTag(id: number): Promise<void> {
-    await Tags.Delete(id);
-    // Its branches have a new parent now.
-    this.tags = (await Tags.List()) ?? [];
+  async removeTag(id: number, moves: Move[]): Promise<void> {
+    await Tags.Delete(id, moves);
+    // Its branches have new parents, and unfinished tasks let go of it.
+    this.tasks = (await Tasks.List()) ?? [];
+    await this.#refresh();
+  }
+
+  /** Saves a skill's name and parent. What tasks would level up can change with it. */
+  async saveTag(id: number, name: string, parentId: number | null): Promise<void> {
+    this.putTag(await Tags.Update(id, name, parentId));
+    await this.#refresh();
+  }
+
+  async markLevelsSeen(): Promise<void> {
+    this.tags = (await Tags.MarkSeen()) ?? [];
   }
 
   setSort(status: Status, key: SortKey): void {

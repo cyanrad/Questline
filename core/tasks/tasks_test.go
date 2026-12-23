@@ -3,6 +3,8 @@ package tasks
 import (
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"questline/core/config"
@@ -369,4 +371,54 @@ func TestDatabaseRejectsTampering(t *testing.T) {
 		}
 	}
 	f.wantBalance(54, 0)
+}
+
+func TestDescriptionBonusFollowsEdits(t *testing.T) {
+	f := setup(t)
+	in := input()
+	in.Description = strings.Repeat("word ", 100) + "\n```\n" + strings.Repeat("code ", 500) + "\n```"
+	task := f.create(in)
+	if task.Coins != 59 { // 54 * 1.1 = 59.4
+		t.Errorf("projected %d coins, want 59", task.Coins)
+	}
+	f.move(task.ID, Done, minutes(60))
+	f.wantBalance(59, 0)
+
+	task.Status, task.ActualMinutes, task.Description = Done, minutes(60), strings.Repeat("word ", 5000)
+	f.update(task)
+	f.wantBalance(108, 0)
+	task.Description = ""
+	f.update(task)
+	f.wantBalance(54, 0)
+}
+
+func TestGainsAndPreview(t *testing.T) {
+	f := setup(t)
+	big, small := f.create(input(2)), f.create(input(5))
+	untagged := f.create(input())
+	in := input(2)
+	in.ExpectedMinutes = 720 // 540 XP for b, 180 for its parent a.
+	big = f.update(Task{ID: big.ID, Input: in})
+	if big.XP != 720 || untagged.XP != 0 {
+		t.Errorf("XP estimates are %d and %d", big.XP, untagged.XP)
+	}
+	want := []ledger.Gain{{TagID: 2, Name: "b", Levels: 2}, {TagID: 1, Name: "a", Levels: 1}}
+	gains, err := f.Gains(t.Context())
+	if err != nil || len(gains) != 1 || !slices.Equal(gains[big.ID], want) {
+		t.Errorf("gains are %+v (%v), want %+v", gains, err, want)
+	}
+	p, err := f.Preview(t.Context(), 0, in)
+	if err != nil || p.Coins != 648 || p.XP != 720 || !slices.Equal(p.Gains, want) {
+		t.Errorf("preview is %+v (%v)", p, err)
+	}
+
+	// Finishing one task changes what the others would bring.
+	in = input(5)
+	in.ExpectedMinutes = 100
+	f.update(Task{ID: small.ID, Input: in})
+	other := f.create(in)
+	f.move(other.ID, Done, minutes(100))
+	if gains, err = f.Gains(t.Context()); err != nil || len(gains[small.ID]) != 1 {
+		t.Errorf("gains are %+v (%v), want a level for task %d", gains, err, small.ID)
+	}
 }

@@ -135,9 +135,9 @@ func TestDoneProjectIgnoresLaterTasks(t *testing.T) {
 
 	// Correcting a rating uses the tickets it was paid for, not the ones added since.
 	p.Scale = n(2)
-	preview, err := f.Gems(t.Context(), p.ID, p.Importance, p.Scale)
-	if err != nil || preview != 6 {
-		t.Errorf("preview is %d (%v), want 6", preview, err)
+	preview, err := f.Preview(t.Context(), p.ID, p.Input)
+	if err != nil || preview.Gems != 6 {
+		t.Errorf("preview is %+v (%v), want 6", preview, err)
 	}
 	f.update(p)
 	f.wantGems(6)

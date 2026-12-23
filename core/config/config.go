@@ -39,6 +39,13 @@ const (
 
 	MaxTagsPerTask = 3
 
+	// Every WordsPerBonus words in a description add a percentage to the award, up to a limit.
+	WordsPerBonus        = 100
+	TaskBonusPercent     = 10
+	TaskBonusMaxWords    = 1000
+	ProjectBonusPercent  = 5
+	ProjectBonusMaxWords = 2000
+
 	// A single task can't claim more than a week of time. Guards against typos.
 	MaxTaskMinutes = 7 * 24 * 60
 
@@ -103,18 +110,28 @@ func stepsReached(amount int64, steps []int64) int {
 	return n
 }
 
-// Coins returns the award for a task, rounded to the nearest whole coin.
-func Coins(importance, impedance, minutes int) int64 {
+// TaskBonus returns the percentage a task's description adds to its coins.
+func TaskBonus(words int) int {
+	return min(words, TaskBonusMaxWords) / WordsPerBonus * TaskBonusPercent
+}
+
+// ProjectBonus returns the percentage a project's description adds to its gems.
+func ProjectBonus(words int) int {
+	return min(words, ProjectBonusMaxWords) / WordsPerBonus * ProjectBonusPercent
+}
+
+// Coins returns the award for a task, rounded to the nearest whole coin. The bonus is a percentage.
+func Coins(importance, impedance, minutes, bonus int) int64 {
 	m := CoinImpedanceMultiplier
 	if impedance == MaxRating {
 		m = CoinMaxImpedanceMultiplier
 	}
-	return divRound(int64(importance+impedance*m)*int64(minutes), CoinMinutesPerUnit)
+	return divRound(int64(importance+impedance*m)*int64(minutes)*int64(100+bonus), CoinMinutesPerUnit*100)
 }
 
-// Gems returns the award for a finished project, rounded to the nearest whole gem.
-func Gems(importance, scale, doneTickets int) int64 {
-	return divRound(int64(importance+scale)*int64(doneTickets)*GemRatePercent, 100)
+// Gems returns the award for a finished project, rounded to the nearest whole gem. The bonus is a percentage.
+func Gems(importance, scale, doneTickets, bonus int) int64 {
+	return divRound(int64(importance+scale)*int64(doneTickets)*GemRatePercent*int64(100+bonus), 100*100)
 }
 
 // LevelCost returns the XP, in thousandths, needed to go from level n-1 to level n.
@@ -154,29 +171,13 @@ type Share struct {
 	XP    int64
 }
 
-// SplitXP divides a task's XP evenly between its tags, then shares each part with
-// that tag's parent and grandparent. The shares always sum to exactly minutes * XPPerMinute.
-// A tag that is owed XP by several routes gets one combined share.
-func SplitXP(minutes int, lineages []Lineage) []Share {
-	if len(lineages) == 0 {
-		return nil
-	}
-	var shares []Share
-	index := map[int64]int{}
-	add := func(tagID, xp int64) {
-		if xp == 0 {
-			return
-		}
-		if i, ok := index[tagID]; ok {
-			shares[i].XP += xp
-			return
-		}
-		index[tagID] = len(shares)
-		shares = append(shares, Share{TagID: tagID, XP: xp})
-	}
-
+// SplitByTag divides a task's XP evenly between its tags, then shares each part with that tag's
+// parent and grandparent. It returns one list of shares per tag, in order. Together they always
+// sum to exactly minutes * XPPerMinute.
+func SplitByTag(minutes int, lineages []Lineage) [][]Share {
 	total := int64(minutes) * XPPerMinute * XPScale
 	count := int64(len(lineages))
+	split := make([][]Share, len(lineages))
 	for i, line := range lineages {
 		part := total / count
 		if int64(i) < total%count {
@@ -189,12 +190,29 @@ func SplitXP(minutes int, lineages []Lineage) []Share {
 		if len(line) > 2 {
 			grandparent = part * GrandparentSharePercent / 100
 		}
-		add(line[0], part-parent-grandparent)
+		split[i] = []Share{{TagID: line[0], XP: part - parent - grandparent}}
 		if parent > 0 {
-			add(line[1], parent)
+			split[i] = append(split[i], Share{TagID: line[1], XP: parent})
 		}
 		if grandparent > 0 {
-			add(line[2], grandparent)
+			split[i] = append(split[i], Share{TagID: line[2], XP: grandparent})
+		}
+	}
+	return split
+}
+
+// SplitXP is SplitByTag with one combined share for a tag that is owed XP by several routes.
+func SplitXP(minutes int, lineages []Lineage) []Share {
+	var shares []Share
+	index := map[int64]int{}
+	for _, split := range SplitByTag(minutes, lineages) {
+		for _, s := range split {
+			if i, ok := index[s.TagID]; ok {
+				shares[i].XP += s.XP
+			} else if s.XP != 0 {
+				index[s.TagID] = len(shares)
+				shares = append(shares, s)
+			}
 		}
 	}
 	return shares

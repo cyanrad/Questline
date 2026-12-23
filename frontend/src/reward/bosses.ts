@@ -1,5 +1,5 @@
 import type { BossName } from '../bosses/art.js';
-import { burst, fountain, pick, random, ring, type Particle, type Particles } from './particles.js';
+import { burst, pick, random, ring, type Particle, type Particles } from './particles.js';
 
 export interface Stage {
   g: CanvasRenderingContext2D;
@@ -9,9 +9,11 @@ export interface Stage {
   color: (name: string) => string;
   shake: (strength: number) => void;
   flash: (strength: number, color?: string) => void;
+  /** Scales the app underneath. 1 is normal. */
+  zoom: (to: number) => void;
 }
 
-interface Piece {
+export interface Piece {
   /** Position within the art, 0 to 1. */
   u: number;
   v: number;
@@ -21,21 +23,23 @@ interface Piece {
   eyes: boolean;
 }
 
-const STEP = 6;
+export const STEP = 6;
 const ARRIVE = 420;
 
+/** The king fights by his own rules, in king.ts. */
+type Foe = Exclude<BossName, 'king'>;
+
 /** Milliseconds into the fight when each boss breaks, and the blows that lead up to it. */
-const FIGHTS: Record<BossName, { blows: number[]; breaks: number }> = {
+const FIGHTS: Record<Foe, { blows: number[]; breaks: number }> = {
   bomb: { blows: [520, 780, 1000, 1160, 1280], breaks: 1380 },
   brute: { blows: [560, 820, 1080], breaks: 1330 },
   demon: { blows: [760], breaks: 1180 },
   elder: { blows: [], breaks: 760 },
-  king: { blows: [600, 900, 1180], breaks: 1420 },
 };
 
 /** Plays a boss arriving, being beaten and falling apart in its own way. */
 export class BossFight {
-  readonly boss: BossName;
+  readonly boss: Foe;
   readonly image: HTMLImageElement;
   readonly stage: Stage;
   readonly #size: number;
@@ -46,7 +50,7 @@ export class BossFight {
   #blows = 0;
   #broken = false;
 
-  constructor(boss: BossName, image: HTMLImageElement, stage: Stage) {
+  constructor(boss: Foe, image: HTMLImageElement, stage: Stage) {
     this.boss = boss;
     this.image = image;
     this.stage = stage;
@@ -73,13 +77,11 @@ export class BossFight {
     const recoil = Math.max(1 - sinceBlow / 170, 0);
 
     let scale = 0.78 + arrive * 0.22;
-    let dx = 0;
     if (this.boss === 'bomb') scale *= 1 + recoil * 0.05 + this.#blows * 0.014;
-    else if (this.boss === 'king') dx = Math.sin(time * 0.09) * recoil * 16;
     else scale *= 1 - recoil * 0.045;
 
     const size = this.#size * scale;
-    const x = this.#left + (this.#size - size) / 2 + dx;
+    const x = this.#left + (this.#size - size) / 2;
     const y = this.#top + (this.#size - size) / 2;
 
     if (this.boss === 'demon' && this.#blows) {
@@ -97,7 +99,7 @@ export class BossFight {
     }
     g.globalCompositeOperation = 'source-over';
     g.globalAlpha = 1;
-    this.#paintCracks(dx);
+    this.#paintCracks();
   }
 
   /** Two halves sliding apart along the cut. */
@@ -132,7 +134,7 @@ export class BossFight {
     g.globalAlpha = 1;
   }
 
-  #paintCracks(dx: number): void {
+  #paintCracks(): void {
     const { g } = this.stage;
     g.lineJoin = 'round';
     for (const [color, width] of [[this.#tone, 7], ['#fff', 2.5]] as const) {
@@ -140,7 +142,7 @@ export class BossFight {
       g.lineWidth = width;
       g.beginPath();
       for (const line of this.#cracks) {
-        line.forEach((p, i) => (i ? g.lineTo(p.x + dx, p.y) : g.moveTo(p.x + dx, p.y)));
+        line.forEach((p, i) => (i ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y)));
       }
       g.stroke();
     }
@@ -168,7 +170,7 @@ export class BossFight {
       }
       return;
     }
-    // Stone and gold crack where they are struck.
+    // Stone cracks where it is struck.
     const x = cx + random(-0.18, 0.18) * this.#size;
     const y = cy + random(-0.2, 0.2) * this.#size;
     for (let i = 0; i < 5; i++) {
@@ -190,7 +192,7 @@ export class BossFight {
     const { particles } = stage;
     const cx = this.#left + this.#size / 2;
     const cy = this.#top + this.#size / 2;
-    const pieces = this.#pieces();
+    const pieces = cutPieces(this.image, this.#left, this.#top, this.#size);
     const fall = (p: Piece, how: Partial<Particle>): Particle => ({
       shape: 'square', color: p.color, x: p.x, y: p.y, size: STEP, vx: 0, vy: 0, delay: 0, life: 1, ...how,
     });
@@ -260,53 +262,36 @@ export class BossFight {
         }
         break;
 
-      case 'king':
-        // The throne goes first, from the floor up.
-        stage.shake(34);
-        stage.flash(0.6, '#ffe9ad');
-        for (const p of pieces) {
-          particles.add(
-            fall(p, {
-              color: Math.random() < 0.22 ? '#fff0c2' : p.color,
-              waits: true, delay: (1 - p.v) * 0.42 + random(0, 0.08), life: random(0.7, 1.1),
-              vx: random(-130, 130), vy: random(-160, 60), gravity: 1500,
-            }),
-          );
-        }
-        particles.add(
-          ring(cx, cy, 520, '#ffe9ad'),
-          ...fountain(cx, cy + this.#size * 0.3, 90, 1150, [this.#tone, '#ffe08a', '#c8912c']),
-        );
     }
   }
+}
 
-  /** Cuts the art into small squares, each remembering its color. */
-  #pieces(): Piece[] {
-    const n = Math.floor(this.#size / STEP);
-    const small = document.createElement('canvas');
-    small.width = small.height = n;
-    const g = small.getContext('2d', { willReadFrequently: true })!;
-    g.drawImage(this.image, 0, 0, n, n);
-    const { data } = g.getImageData(0, 0, n, n);
+/** Cuts the art into small squares, each remembering its color. */
+export function cutPieces(image: HTMLImageElement, left: number, top: number, size: number): Piece[] {
+  const n = Math.floor(size / STEP);
+  const small = document.createElement('canvas');
+  small.width = small.height = n;
+  const g = small.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(image, 0, 0, n, n);
+  const { data } = g.getImageData(0, 0, n, n);
 
-    const pieces: (Piece & { light: number })[] = [];
-    let brightest = 0;
-    for (let i = 0; i < n * n; i++) {
-      const [red, green, blue, alpha] = data.subarray(i * 4, i * 4 + 4);
-      if (alpha < 128) continue;
-      const [u, v] = [(i % n) / n, Math.floor(i / n) / n];
-      const light = red + green + blue;
-      brightest = Math.max(brightest, light);
-      pieces.push({
-        u, v, light, eyes: false,
-        x: this.#left + u * this.#size,
-        y: this.#top + v * this.#size,
-        // Fewer distinct colors make for faster drawing.
-        color: `rgb(${red & 248} ${green & 248} ${blue & 248})`,
-      });
-    }
-    // Only the eyes use the lightest shade.
-    for (const p of pieces) p.eyes = p.light > brightest * 0.85;
-    return pieces;
+  const pieces: (Piece & { light: number })[] = [];
+  let brightest = 0;
+  for (let i = 0; i < n * n; i++) {
+    const [red, green, blue, alpha] = data.subarray(i * 4, i * 4 + 4);
+    if (alpha < 128) continue;
+    const [u, v] = [(i % n) / n, Math.floor(i / n) / n];
+    const light = red + green + blue;
+    brightest = Math.max(brightest, light);
+    pieces.push({
+      u, v, light, eyes: false,
+      x: left + u * size,
+      y: top + v * size,
+      // Fewer distinct colors make for faster drawing.
+      color: `rgb(${red & 248} ${green & 248} ${blue & 248})`,
+    });
   }
+  // Only the eyes use the lightest shade.
+  for (const p of pieces) p.eyes = p.light > brightest * 0.85;
+  return pieces;
 }
