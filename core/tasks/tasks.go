@@ -1,0 +1,279 @@
+// Package tasks owns the task board.
+package tasks
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"questline/core/config"
+	"questline/core/event"
+	"questline/core/ledger"
+	"questline/core/store"
+)
+
+type Status string
+
+const (
+	Todo       Status = "todo"
+	Blocked    Status = "blocked"
+	InProgress Status = "in_progress"
+	Done       Status = "done"
+)
+
+var (
+	ErrNotFound       = errors.New("this task no longer exists")
+	ErrTitle          = errors.New("a task needs a title")
+	ErrProject        = errors.New("a task needs a project")
+	ErrRating         = fmt.Errorf("importance and impedance go from %d to %d", config.MinRating, config.MaxRating)
+	ErrStatus         = errors.New("unknown status")
+	ErrExpected       = errors.New("a task needs an expected duration")
+	ErrActual         = errors.New("a finished task needs its actual duration")
+	ErrDurationTooBig = fmt.Errorf("a task can take at most %d hours", config.MaxTaskMinutes/60)
+	ErrTags           = fmt.Errorf("a task can have at most %d different tags", config.MaxTagsPerTask)
+)
+
+// Input is everything the user can set on a task.
+type Input struct {
+	ProjectID       int64   `json:"projectId"`
+	Title           string  `json:"title"`
+	Description     string  `json:"description"`
+	Importance      int     `json:"importance"`
+	Impedance       int     `json:"impedance"`
+	Status          Status  `json:"status"`
+	ExpectedMinutes int     `json:"expectedMinutes"`
+	ActualMinutes   *int    `json:"actualMinutes"`
+	TagIDs          []int64 `json:"tagIds"`
+}
+
+type Task struct {
+	Input
+	ID int64 `json:"id"`
+	// Coins is what a Done task earned, or what an unfinished one is expected to earn.
+	Coins     int64 `json:"coins"`
+	CreatedAt int64 `json:"createdAt"`
+	UpdatedAt int64 `json:"updatedAt"`
+}
+
+type Service struct {
+	db   *store.Store
+	emit event.Emitter
+	now  func() time.Time
+}
+
+func New(db *store.Store, emit event.Emitter) *Service {
+	return &Service{db: db, emit: emit, now: time.Now}
+}
+
+func (s *Service) List(ctx context.Context) ([]Task, error) {
+	return query(ctx, s.db, `WHERE t.deleted_at IS NULL ORDER BY t.created_at DESC, t.id DESC`)
+}
+
+func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
+	if err := in.normalize(); err != nil {
+		return Task{}, err
+	}
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO tasks (project_id, title, description, importance, impedance, status,
+			                   expected_minutes, actual_minutes, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			in.ProjectID, in.Title, in.Description, in.Importance, in.Impedance, in.Status,
+			in.ExpectedMinutes, in.ActualMinutes, now, now)
+		if err != nil {
+			return 0, fmt.Errorf("create task: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		return id, setTags(ctx, tx, id, in.TagIDs)
+	})
+}
+
+func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) {
+	if err := in.normalize(); err != nil {
+		return Task{}, err
+	}
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET project_id = ?, title = ?, description = ?, importance = ?, impedance = ?,
+			                 status = ?, expected_minutes = ?, actual_minutes = ?, updated_at = ?
+			WHERE id = ? AND deleted_at IS NULL`,
+			in.ProjectID, in.Title, in.Description, in.Importance, in.Impedance,
+			in.Status, in.ExpectedMinutes, in.ActualMinutes, now, id)
+		if err := changedOne(res, err); err != nil {
+			return 0, err
+		}
+		return id, setTags(ctx, tx, id, in.TagIDs)
+	})
+}
+
+// Move changes only a task's status. Moving to Done needs the actual duration.
+func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinutes *int) (Task, error) {
+	actual, err := checkStatus(status, actualMinutes)
+	if err != nil {
+		return Task{}, err
+	}
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET status = ?, actual_minutes = ?, updated_at = ?
+			WHERE id = ? AND deleted_at IS NULL`, status, actual, now, id)
+		return id, changedOne(res, err)
+	})
+}
+
+// Delete hides a task. Anything it earned stays earned, and its history is kept.
+func (s *Service) Delete(ctx context.Context, id int64) error {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE tasks SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, s.now().UnixMilli(), id)
+	return changedOne(res, err)
+}
+
+// write applies a change, brings the ledger in line with it, and announces the result.
+func (s *Service) write(ctx context.Context, apply func(tx *sql.Tx, now int64) (int64, error)) (Task, error) {
+	var task Task
+	var award *event.Award
+	var balances ledger.Balances
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		now := s.now().UnixMilli()
+		id, err := apply(tx, now)
+		if err != nil {
+			return err
+		}
+		if award, err = ledger.SyncTask(ctx, tx, id, now); err != nil {
+			return err
+		}
+		if balances, err = ledger.ReadBalances(ctx, tx); err != nil {
+			return err
+		}
+		found, err := query(ctx, tx, `WHERE t.id = ?`, id)
+		if err != nil {
+			return err
+		}
+		task = found[0]
+		return nil
+	})
+	if err != nil {
+		return Task{}, err
+	}
+	// The award goes first so the UI can hold the old balance until its animation lands.
+	if award != nil {
+		s.emit(event.Awarded, *award)
+	}
+	s.emit(event.Balances, balances)
+	return task, nil
+}
+
+func (in *Input) normalize() error {
+	in.Title = strings.TrimSpace(in.Title)
+	rated := func(n int) bool { return n >= config.MinRating && n <= config.MaxRating }
+	switch {
+	case in.Title == "":
+		return ErrTitle
+	case in.ProjectID == 0:
+		return ErrProject
+	case !rated(in.Importance) || !rated(in.Impedance):
+		return ErrRating
+	case in.ExpectedMinutes <= 0:
+		return ErrExpected
+	case in.ExpectedMinutes > config.MaxTaskMinutes:
+		return ErrDurationTooBig
+	case len(in.TagIDs) > config.MaxTagsPerTask || hasDuplicates(in.TagIDs):
+		return ErrTags
+	}
+	var err error
+	in.ActualMinutes, err = checkStatus(in.Status, in.ActualMinutes)
+	return err
+}
+
+// checkStatus validates a status and returns the actual duration that belongs with it.
+func checkStatus(status Status, actual *int) (*int, error) {
+	switch status {
+	case Todo, Blocked, InProgress:
+		return nil, nil
+	case Done:
+		if actual == nil || *actual <= 0 {
+			return nil, ErrActual
+		}
+		if *actual > config.MaxTaskMinutes {
+			return nil, ErrDurationTooBig
+		}
+		return actual, nil
+	}
+	return nil, ErrStatus
+}
+
+func hasDuplicates(ids []int64) bool {
+	sorted := slices.Sorted(slices.Values(ids))
+	return len(slices.Compact(sorted)) != len(ids)
+}
+
+func setTags(ctx context.Context, tx *sql.Tx, taskID int64, tagIDs []int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM task_tags WHERE task_id = ?`, taskID); err != nil {
+		return fmt.Errorf("clear tags: %w", err)
+	}
+	for i, tagID := range tagIDs {
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO task_tags (task_id, tag_id, position) VALUES (?, ?, ?)`, taskID, tagID, i)
+		if err != nil {
+			return fmt.Errorf("tag task: %w", err)
+		}
+	}
+	return nil
+}
+
+func changedOne(res sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("save task: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Task, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT t.id, t.project_id, t.title, t.description, t.importance, t.impedance, t.status,
+		       t.expected_minutes, t.actual_minutes, t.created_at, t.updated_at,
+		       (SELECT json_group_array(tag_id ORDER BY position) FROM task_tags WHERE task_id = t.id),
+		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
+		        WHERE a.source_type = 'task' AND a.source_id = t.id AND a.reversed_at IS NULL
+		          AND l.currency = 'coin')
+		FROM tasks t `+where, args...)
+	if err != nil {
+		return nil, fmt.Errorf("read tasks: %w", err)
+	}
+	defer rows.Close()
+
+	list := []Task{}
+	for rows.Next() {
+		var t Task
+		var tags string
+		var earned sql.NullInt64
+		err := rows.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Importance, &t.Impedance, &t.Status,
+			&t.ExpectedMinutes, &t.ActualMinutes, &t.CreatedAt, &t.UpdatedAt, &tags, &earned)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(tags), &t.TagIDs); err != nil {
+			return nil, fmt.Errorf("read task tags: %w", err)
+		}
+		t.Coins = earned.Int64
+		if t.Status != Done {
+			t.Coins = config.Coins(t.Importance, t.Impedance, t.ExpectedMinutes)
+		}
+		list = append(list, t)
+	}
+	return list, rows.Err()
+}

@@ -1,0 +1,76 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+
+  let {
+    label,
+    width,
+    onclose,
+    children,
+  }: { label: string; width: string; onclose: () => void; children: Snippet } = $props();
+
+  let pressedOutside = false;
+
+  const open = (node: HTMLDialogElement): void => node.showModal();
+</script>
+
+<!-- The native dialog provides the focus trap and keeps the page behind it inert. -->
+<dialog
+  {@attach open}
+  aria-label={label}
+  style:width
+  oncancel={(e) => {
+    e.preventDefault();
+    onclose();
+  }}
+  onpointerdown={(e) => (pressedOutside = e.target === e.currentTarget)}
+  onclick={(e) => {
+    // Only a full click on the backdrop closes, not a text selection that ends there.
+    if (pressedOutside && e.target === e.currentTarget) onclose();
+  }}
+>
+  <div class="body">{@render children()}</div>
+</dialog>
+
+<style>
+  dialog {
+    max-width: calc(100vw - 48px);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    overflow: visible;
+  }
+
+  dialog::backdrop {
+    background: var(--scrim);
+  }
+
+  .body {
+    background: var(--bg);
+    border-radius: 16px;
+    box-shadow: var(--shadow-lifted);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog {
+      animation: rise 160ms cubic-bezier(0.2, 0.9, 0.3, 1.2);
+    }
+
+    dialog::backdrop {
+      animation: fade 160ms ease;
+    }
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.98);
+    }
+  }
+
+  @keyframes fade {
+    from {
+      opacity: 0;
+    }
+  }
+</style>

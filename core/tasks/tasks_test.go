@@ -1,0 +1,312 @@
+package tasks
+
+import (
+	"errors"
+	"path/filepath"
+	"testing"
+
+	"questline/core/event"
+	"questline/core/ledger"
+	"questline/core/store"
+)
+
+type fixture struct {
+	*testing.T
+	*Service
+	path   string
+	awards []event.Award
+}
+
+func setup(t *testing.T) *fixture {
+	f := &fixture{T: t, path: filepath.Join(t.TempDir(), "q.db")}
+	f.open()
+	f.exec(`INSERT INTO projects (id, title, importance, status, created_at, updated_at) VALUES (1, 'P', 3, 'indefinite', 0, 0)`)
+	// Tree: 1 > 2 > 3 > 4, plus 5 on its own.
+	f.exec(`INSERT INTO tags (id, name, parent_id, created_at, updated_at)
+		VALUES (1, 'a', NULL, 0, 0), (2, 'b', 1, 0, 0), (3, 'c', 2, 0, 0), (4, 'd', 3, 0, 0), (5, 'e', NULL, 0, 0)`)
+	return f
+}
+
+func (f *fixture) open() {
+	db, err := store.Open(f.Context(), f.path)
+	if err != nil {
+		f.Fatal(err)
+	}
+	f.Cleanup(func() { db.Close() })
+	f.Service = New(db, func(_ string, data any) {
+		if a, ok := data.(event.Award); ok {
+			f.awards = append(f.awards, a)
+		}
+	})
+}
+
+func (f *fixture) exec(sql string, args ...any) {
+	f.Helper()
+	if _, err := f.db.Exec(sql, args...); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) create(in Input) Task {
+	f.Helper()
+	task, err := f.Create(f.Context(), in)
+	if err != nil {
+		f.Fatal(err)
+	}
+	return task
+}
+
+func (f *fixture) update(task Task) Task {
+	f.Helper()
+	got, err := f.Update(f.Context(), task.ID, task.Input)
+	if err != nil {
+		f.Fatal(err)
+	}
+	return got
+}
+
+func (f *fixture) move(id int64, status Status, actual *int) {
+	f.Helper()
+	if _, err := f.Move(f.Context(), id, status, actual); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) wantBalance(coins, pearls int64) {
+	f.Helper()
+	b, err := ledger.ReadBalances(f.Context(), f.db)
+	if err != nil {
+		f.Fatal(err)
+	}
+	if b.Coins != coins || b.Pearls != pearls {
+		f.Errorf("balance is %d coins and %d pearls, want %d and %d", b.Coins, b.Pearls, coins, pearls)
+	}
+}
+
+func (f *fixture) wantXP(want map[int64]int64) {
+	f.Helper()
+	for tag := int64(1); tag <= 5; tag++ {
+		got, err := ledger.TagXP(f.Context(), f.db, tag)
+		if err != nil {
+			f.Fatal(err)
+		}
+		if got != want[tag] {
+			f.Errorf("tag %d has %d XP, want %d", tag, got, want[tag])
+		}
+	}
+}
+
+func minutes(n int) *int { return &n }
+
+func input(tags ...int64) Input {
+	return Input{ProjectID: 1, Title: "T", Importance: 3, Impedance: 3, Status: Todo, ExpectedMinutes: 60, TagIDs: tags}
+}
+
+func TestDoneAwardsActualDuration(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(4))
+	if task.Coins != 54 {
+		t.Errorf("projected %d coins, want 54", task.Coins)
+	}
+	f.wantBalance(0, 0)
+
+	f.move(task.ID, Done, minutes(120))
+	f.wantBalance(108, 0)
+	f.wantXP(map[int64]int64{4: 84_000, 3: 30_000, 2: 6_000})
+	if len(f.awards) != 1 || f.awards[0].Coins != 108 {
+		t.Errorf("announced %+v, want one award of 108", f.awards)
+	}
+}
+
+func TestDoneTwiceAwardsOnce(t *testing.T) {
+	f := setup(t)
+	task := f.create(input())
+	f.move(task.ID, Done, minutes(60))
+	f.move(task.ID, Done, minutes(60))
+	f.wantBalance(54, 0)
+	if len(f.awards) != 1 {
+		t.Errorf("announced %d awards, want 1", len(f.awards))
+	}
+}
+
+func TestLeavingDoneReversesEverything(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(5))
+	for range 3 {
+		f.move(task.ID, Done, minutes(400)) // 400 XP is level 2.
+		f.wantBalance(360, 2)
+		f.move(task.ID, InProgress, nil)
+		f.wantBalance(0, 0)
+		f.wantXP(nil)
+	}
+	list, err := f.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list[0].ActualMinutes != nil || list[0].Coins != 54 {
+		t.Errorf("reopened task is %+v", list[0])
+	}
+}
+
+func TestReversalCanGoNegative(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(5))
+	f.move(task.ID, Done, minutes(200))
+	// Stands in for spending until purchases exist: remove 100 coins and a pearl.
+	f.exec(`INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (900, 'project', 1, 0)`)
+	f.exec(`INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (900, 'coin', -100, 0), (900, 'pearl', -1, 0)`)
+	f.move(task.ID, Todo, nil)
+	f.wantBalance(-100, -1)
+}
+
+func TestLevelUpsAreAnnouncedForAncestorsToo(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(2))
+	f.move(task.ID, Done, minutes(720)) // Tag 2 gets 540 XP, its parent 180.
+	f.wantBalance(648, 3)
+	want := []event.LevelUp{{TagID: 1, Name: "a", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 2, Pearls: 1}}
+	got := f.awards[0].LevelUps
+	if len(got) != len(want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Errorf("level-up %d is %+v, want %+v", i, got[i], want[i])
+		}
+	}
+}
+
+func TestCorrectingADoneTaskUpdatesItsReward(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(5))
+	f.move(task.ID, Done, minutes(200))
+	f.wantBalance(180, 1)
+
+	task.Status, task.ActualMinutes = Done, minutes(60)
+	task = f.update(task)
+	f.wantBalance(54, 0)
+	f.wantXP(map[int64]int64{5: 60_000})
+
+	task.Impedance = 5
+	task = f.update(task)
+	f.wantBalance(138, 0)
+
+	task.TagIDs = []int64{1, 5}
+	f.update(task)
+	f.wantXP(map[int64]int64{1: 30_000, 5: 30_000})
+	if len(f.awards) != 1 {
+		t.Errorf("corrections should be silent, announced %d awards", len(f.awards))
+	}
+}
+
+func TestEditingTextLeavesTheLedgerAlone(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(5))
+	f.move(task.ID, Done, minutes(60))
+	count := func() (n int) {
+		if err := f.db.QueryRow(`SELECT count(*) FROM ledger`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	before := count()
+	task.Status, task.ActualMinutes, task.Title = Done, minutes(60), "Renamed"
+	f.update(task)
+	if after := count(); after != before {
+		t.Errorf("ledger grew from %d to %d entries", before, after)
+	}
+}
+
+func TestReparentingOnlyAffectsFutureXP(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(2))
+	f.move(task.ID, Done, minutes(100))
+	f.exec(`UPDATE tags SET parent_id = 5 WHERE id = 2`)
+
+	// A correction still pays the parent the tag had when the task was finished.
+	task.Status, task.ActualMinutes = Done, minutes(40)
+	f.update(task)
+	f.wantXP(map[int64]int64{2: 30_000, 1: 10_000})
+
+	next := f.create(input(2))
+	f.move(next.ID, Done, minutes(40))
+	f.wantXP(map[int64]int64{2: 60_000, 1: 10_000, 5: 10_000})
+}
+
+func TestDeletingKeepsEarnings(t *testing.T) {
+	f := setup(t)
+	task := f.create(input())
+	f.move(task.ID, Done, minutes(60))
+	if err := f.Delete(t.Context(), task.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wantBalance(54, 0)
+	if _, err := f.Move(t.Context(), task.ID, Todo, nil); !errors.Is(err, ErrNotFound) {
+		t.Errorf("moving a deleted task gave %v", err)
+	}
+}
+
+func TestDataSurvivesRestart(t *testing.T) {
+	f := setup(t)
+	in := input(5, 1)
+	in.Description = "**bold**"
+	task := f.create(in)
+	f.move(task.ID, Done, minutes(60))
+	f.db.Close()
+	f.open()
+	f.wantBalance(54, 0)
+	list, err := f.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(list) != 1 || list[0].Description != "**bold**" || len(list[0].TagIDs) != 2 || list[0].TagIDs[0] != 5 {
+		t.Errorf("reloaded %+v", list)
+	}
+}
+
+func TestValidation(t *testing.T) {
+	f := setup(t)
+	for want, change := range map[error]func(*Input){
+		ErrTitle:          func(in *Input) { in.Title = "  " },
+		ErrProject:        func(in *Input) { in.ProjectID = 0 },
+		ErrRating:         func(in *Input) { in.Impedance = 6 },
+		ErrExpected:       func(in *Input) { in.ExpectedMinutes = 0 },
+		ErrDurationTooBig: func(in *Input) { in.ExpectedMinutes = 1e6 },
+		ErrActual:         func(in *Input) { in.Status = Done },
+		ErrStatus:         func(in *Input) { in.Status = "nope" },
+		ErrTags:           func(in *Input) { in.TagIDs = []int64{1, 2, 3, 4} },
+	} {
+		in := input()
+		change(&in)
+		if _, err := f.Create(t.Context(), in); !errors.Is(err, want) {
+			t.Errorf("got %v, want %v", err, want)
+		}
+	}
+	if _, err := f.Create(t.Context(), input(1, 1)); !errors.Is(err, ErrTags) {
+		t.Errorf("duplicate tags gave %v", err)
+	}
+}
+
+func TestDatabaseRejectsTampering(t *testing.T) {
+	f := setup(t)
+	task := f.create(input(1, 2, 3))
+	f.move(task.ID, Done, minutes(60))
+	for name, sql := range map[string]string{
+		"edit entry":       `UPDATE ledger SET amount = 9999`,
+		"delete entry":     `DELETE FROM ledger`,
+		"replace entry":    `INSERT OR REPLACE INTO ledger (id, award_id, currency, amount, created_at) VALUES (1, 1, 'coin', 9999, 0)`,
+		"uneven reversal":  `INSERT INTO ledger (award_id, currency, amount, reverses_id, created_at) VALUES (1, 'coin', 9999, 1, 0)`,
+		"second award":     `INSERT INTO awards (source_type, source_id, granted_at) SELECT source_type, source_id, 0 FROM awards`,
+		"replace award":    `INSERT OR REPLACE INTO awards (source_type, source_id, granted_at) SELECT source_type, source_id, 0 FROM awards`,
+		"delete award":     `DELETE FROM awards`,
+		"rewrite award":    `UPDATE awards SET basis = '{}'`,
+		"fourth tag":       `INSERT INTO task_tags (task_id, tag_id, position) VALUES (1, 5, 3)`,
+		"done, no actual":  `UPDATE tasks SET actual_minutes = NULL`,
+		"unscaled project": `UPDATE projects SET status = 'done'`,
+	} {
+		if _, err := f.db.Exec(sql); err == nil {
+			t.Errorf("%s was allowed", name)
+		}
+	}
+	f.wantBalance(54, 0)
+}

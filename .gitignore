@@ -1,0 +1,33 @@
+# Build output
+.task/
+.wails/
+*.syso
+*.exe
+build/bin/
+build/release/
+build/windows/icon.ico
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/bindings/
+*.tsbuildinfo
+*.log
+
+# Databases and local data
+*.db
+*.db-wal
+*.db-shm
+
+# Personal device restrictions never belong in the repo
+restrictions/
+
+# Secrets and local tooling
+.env
+.env.*
+.claude/
+*.local.json
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

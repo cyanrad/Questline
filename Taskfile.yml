@@ -1,0 +1,97 @@
+version: '3'
+
+vars:
+  APP_NAME: "questline"
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9246}}'
+  DEV_EXE: "build/bin/questline-dev.exe"
+  RELEASE_EXE: "build/release/questline.exe"
+
+tasks:
+  build:
+    summary: Builds the Windows app. DEV=true builds the dev version with its own data folder.
+    deps:
+      - generate:icons
+      - task: build:frontend
+        vars:
+          DEV:
+            ref: .DEV
+    cmds:
+      - wails3 generate syso -arch {{ARCH}} -icon build/windows/icon.ico -manifest build/windows/wails.exe.manifest -info build/windows/info.json -out wails_windows_{{ARCH}}.syso
+      # Windows can't overwrite a running exe but can rename it, so move an open release build aside first.
+      - powershell -NoProfile -Command '$exe = "{{.RELEASE_EXE}}"; if ("{{.DEV}}" -ne "true" -and (Test-Path $exe)) { Get-ChildItem "build/release/questline.old*.exe" -ErrorAction SilentlyContinue | Remove-Item -ErrorAction SilentlyContinue; Move-Item $exe ("build/release/questline.old-" + (Get-Date -Format yyyyMMddHHmmss) + ".exe") }'
+      - go build {{.BUILD_FLAGS}} -o "{{.OUT}}"
+      - powershell -NoProfile -Command 'Remove-Item *.syso'
+    vars:
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+      OUT: '{{if eq .DEV "true"}}{{.DEV_EXE}}{{else}}{{.RELEASE_EXE}}{{end}}'
+    env:
+      GOOS: windows
+      CGO_ENABLED: "0"
+      GOARCH: '{{ARCH}}'
+
+  run:
+    summary: Runs the dev build
+    cmds:
+      - '"{{.DEV_EXE}}"'
+
+  dev:
+    summary: Runs the app with hot reload
+    cmds:
+      - wails3 dev -config ./build/config.yml -port {{.VITE_PORT}}
+
+  dev:frontend:
+    deps:
+      - install:frontend
+    dir: frontend
+    cmds:
+      - npm run dev -- --port {{.VITE_PORT}} --strictPort
+
+  check:
+    summary: Runs every test and static check
+    deps:
+      - install:frontend
+      - generate:bindings
+    cmds:
+      - go vet ./...
+      - go test ./...
+      - npm --prefix frontend run check
+      - npm --prefix frontend test
+
+  install:frontend:
+    internal: true
+    run: once
+    dir: frontend
+    sources:
+      - package.json
+      - package-lock.json
+    generates:
+      - node_modules
+    cmds:
+      - npm install
+
+  generate:bindings:
+    internal: true
+    run: once
+    cmds:
+      - wails3 generate bindings -clean=true -ts -i
+
+  build:frontend:
+    internal: true
+    run: once
+    dir: frontend
+    deps:
+      - install:frontend
+      - generate:bindings
+    cmds:
+      - npm run {{if eq .DEV "true"}}build:dev{{else}}build{{end}} -q
+
+  generate:icons:
+    internal: true
+    run: once
+    dir: build
+    sources:
+      - appicon.png
+    generates:
+      - windows/icon.ico
+    cmds:
+      - wails3 generate icons -input appicon.png -windowsfilename windows/icon.ico -macfilename ""

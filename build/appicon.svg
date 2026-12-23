@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="plate" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2b2b30"/><stop offset="1" stop-color="#18181b"/></linearGradient>
+    <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="16" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  </defs>
+  <rect x="32" y="32" width="960" height="960" rx="216" fill="url(#plate)" stroke="#09090b" stroke-width="8"/>
+  <rect x="40" y="40" width="944" height="944" rx="208" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="6"/>
+  <g id="leds" fill="#f4f4f5" filter="url(#glow)"><circle cx="408" cy="200" r="42"/><circle cx="512" cy="200" r="42"/><circle cx="616" cy="200" r="42"/><circle cx="304" cy="304" r="42"/><circle cx="720" cy="304" r="42"/><circle cx="304" cy="408" r="42"/><circle cx="720" cy="408" r="42"/><circle cx="304" cy="512" r="42"/><circle cx="720" cy="512" r="42"/><circle cx="304" cy="616" r="42"/><circle cx="512" cy="616" r="42" fill="#e6c069"/><circle cx="720" cy="616" r="42"/><circle cx="304" cy="720" r="42"/><circle cx="616" cy="720" r="42" fill="#e6c069"/><circle cx="408" cy="824" r="42"/><circle cx="512" cy="824" r="42"/><circle cx="720" cy="824" r="42" fill="#e6c069"/></g>
+</svg>

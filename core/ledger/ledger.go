@@ -1,0 +1,300 @@
+// Package ledger grants and reverses awards. Every balance and level is derived from its entries.
+package ledger
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"slices"
+
+	"questline/core/config"
+	"questline/core/event"
+	"questline/core/store"
+)
+
+const (
+	sourceTask  = "task"
+	sourceLevel = "level"
+)
+
+type Balances struct {
+	Coins  int64 `json:"coins"`
+	Gems   int64 `json:"gems"`
+	Pearls int64 `json:"pearls"`
+}
+
+func ReadBalances(ctx context.Context, q store.Querier) (Balances, error) {
+	var b Balances
+	err := q.QueryRowContext(ctx, `
+		SELECT coalesce(sum(amount) FILTER (WHERE currency = 'coin'), 0),
+		       coalesce(sum(amount) FILTER (WHERE currency = 'gem'), 0),
+		       coalesce(sum(amount) FILTER (WHERE currency = 'pearl'), 0)
+		FROM ledger WHERE currency <> 'xp'`).Scan(&b.Coins, &b.Gems, &b.Pearls)
+	if err != nil {
+		return b, fmt.Errorf("read balances: %w", err)
+	}
+	return b, nil
+}
+
+// TagXP returns a tag's lifetime XP in thousandths.
+func TagXP(ctx context.Context, q store.Querier, tagID int64) (int64, error) {
+	var xp int64
+	err := q.QueryRowContext(ctx,
+		`SELECT coalesce(sum(amount), 0) FROM ledger WHERE currency = 'xp' AND tag_id = ?`, tagID).Scan(&xp)
+	return xp, err
+}
+
+// taskBasis is everything a task's award was calculated from.
+type taskBasis struct {
+	Importance int              `json:"importance"`
+	Impedance  int              `json:"impedance"`
+	Minutes    int              `json:"minutes"`
+	Lineages   []config.Lineage `json:"lineages,omitempty"`
+}
+
+// entry is one ledger line waiting to be written.
+type entry struct {
+	currency string
+	tagID    *int64
+	amount   int64
+}
+
+// SyncTask makes the ledger agree with a task's current state. It is safe to call after any change:
+// a Done task ends up with exactly one award, and any other task with none.
+//
+// The returned award is non-nil only when a task newly earned one, not when an existing one was corrected.
+func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award, error) {
+	var status string
+	var actual sql.NullInt64
+	var want taskBasis
+	err := tx.QueryRowContext(ctx,
+		`SELECT status, importance, impedance, actual_minutes FROM tasks WHERE id = ?`, taskID,
+	).Scan(&status, &want.Importance, &want.Impedance, &actual)
+	if err != nil {
+		return nil, fmt.Errorf("read task %d: %w", taskID, err)
+	}
+	want.Minutes = int(actual.Int64)
+
+	awardID, held, err := activeTaskAward(ctx, tx, taskID)
+	if err != nil {
+		return nil, err
+	}
+
+	done := status == "done"
+	if done {
+		if want.Lineages, err = taskLineages(ctx, tx, taskID, held.Lineages); err != nil {
+			return nil, err
+		}
+		if awardID != 0 && reflect.DeepEqual(want, held) {
+			return nil, nil
+		}
+	} else if awardID == 0 {
+		return nil, nil
+	}
+
+	var touched []int64
+	if awardID != 0 {
+		if err := reverse(ctx, tx, awardID, now); err != nil {
+			return nil, err
+		}
+		touched = append(touched, tagsIn(held.Lineages)...)
+	}
+
+	coins := config.Coins(want.Importance, want.Impedance, want.Minutes)
+	if done {
+		entries := []entry{{currency: "coin", amount: coins}}
+		for _, s := range config.SplitXP(want.Minutes, want.Lineages) {
+			entries = append(entries, entry{currency: "xp", tagID: &s.TagID, amount: s.XP})
+		}
+		if err := grant(ctx, tx, sourceTask, taskID, 0, want, entries, now); err != nil {
+			return nil, err
+		}
+		touched = append(touched, tagsIn(want.Lineages)...)
+	}
+
+	// Levels settle once, after both halves of a correction, so an unchanged level is left alone.
+	slices.Sort(touched)
+	levelUps := []event.LevelUp{}
+	for _, tagID := range slices.Compact(touched) {
+		ups, err := settleLevels(ctx, tx, tagID, now)
+		if err != nil {
+			return nil, err
+		}
+		levelUps = append(levelUps, ups...)
+	}
+
+	if !done || awardID != 0 {
+		return nil, nil
+	}
+	return &event.Award{TaskID: taskID, Coins: coins, LevelUps: levelUps}, nil
+}
+
+func tagsIn(lineages []config.Lineage) []int64 {
+	var ids []int64
+	for _, line := range lineages {
+		ids = append(ids, line...)
+	}
+	return ids
+}
+
+func activeTaskAward(ctx context.Context, tx *sql.Tx, taskID int64) (int64, taskBasis, error) {
+	var id int64
+	var raw string
+	var basis taskBasis
+	err := tx.QueryRowContext(ctx, `
+		SELECT id, basis FROM awards
+		WHERE source_type = ? AND source_id = ? AND source_part = 0 AND reversed_at IS NULL`,
+		sourceTask, taskID).Scan(&id, &raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, basis, nil
+	}
+	if err != nil {
+		return 0, basis, fmt.Errorf("read award: %w", err)
+	}
+	if err := json.Unmarshal([]byte(raw), &basis); err != nil {
+		return 0, basis, fmt.Errorf("read award basis: %w", err)
+	}
+	return id, basis, nil
+}
+
+// taskLineages returns each tag on a task with its parent and grandparent. Lineages already used
+// by the held award are kept as they were, because re-parenting must only affect future XP.
+func taskLineages(ctx context.Context, tx *sql.Tx, taskID int64, held []config.Lineage) ([]config.Lineage, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT t.id, p.id, p.parent_id
+		FROM task_tags tt
+		JOIN tags t ON t.id = tt.tag_id
+		LEFT JOIN tags p ON p.id = t.parent_id
+		WHERE tt.task_id = ? ORDER BY tt.position`, taskID)
+	if err != nil {
+		return nil, fmt.Errorf("read tags: %w", err)
+	}
+	defer rows.Close()
+
+	var lineages []config.Lineage
+	for rows.Next() {
+		var tag int64
+		var parent, grandparent sql.NullInt64
+		if err := rows.Scan(&tag, &parent, &grandparent); err != nil {
+			return nil, err
+		}
+		line := config.Lineage{tag}
+		if parent.Valid {
+			line = append(line, parent.Int64)
+		}
+		if grandparent.Valid {
+			line = append(line, grandparent.Int64)
+		}
+		if i := slices.IndexFunc(held, func(l config.Lineage) bool { return l[0] == tag }); i >= 0 {
+			line = held[i]
+		}
+		lineages = append(lineages, line)
+	}
+	return lineages, rows.Err()
+}
+
+// settleLevels grants or takes back level-up pearls until they match the tag's XP.
+func settleLevels(ctx context.Context, tx *sql.Tx, tagID, now int64) ([]event.LevelUp, error) {
+	xp, err := TagXP(ctx, tx, tagID)
+	if err != nil {
+		return nil, fmt.Errorf("read tag XP: %w", err)
+	}
+	level := config.LevelFor(xp).Level
+
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM tags WHERE id = ?`, tagID).Scan(&name); err != nil {
+		return nil, fmt.Errorf("read tag %d: %w", tagID, err)
+	}
+	held, err := heldLevels(ctx, tx, tagID)
+	if err != nil {
+		return nil, err
+	}
+
+	for n, awardID := range held {
+		if n > level {
+			if err := reverse(ctx, tx, awardID, now); err != nil {
+				return nil, err
+			}
+		}
+	}
+	var ups []event.LevelUp
+	for n := 1; n <= level; n++ {
+		if _, ok := held[n]; ok {
+			continue
+		}
+		pearls := config.PearlsForLevel(n)
+		basis := map[string]int64{"xp": xp}
+		if err := grant(ctx, tx, sourceLevel, tagID, n, basis, []entry{{currency: "pearl", amount: pearls}}, now); err != nil {
+			return nil, err
+		}
+		ups = append(ups, event.LevelUp{TagID: tagID, Name: name, Level: n, Pearls: pearls})
+	}
+	return ups, nil
+}
+
+// heldLevels maps each level a tag currently holds to its award.
+func heldLevels(ctx context.Context, tx *sql.Tx, tagID int64) (map[int]int64, error) {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT source_part, id FROM awards
+		WHERE source_type = ? AND source_id = ? AND reversed_at IS NULL`, sourceLevel, tagID)
+	if err != nil {
+		return nil, fmt.Errorf("read levels: %w", err)
+	}
+	defer rows.Close()
+	held := map[int]int64{}
+	for rows.Next() {
+		var n int
+		var id int64
+		if err := rows.Scan(&n, &id); err != nil {
+			return nil, err
+		}
+		held[n] = id
+	}
+	return held, rows.Err()
+}
+
+func grant(ctx context.Context, tx *sql.Tx, source string, id int64, part int, basis any, entries []entry, now int64) error {
+	raw, err := json.Marshal(basis)
+	if err != nil {
+		return err
+	}
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO awards (source_type, source_id, source_part, basis, granted_at) VALUES (?, ?, ?, ?, ?)`,
+		source, id, part, string(raw), now)
+	if err != nil {
+		return fmt.Errorf("grant %s award: %w", source, err)
+	}
+	awardID, err := res.LastInsertId()
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if e.amount == 0 {
+			continue
+		}
+		_, err := tx.ExecContext(ctx,
+			`INSERT INTO ledger (award_id, currency, tag_id, amount, created_at) VALUES (?, ?, ?, ?, ?)`,
+			awardID, e.currency, e.tagID, e.amount, now)
+		if err != nil {
+			return fmt.Errorf("record %s: %w", e.currency, err)
+		}
+	}
+	return nil
+}
+
+func reverse(ctx context.Context, tx *sql.Tx, awardID, now int64) error {
+	if _, err := tx.ExecContext(ctx, `UPDATE awards SET reversed_at = ? WHERE id = ?`, now, awardID); err != nil {
+		return fmt.Errorf("reverse award: %w", err)
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO ledger (award_id, currency, tag_id, amount, reverses_id, created_at)
+		SELECT award_id, currency, tag_id, -amount, id, ? FROM ledger
+		WHERE award_id = ? AND reverses_id IS NULL ORDER BY id`, now, awardID)
+	if err != nil {
+		return fmt.Errorf("record reversal: %w", err)
+	}
+	return nil
+}

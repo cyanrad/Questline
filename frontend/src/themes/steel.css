@@ -1,0 +1,47 @@
+/* Steel is the default theme and defines every token. Other themes override what they change
+   under their own [data-theme] selector, so a theme can be one color or a complete transformation. */
+:root {
+  color-scheme: dark;
+
+  --font: 'Space Grotesk Variable', system-ui, sans-serif;
+
+  /* Metal: a plate with wells carved into it. */
+  --bg: #18181b;
+  --plate: #1d1d21;
+  --well: #131316;
+  --edge: #09090b;
+  --bevel: #ffffff17;
+  --line: #ffffff14;
+  --line-strong: #ffffff38;
+  --scrim: #09090bbd;
+
+  --text: #f4f4f5;
+  --text-soft: #a1a1aa;
+  --text-faint: #6b6b76;
+  --groove: #5a5a64;
+
+  /* Lights. */
+  --led: #f4f4f5;
+  --led-off: #34343b;
+  --ember: #ff7a45;
+  --coin: #e6c069;
+  --gem: #6fc7ee;
+  --pearl: #e4d8f2;
+  --danger: #f87171;
+
+  --status-todo: #a1a1aa;
+  --status-blocked: #f87171;
+  --status-in-progress: #60a5fa;
+  --status-done: #4ade80;
+
+  --radius-s: 7px;
+  --radius-m: 10px;
+  --radius-l: 14px;
+
+  --shadow-well: inset 0 2px 5px #0000008c, 0 1px 0 var(--bevel);
+  --shadow-plate: 0 2px 6px #00000052;
+  --shadow-lifted: 0 18px 40px #000000a6, 0 0 0 1px var(--line-strong);
+
+  --quick: 140ms ease;
+  --board-gap: 14px;
+}

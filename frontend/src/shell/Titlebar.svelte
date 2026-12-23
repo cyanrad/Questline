@@ -1,0 +1,83 @@
+<script lang="ts">
+  import { Window } from '@wailsio/runtime';
+  import { onMount } from 'svelte';
+  import { game } from '../game.svelte.js';
+  import Currency from '../ui/Currency.svelte';
+  import DotNumber from '../ui/DotNumber.svelte';
+  import IconButton from '../ui/IconButton.svelte';
+
+  let maximised = $state(false);
+
+  const sync = async () => {
+    maximised = await Window.IsMaximised();
+  };
+  const toggleMaximise = async () => {
+    await Window.ToggleMaximise();
+    await sync();
+  };
+
+  onMount(() => {
+    void sync();
+  });
+
+  const counters = $derived([
+    { kind: 'coin' as const, label: 'Coins', value: game.balances.coins },
+    { kind: 'gem' as const, label: 'Gems', value: game.balances.gems },
+    { kind: 'pearl' as const, label: 'Pearls', value: game.balances.pearls },
+  ]);
+</script>
+
+<svelte:window onresize={sync} />
+
+<!-- svelte-ignore a11y_no_static_element_interactions -->
+<header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
+  <div class="counters">
+    {#each counters as c (c.kind)}
+      <span class="counter" title={c.label} data-counter={c.kind}>
+        <Currency kind={c.kind} size={13} />
+        <DotNumber value={c.value} tone={c.value < 0 ? 'var(--danger)' : `var(--${c.kind})`} />
+      </span>
+    {/each}
+  </div>
+  <div class="controls">
+    <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
+    <IconButton
+      icon={maximised ? 'restore' : 'maximise'}
+      label={maximised ? 'Restore' : 'Maximize'}
+      tone="var(--status-done)"
+      onclick={toggleMaximise}
+    />
+    <IconButton icon="close" label="Close to tray" tone="var(--danger)" onclick={() => Window.Close()} />
+  </div>
+</header>
+
+<style>
+  header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    height: 46px;
+    /* Clear of the frameless window's resize edges. */
+    padding: 4px 12px 0 22px;
+    user-select: none;
+    --wails-draggable: drag;
+  }
+
+  .counters {
+    display: flex;
+    gap: 26px;
+  }
+
+  .counter {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+  }
+
+  .controls {
+    display: flex;
+    gap: 4px;
+    --wails-draggable: no-drag;
+  }
+</style>
