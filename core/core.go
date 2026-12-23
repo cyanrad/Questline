@@ -8,6 +8,7 @@ import (
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/projects"
+	"questline/core/rewards"
 	"questline/core/settings"
 	"questline/core/store"
 	"questline/core/tags"
@@ -18,6 +19,7 @@ type Core struct {
 	Tasks    *tasks.Service
 	Projects *projects.Service
 	Tags     *tags.Service
+	Rewards  *rewards.Service
 	Settings *settings.Service
 
 	db *store.Store
@@ -33,6 +35,7 @@ func Open(ctx context.Context, path string, emit event.Emitter) (*Core, error) {
 		Tasks:    tasks.New(db, emit),
 		Projects: projects.New(db, emit),
 		Tags:     tags.New(db),
+		Rewards:  rewards.New(db, emit),
 		Settings: settings.New(db),
 		db:       db,
 	}, nil

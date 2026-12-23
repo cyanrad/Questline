@@ -385,7 +385,7 @@
     transition: opacity 220ms ease;
   }
 
-  :global(.card.tilted) .glare {
+  :global(.tiltable.tilted) .glare {
     opacity: 1;
   }
 

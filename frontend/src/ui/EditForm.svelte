@@ -4,6 +4,7 @@
   import { isShortcut } from '../lib/keys.js';
   import Dialog from './Dialog.svelte';
   import IconButton from './IconButton.svelte';
+  import type { IconName } from './icons.js';
 
   let {
     label,
@@ -13,6 +14,9 @@
     save,
     remove,
     askRemove,
+    saveIcon = 'check',
+    saveLabel = 'Save',
+    placeholder = 'Title',
     onclose,
     children,
   }: {
@@ -26,6 +30,9 @@
     remove?: () => Promise<void>;
     /** Takes over from the second click when deleting needs more than a yes. */
     askRemove?: () => void;
+    saveIcon?: IconName;
+    saveLabel?: string;
+    placeholder?: string;
     onclose: () => void;
     children: Snippet;
   } = $props();
@@ -81,8 +88,8 @@
       <input
         class="title"
         type="text"
-        placeholder="Title"
-        aria-label="Title"
+        {placeholder}
+        aria-label={placeholder}
         autocomplete="off"
         bind:value={title}
         {@attach focus}
@@ -106,7 +113,7 @@
           onblur={() => (deleting = false)}
         />
       {/if}
-      <IconButton icon="check" label="Save (Ctrl+Enter)" type="submit" tone="var(--status-done)" disabled={busy} />
+      <IconButton icon={saveIcon} label="{saveLabel} (Ctrl+Enter)" type="submit" tone="var(--status-done)" disabled={busy} />
     </div>
     {@render children()}
     {#if error}<p role="alert">{error}</p>{/if}

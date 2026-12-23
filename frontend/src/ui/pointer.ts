@@ -31,7 +31,7 @@ export class PointerEffects {
   move(e: PointerEvent): void {
     this.#x = e.clientX;
     this.#y = e.clientY;
-    const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.card') : null;
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.tiltable') : null;
     if (card !== this.#card) this.#enter(card);
     if (!this.#frame) this.#frame = requestAnimationFrame(() => this.#apply());
   }
@@ -53,7 +53,7 @@ export class PointerEffects {
       this.#measured = now;
       this.#shiny = [];
       for (const el of this.#root.querySelectorAll('[data-shine]')) {
-        const card = el.closest('.card')!;
+        const card = el.closest('.tiltable')!;
         if (this.#shiny.at(-1)?.card !== card) this.#shiny.push({ card, box: card.getBoundingClientRect(), parts: [] });
         this.#shiny.at(-1)!.parts.push(el as HTMLElement);
       }

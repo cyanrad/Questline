@@ -8,6 +8,7 @@ import (
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/projects"
+	"questline/core/rewards"
 	"questline/core/settings"
 	"questline/core/tags"
 	"questline/core/tasks"
@@ -27,6 +28,7 @@ func All(c *core.Core) []application.Service {
 		application.NewService(&Tasks{c}),
 		application.NewService(&Projects{c}),
 		application.NewService(&Tags{c}),
+		application.NewService(&Rewards{c}),
 		application.NewService(&Player{c}),
 	}
 }
@@ -110,6 +112,38 @@ func (s *Tags) Place(ctx context.Context, id int64, x, y float64) (tags.Tag, err
 
 func (s *Tags) Delete(ctx context.Context, id int64, moves []tags.Move) error {
 	return s.core.Tags.Delete(ctx, id, moves)
+}
+
+type Rewards struct{ core *core.Core }
+
+func (s *Rewards) List(ctx context.Context) ([]rewards.Reward, error) {
+	return s.core.Rewards.List(ctx)
+}
+
+func (s *Rewards) Purchases(ctx context.Context) ([]rewards.Purchase, error) {
+	return s.core.Rewards.Purchases(ctx)
+}
+
+func (s *Rewards) Similar(ctx context.Context, id int64, title string) ([]rewards.Reward, error) {
+	return s.core.Rewards.Similar(ctx, id, title)
+}
+
+func (s *Rewards) Create(ctx context.Context, in rewards.Input, sure bool) (rewards.Reward, error) {
+	return s.core.Rewards.Create(ctx, in, sure)
+}
+
+func (s *Rewards) Update(ctx context.Context, id int64, in rewards.Input, sure bool) (rewards.Reward, error) {
+	return s.core.Rewards.Update(ctx, id, in, sure)
+}
+
+func (s *Rewards) Delete(ctx context.Context, id int64) error { return s.core.Rewards.Delete(ctx, id) }
+
+func (s *Rewards) Buy(ctx context.Context, id int64) (rewards.Purchase, error) {
+	return s.core.Rewards.Buy(ctx, id)
+}
+
+func (s *Rewards) Redeem(ctx context.Context, purchaseID int64) (rewards.Purchase, error) {
+	return s.core.Rewards.Redeem(ctx, purchaseID)
 }
 
 // Player covers what belongs to the user rather than to any one page.

@@ -2,16 +2,17 @@ import { Events } from '@wailsio/runtime';
 import type { Award } from '../bindings/questline/core/event/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
 import { Status as ProjectStatus, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
+import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
-import { Player, Projects, Tags, Tasks } from '../bindings/questline/services/index.js';
+import { Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
 
-export { ProjectStatus, Status };
-export type { Award, Gain, Input, Move, Project, ProjectInput, Tag, Task };
+export { Currency, ProjectStatus, Status };
+export type { Award, Gain, Input, Move, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
-export type Page = 'tasks' | 'projects' | 'skills';
+export type Page = 'tasks' | 'projects' | 'skills' | 'rewards';
 
 /** Go errors are lowercase by convention. Show them as a sentence. */
 export function messageOf(error: unknown): string {
@@ -25,6 +26,9 @@ class Game {
   tasks = $state<Task[]>([]);
   projects = $state<Project[]>([]);
   tags = $state<Tag[]>([]);
+  rewards = $state<Reward[]>([]);
+  /** Everything ever bought, latest first. */
+  purchases = $state<Purchase[]>([]);
   /** The levels each unfinished task would bring if it were finished next. */
   gains = $state<Record<string, Gain[] | null | undefined>>({});
   ui = $state<UI>({ theme: 'steel', layout: 'default', sort: {} });
@@ -47,6 +51,7 @@ class Game {
   /** The card being deleted, so the board knows to burn it rather than let it vanish. */
   burning = $state<number | null>(null);
   editingProject = $state<Project | 'new' | null>(null);
+  editingReward = $state<Reward | Currency | null>(null);
   editingSkill = $state<number | null>(null);
   /** A task waiting for its actual duration before it can be Done. */
   finishing = $state<Task | null>(null);
@@ -70,7 +75,11 @@ class Game {
 
   async #load(): Promise<void> {
     await this.attempt(async () => {
-      const [ui, balances, tasks] = await Promise.all([Player.UI(), Player.Balances(), Tasks.List(), this.#refresh()]);
+      const [ui, balances, tasks, rewards, purchases] = await Promise.all([
+        Player.UI(), Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), this.#refresh(),
+      ]);
+      this.rewards = rewards ?? [];
+      this.purchases = purchases ?? [];
       this.ui = ui;
       this.balances = balances;
       this.tasks = tasks ?? [];
@@ -86,7 +95,7 @@ class Game {
   }
 
   get popupOpen(): boolean {
-    return !!(this.editing || this.editingProject || this.editingSkill !== null || this.finishing);
+    return !!(this.editing || this.editingProject || this.editingReward || this.editingSkill !== null || this.finishing);
   }
 
   go(page: Page): void {
@@ -165,6 +174,31 @@ class Game {
   async removeProject(id: number): Promise<void> {
     await Projects.Delete(id);
     this.projects = this.projects.filter((p) => p.id !== id);
+  }
+
+  async saveReward(id: number | null, input: RewardInput, sure: boolean): Promise<void> {
+    const reward = id === null ? await Rewards.Create(input, sure) : await Rewards.Update(id, input, sure);
+    this.rewards = [...this.rewards.filter((r) => r.id !== reward.id), reward].sort((a, b) => a.price - b.price || a.id - b.id);
+  }
+
+  async removeReward(id: number): Promise<void> {
+    await Rewards.Delete(id);
+    this.rewards = this.rewards.filter((r) => r.id !== id);
+  }
+
+  canAfford(price: number, currency: Currency): boolean {
+    return (currency === Currency.Gem ? this.balances.gems : this.balances.coins) >= price;
+  }
+
+  async buy(reward: Reward): Promise<Purchase> {
+    const purchase = await Rewards.Buy(reward.id);
+    this.purchases = [purchase, ...this.purchases];
+    return purchase;
+  }
+
+  async redeem(purchase: Purchase): Promise<void> {
+    const used = await Rewards.Redeem(purchase.id);
+    this.purchases = this.purchases.map((p) => (p.id === used.id ? used : p));
   }
 
   putTag(tag: Tag): void {

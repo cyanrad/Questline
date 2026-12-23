@@ -5,9 +5,9 @@
   import { asSortKey, sortTasks } from '../lib/sort.js';
   import { burn } from '../ui/burn.js';
   import IconButton from '../ui/IconButton.svelte';
+  import { PointerEffects } from '../ui/pointer.js';
   import StatusGlyph, { STATUSES } from '../ui/StatusGlyph.svelte';
   import Card from './Card.svelte';
-  import { PointerEffects } from './pointer.js';
   import Rehearsal from './Rehearsal.svelte';
   import SortMenu from './SortMenu.svelte';
 
@@ -172,7 +172,7 @@
         {#each column.tasks as task (task.id)}
           <button
             type="button"
-            class={['card', { lifted: drag?.moving && drag.task.id === task.id, boss: task.boss }]}
+            class={['card tiltable', { lifted: drag?.moving && drag.task.id === task.id, boss: task.boss }]}
             data-task={task.id}
             data-boss={task.boss || undefined}
             animate:flip={{ duration: 220 }}
@@ -287,21 +287,9 @@
     border-color: transparent;
   }
 
-  /* Cards tilt toward the pointer. Bosses loom. */
-  .card {
-    --tilt: 7deg;
-  }
-
+  /* Cards tilt toward the pointer, and bosses loom. */
   .boss {
     --tilt: 15deg;
-  }
-
-  .card:global(.tilted) {
-    transform: perspective(700px) rotateX(calc((0.5 - var(--on-y, 0.5)) * var(--tilt)))
-      rotateY(calc((var(--on-x, 0.5) - 0.5) * var(--tilt))) scale(1.015);
-    box-shadow: 0 10px 24px #00000080;
-    will-change: transform;
-    z-index: 1;
   }
 
   .boss:global(.tilted) {

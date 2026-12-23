@@ -49,7 +49,10 @@ const (
 	// A single task can't claim more than a week of time. Guards against typos.
 	MaxTaskMinutes = 7 * 24 * 60
 
+	// A reward can't be edited or deleted for this long after it was last changed. The database enforces it.
 	RewardLock = 7 * 24 * time.Hour
+
+	MaxRewardPrice = 1_000_000
 )
 
 // Boss names the kind of boss battle a task is. Most tasks aren't one.

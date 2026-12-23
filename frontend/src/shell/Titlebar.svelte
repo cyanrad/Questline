@@ -10,6 +10,7 @@
     { page: 'tasks', label: 'Tasks (Ctrl+T)' },
     { page: 'projects', label: 'Projects (Ctrl+P)' },
     { page: 'skills', label: 'Skills (Ctrl+L)' },
+    { page: 'rewards', label: 'Rewards (Ctrl+R)' },
   ];
 
   let maximised = $state(false);

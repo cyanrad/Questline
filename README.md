@@ -32,6 +32,7 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `core/config/config.go` holds every formula and constant.
 - `core/store/migrations/` holds the schema. Never edit a migration that has shipped; add a new one.
 - `core/projects/` and `core/tags/` hold gems and the skill tree.
+- `core/rewards/` holds the market and purchases. The 7-day lock itself lives in the database, in `0004_rewards.sql`.
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.
 - `frontend/src/themes/` holds themes. `steel.css` defines every token a theme can override.
@@ -39,4 +40,6 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 
 ## Credits
 
-Boss art is built from icons by [Lorc](https://lorcblog.blogspot.com) and [Delapouite](https://delapouite.com) at [game-icons.net](https://game-icons.net), changed and used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Boss art and reward pictures come from [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+They are by Lorc, Delapouite, Skoll, Faithtoken, Caro Asercion, Rihlsul, Guard13007 and Lord Berandas.
+The boss art has been changed.

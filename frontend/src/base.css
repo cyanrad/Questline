@@ -67,3 +67,16 @@ button {
     transition-duration: 1ms !important;
   }
 }
+
+/* Something that leans toward the pointer. PointerEffects marks the one it is over as tilted. */
+.tiltable {
+  --tilt: 7deg;
+}
+
+.tiltable.tilted {
+  transform: perspective(700px) rotateX(calc((0.5 - var(--on-y, 0.5)) * var(--tilt)))
+    rotateY(calc((var(--on-x, 0.5) - 0.5) * var(--tilt))) scale(1.015);
+  box-shadow: 0 10px 24px #00000080;
+  will-change: transform;
+  z-index: 1;
+}

@@ -102,3 +102,38 @@ func TestRefusesNewerDatabase(t *testing.T) {
 		t.Fatal("opening a newer database should fail")
 	}
 }
+
+func TestMigrationCanRebuildReferencedTables(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+	v1 := fstest.MapFS{"0001.sql": file(`
+		CREATE TABLE parent (id INTEGER PRIMARY KEY);
+		CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER REFERENCES parent (id) ON DELETE RESTRICT);
+		INSERT INTO parent VALUES (1); INSERT INTO child VALUES (1, 1);`)}
+	s, err := open(ctx, path, v1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	rebuild := "CREATE TABLE p2 (id INTEGER PRIMARY KEY, extra); INSERT INTO p2 (id) SELECT id FROM parent%s; DROP TABLE parent; ALTER TABLE p2 RENAME TO parent;"
+	lossy := fstest.MapFS{"0001.sql": v1["0001.sql"], "0002.sql": file(strings.Replace(rebuild, "%s", " WHERE false", 1))}
+	if _, err := open(ctx, path, lossy); err == nil {
+		t.Fatal("a rebuild that orphans rows should fail")
+	}
+	good := fstest.MapFS{"0001.sql": v1["0001.sql"], "0002.sql": file(strings.Replace(rebuild, "%s", "", 1))}
+	if s, err = open(ctx, path, good); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	// Foreign keys are back on for every connection.
+	for range 5 {
+		conn, err := s.Conn(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer conn.Close()
+		if _, err := conn.ExecContext(ctx, "INSERT INTO child VALUES (9, 99)"); err == nil {
+			t.Fatal("foreign keys are off after a migration")
+		}
+	}
+}

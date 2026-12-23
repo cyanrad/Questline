@@ -5,6 +5,7 @@
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
   import Projects from './projects/Projects.svelte';
+  import Rewards from './rewards/Rewards.svelte';
   import Reward from './reward/Reward.svelte';
   import Titlebar from './shell/Titlebar.svelte';
   import SkillTree from './skills/SkillTree.svelte';
@@ -17,6 +18,7 @@
     ['h', 'tasks'],
     ['p', 'projects'],
     ['l', 'skills'],
+    ['r', 'rewards'],
   ];
 
   onMount(() => game.start());
@@ -52,6 +54,8 @@
       <Board />
     {:else if game.page === 'skills'}
       <SkillTree {shake} />
+    {:else if game.page === 'rewards'}
+      <Rewards />
     {:else if game.openProject}
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}

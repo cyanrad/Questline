@@ -17,9 +17,10 @@ import (
 )
 
 const (
-	sourceTask    = "task"
-	sourceProject = "project"
-	sourceLevel   = "level"
+	sourceTask     = "task"
+	sourceProject  = "project"
+	sourceLevel    = "level"
+	sourcePurchase = "purchase"
 )
 
 type Balances struct {
@@ -401,6 +402,11 @@ func grant(ctx context.Context, tx *sql.Tx, source string, id int64, part int, b
 		}
 	}
 	return nil
+}
+
+// Spend takes the price of a purchase. The database refuses to let it take a balance below zero.
+func Spend(ctx context.Context, tx *sql.Tx, purchaseID int64, currency string, price, now int64) error {
+	return grant(ctx, tx, sourcePurchase, purchaseID, 0, struct{}{}, []entry{{currency: currency, amount: -price}}, now)
 }
 
 func reverse(ctx context.Context, tx *sql.Tx, awardID, now int64) error {
