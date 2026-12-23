@@ -47,6 +47,11 @@ func run() error {
 		window.Show().Focus()
 	}
 
+	folder, err := dataFolder()
+	if err != nil {
+		return err
+	}
+
 	// The core opens after the single-instance check inside application.New, so a second
 	// launch never touches the database.
 	app = application.New(application.Options{
@@ -60,13 +65,10 @@ func run() error {
 		Windows: application.WindowsOptions{
 			DisableQuitOnLastWindowClosed: true,
 			AdditionalBrowserArgs:         browserArgs(),
+			WebviewUserDataPath:           filepath.Join(folder, "webview"),
 		},
 	})
 
-	folder, err := dataFolder()
-	if err != nil {
-		return err
-	}
 	c, err := core.Open(ctx, filepath.Join(folder, "questline.db"), func(name string, data any) {
 		app.Event.Emit(name, data)
 	})
