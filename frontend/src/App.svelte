@@ -2,14 +2,15 @@
   import { onMount } from 'svelte';
   import { game } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
+  import ProjectBoard from './projects/ProjectBoard.svelte';
+  import ProjectDialog from './projects/ProjectDialog.svelte';
+  import Projects from './projects/Projects.svelte';
   import Reward from './shell/Reward.svelte';
   import Titlebar from './shell/Titlebar.svelte';
+  import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
   import FinishDialog from './tasks/FinishDialog.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
-
-  type Page = 'tasks';
-  let page = $state<Page>('tasks');
 
   onMount(() => game.start());
 
@@ -24,9 +25,9 @@
     if (!create && !isShortcut(e, 't')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat || !game.ready || game.editing || game.finishing) return;
-    page = 'tasks';
+    if (e.repeat || !game.ready || game.popupOpen) return;
     if (create) game.editing = 'new';
+    else game.page = 'tasks';
   }
 </script>
 
@@ -34,8 +35,16 @@
 
 <div class="app">
   <Titlebar />
-  {#if game.ready && page === 'tasks'}
-    <Board />
+  {#if game.ready}
+    {#if game.page === 'tasks'}
+      <Board />
+    {:else if game.page === 'skills'}
+      <SkillTree />
+    {:else if game.openProject}
+      {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
+    {:else}
+      <Projects />
+    {/if}
   {/if}
   {#if game.error}
     <div class="error" role="alert"><button title="Dismiss" onclick={() => (game.error = '')}>{game.error}</button></div>
@@ -46,6 +55,12 @@
   {#key game.editing}
     <TaskDialog task={game.editing === 'new' ? null : game.editing} onclose={() => (game.editing = null)} />
   {/key}
+{/if}
+{#if game.editingProject}
+  <ProjectDialog
+    project={game.editingProject === 'new' ? null : game.editingProject}
+    onclose={() => (game.editingProject = null)}
+  />
 {/if}
 {#if game.finishing}
   <FinishDialog task={game.finishing} onclose={() => (game.finishing = null)} />

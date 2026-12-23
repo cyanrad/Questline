@@ -1,77 +1,208 @@
-// Package projects owns projects. Phase 1 only needs to list them and create one by name.
+// Package projects owns projects and the gems they earn.
 package projects
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"questline/core/config"
+	"questline/core/event"
+	"questline/core/ledger"
 	"questline/core/store"
 )
 
+type Status string
+
 const (
-	statusIndefinite  = "indefinite"
-	defaultImportance = 3
+	Todo       Status = "todo"
+	Blocked    Status = "blocked"
+	InProgress Status = "in_progress"
+	Done       Status = "done"
+	Indefinite Status = "indefinite"
 )
 
-var ErrTitle = errors.New("a project needs a title")
+var (
+	ErrNotFound = errors.New("this project no longer exists")
+	ErrTitle    = errors.New("a project needs a title")
+	ErrRating   = fmt.Errorf("importance and scale go from %d to %d", config.MinRating, config.MaxRating)
+	ErrStatus   = errors.New("unknown status")
+	ErrHasTasks = errors.New("move or delete this project's tasks first")
+)
 
-type Project struct {
-	ID          int64  `json:"id"`
+// Input is everything the user can set on a project.
+type Input struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Importance  int    `json:"importance"`
 	Scale       *int   `json:"scale"`
-	Status      string `json:"status"`
-	CreatedAt   int64  `json:"createdAt"`
-	UpdatedAt   int64  `json:"updatedAt"`
+	Status      Status `json:"status"`
+}
+
+type Project struct {
+	Input
+	ID int64 `json:"id"`
+	// Tickets counts finished tasks.
+	Tickets int `json:"tickets"`
+	// Gems is what a Done project earned, or what it would earn if it were finished now.
+	Gems      int64 `json:"gems"`
+	CreatedAt int64 `json:"createdAt"`
+	UpdatedAt int64 `json:"updatedAt"`
 }
 
 type Service struct {
-	db  *store.Store
-	now func() time.Time
+	db   *store.Store
+	emit event.Emitter
+	now  func() time.Time
 }
 
-func New(db *store.Store) *Service {
-	return &Service{db: db, now: time.Now}
+func New(db *store.Store, emit event.Emitter) *Service {
+	return &Service{db: db, emit: emit, now: time.Now}
 }
 
 func (s *Service) List(ctx context.Context) ([]Project, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, title, description, importance, scale, status, created_at, updated_at
-		FROM projects ORDER BY title COLLATE NOCASE, id`)
+	return query(ctx, s.db, `WHERE p.deleted_at IS NULL ORDER BY p.title COLLATE NOCASE, p.id`)
+}
+
+func (s *Service) Create(ctx context.Context, in Input) (Project, error) {
+	if err := in.normalize(); err != nil {
+		return Project{}, err
+	}
+	return s.write(ctx, func(tx *sql.Tx, now int64) (id int64, err error) {
+		err = tx.QueryRowContext(ctx, `
+			INSERT INTO projects (title, description, importance, scale, status, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+			in.Title, in.Description, in.Importance, in.Scale, in.Status, now, now).Scan(&id)
+		return id, err
+	})
+}
+
+func (s *Service) Update(ctx context.Context, id int64, in Input) (Project, error) {
+	if err := in.normalize(); err != nil {
+		return Project{}, err
+	}
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE projects SET title = ?, description = ?, importance = ?, scale = ?, status = ?, updated_at = ?
+			WHERE id = ? AND deleted_at IS NULL`,
+			in.Title, in.Description, in.Importance, in.Scale, in.Status, now, id)
+		return id, changedOne(res, err)
+	})
+}
+
+// Delete hides an empty project and takes back any gems it earned.
+func (s *Service) Delete(ctx context.Context, id int64) error {
+	_, err := s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		var tasks int
+		err := tx.QueryRowContext(ctx,
+			`SELECT count(*) FROM tasks WHERE project_id = ? AND deleted_at IS NULL`, id).Scan(&tasks)
+		if err != nil {
+			return 0, err
+		}
+		if tasks > 0 {
+			return 0, ErrHasTasks
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE projects SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id)
+		return id, changedOne(res, err)
+	})
+	return err
+}
+
+// Gems previews what a project would earn with these ratings. A new project has ID 0.
+func (s *Service) Gems(ctx context.Context, id int64, importance int, scale *int) (int64, error) {
+	if scale == nil {
+		return 0, nil
+	}
+	tickets, err := ledger.PaidTickets(ctx, s.db, id)
+	if err != nil {
+		return 0, err
+	}
+	return config.Gems(importance, *scale, tickets), nil
+}
+
+func (s *Service) write(ctx context.Context, change func(tx *sql.Tx, now int64) (int64, error)) (Project, error) {
+	var project Project
+	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {
+		now := s.now().UnixMilli()
+		id, err := change(tx, now)
+		if err != nil {
+			return nil, err
+		}
+		award, err := ledger.SyncProject(ctx, tx, id, now)
+		if err != nil {
+			return nil, err
+		}
+		found, err := query(ctx, tx, `WHERE p.id = ?`, id)
+		if err != nil {
+			return nil, err
+		}
+		project = found[0]
+		return award, nil
+	})
+	return project, err
+}
+
+func (in *Input) normalize() error {
+	in.Title = strings.TrimSpace(in.Title)
+	rated := func(n int) bool { return n >= config.MinRating && n <= config.MaxRating }
+	if in.Title == "" {
+		return ErrTitle
+	}
+	if !rated(in.Importance) || in.Scale != nil && !rated(*in.Scale) {
+		return ErrRating
+	}
+	// Without a scale there is no finish line, so a project can't be anything but Indefinite.
+	if in.Scale == nil {
+		in.Status = Indefinite
+	}
+	switch in.Status {
+	case Todo, Blocked, InProgress, Done, Indefinite:
+		return nil
+	}
+	return ErrStatus
+}
+
+func changedOne(res sql.Result, err error) error {
+	if err != nil {
+		return fmt.Errorf("save project: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err == nil && n == 0 {
+		return ErrNotFound
+	}
+	return err
+}
+
+func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Project, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT p.id, p.title, p.description, p.importance, p.scale, p.status, p.created_at, p.updated_at,
+		       (SELECT count(*) FROM tasks WHERE project_id = p.id AND status = 'done' AND deleted_at IS NULL),
+		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
+		        WHERE a.source_type = 'project' AND a.source_id = p.id AND a.reversed_at IS NULL)
+		FROM projects p `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read projects: %w", err)
 	}
 	defer rows.Close()
+
 	list := []Project{}
 	for rows.Next() {
 		var p Project
-		err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.Importance, &p.Scale, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+		var earned sql.NullInt64
+		err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.Importance, &p.Scale, &p.Status,
+			&p.CreatedAt, &p.UpdatedAt, &p.Tickets, &earned)
 		if err != nil {
 			return nil, err
+		}
+		if p.Status == Done {
+			p.Gems = earned.Int64
+		} else if p.Scale != nil {
+			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets)
 		}
 		list = append(list, p)
 	}
 	return list, rows.Err()
-}
-
-// Create adds a project from just a title. With no scale it is Indefinite and earns no gems.
-func (s *Service) Create(ctx context.Context, title string) (Project, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return Project{}, ErrTitle
-	}
-	now := s.now().UnixMilli()
-	p := Project{Title: title, Importance: defaultImportance, Status: statusIndefinite, CreatedAt: now, UpdatedAt: now}
-	err := s.db.QueryRowContext(ctx, `
-		INSERT INTO projects (title, importance, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?) RETURNING id`,
-		p.Title, p.Importance, p.Status, now, now).Scan(&p.ID)
-	if err != nil {
-		return Project{}, fmt.Errorf("create project: %w", err)
-	}
-	return p, nil
 }

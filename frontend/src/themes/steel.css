@@ -36,6 +36,11 @@
   --impedance-3: #c463d4;
   --impedance-4: #ee5583;
   --impedance-5: #ff3b3b;
+  --scale-1: #35637a;
+  --scale-2: #437f9c;
+  --scale-3: #529bbe;
+  --scale-4: #61b3d8;
+  --scale-5: #6fc7ee;
 
   --coin: #e6c069;
   --gem: #6fc7ee;
@@ -46,6 +51,15 @@
   --status-blocked: #f87171;
   --status-in-progress: #60a5fa;
   --status-done: #4ade80;
+  --status-indefinite: #5eead4;
+
+  /* Each root of the skill tree colors its whole branch, in this order. */
+  --branch-1: #58cfc4;
+  --branch-2: #f2a65a;
+  --branch-3: #b38bf6;
+  --branch-4: #86cc6a;
+  --branch-5: #f27d9b;
+  --branch-6: #6aa8f7;
 
   --radius-s: 7px;
   --radius-m: 10px;

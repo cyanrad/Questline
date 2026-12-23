@@ -6,7 +6,8 @@
   import PixelNumber from '../ui/PixelNumber.svelte';
   import DurationInput from '../ui/DurationInput.svelte';
   import IconButton from '../ui/IconButton.svelte';
-  import { previewCoins } from './coins.svelte.js';
+  import { Tasks } from '../../bindings/questline/services/index.js';
+  import { preview } from '../ui/preview.svelte.js';
 
   let { task, onclose }: { task: Task; onclose: () => void } = $props();
 
@@ -14,7 +15,10 @@
   let busy = $state(false);
   let error = $state('');
 
-  const coins = previewCoins(untrack(() => task.coins), () => ({ importance: task.importance, impedance: task.impedance, minutes }));
+  const coins = preview(
+    untrack(() => task.coins),
+    () => (minutes ? Tasks.Coins(task.importance, task.impedance, minutes) : null),
+  );
 
   async function submit(e: SubmitEvent): Promise<void> {
     e.preventDefault();

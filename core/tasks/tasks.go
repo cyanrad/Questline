@@ -36,6 +36,7 @@ var (
 	ErrActual         = errors.New("a finished task needs its actual duration")
 	ErrDurationTooBig = fmt.Errorf("a task can take at most %d hours", config.MaxTaskMinutes/60)
 	ErrTags           = fmt.Errorf("a task can have at most %d different tags", config.MaxTagsPerTask)
+	ErrTagGone        = errors.New("one of these skills no longer exists")
 )
 
 // Input is everything the user can set on a task.
@@ -79,6 +80,9 @@ func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 		return Task{}, err
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		if err := in.checkLinks(ctx, tx); err != nil {
+			return 0, err
+		}
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO tasks (project_id, title, description, importance, impedance, status,
 			                   expected_minutes, actual_minutes, created_at, updated_at)
@@ -101,6 +105,9 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 		return Task{}, err
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		if err := in.checkLinks(ctx, tx); err != nil {
+			return 0, err
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE tasks SET project_id = ?, title = ?, description = ?, importance = ?, impedance = ?,
 			                 status = ?, expected_minutes = ?, actual_minutes = ?, updated_at = ?
@@ -138,39 +145,27 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 	return err
 }
 
-// write applies a change, brings the ledger in line with it, and announces the result.
-func (s *Service) write(ctx context.Context, apply func(tx *sql.Tx, now int64) (int64, error)) (Task, error) {
+// write applies a change and brings the ledger in line with it.
+func (s *Service) write(ctx context.Context, change func(tx *sql.Tx, now int64) (int64, error)) (Task, error) {
 	var task Task
-	var award *event.Award
-	var balances ledger.Balances
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {
 		now := s.now().UnixMilli()
-		id, err := apply(tx, now)
+		id, err := change(tx, now)
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if award, err = ledger.SyncTask(ctx, tx, id, now); err != nil {
-			return err
-		}
-		if balances, err = ledger.ReadBalances(ctx, tx); err != nil {
-			return err
+		award, err := ledger.SyncTask(ctx, tx, id, now)
+		if err != nil {
+			return nil, err
 		}
 		found, err := query(ctx, tx, `WHERE t.id = ?`, id)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		task = found[0]
-		return nil
+		return award, nil
 	})
-	if err != nil {
-		return Task{}, err
-	}
-	// The award goes first so the UI can hold the old balance until its animation lands.
-	if award != nil {
-		s.emit(event.Awarded, *award)
-	}
-	s.emit(event.Balances, balances)
-	return task, nil
+	return task, err
 }
 
 func (in *Input) normalize() error {
@@ -198,6 +193,29 @@ func (in *Input) normalize() error {
 		return ErrTags
 	}
 	in.ActualMinutes = actual
+	return nil
+}
+
+// checkLinks makes sure the project and skills still exist. Deleted ones are only hidden, so foreign keys allow them.
+func (in *Input) checkLinks(ctx context.Context, tx *sql.Tx) error {
+	ids, err := json.Marshal(append([]int64{}, in.TagIDs...))
+	if err != nil {
+		return err
+	}
+	var project bool
+	var skills int
+	err = tx.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM projects WHERE id = ? AND deleted_at IS NULL),
+		       (SELECT count(*) FROM tags WHERE id IN (SELECT value FROM json_each(?)) AND deleted_at IS NULL)`,
+		in.ProjectID, string(ids)).Scan(&project, &skills)
+	switch {
+	case err != nil:
+		return fmt.Errorf("check task: %w", err)
+	case !project:
+		return ErrProject
+	case skills != len(in.TagIDs):
+		return ErrTagGone
+	}
 	return nil
 }
 

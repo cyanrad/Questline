@@ -61,13 +61,42 @@ func (s *Projects) List(ctx context.Context) ([]projects.Project, error) {
 	return s.core.Projects.List(ctx)
 }
 
-func (s *Projects) Create(ctx context.Context, title string) (projects.Project, error) {
-	return s.core.Projects.Create(ctx, title)
+func (s *Projects) Create(ctx context.Context, in projects.Input) (projects.Project, error) {
+	return s.core.Projects.Create(ctx, in)
+}
+
+func (s *Projects) Update(ctx context.Context, id int64, in projects.Input) (projects.Project, error) {
+	return s.core.Projects.Update(ctx, id, in)
+}
+
+func (s *Projects) Delete(ctx context.Context, id int64) error { return s.core.Projects.Delete(ctx, id) }
+
+// Gems previews what a project would earn while it is being edited.
+func (s *Projects) Gems(ctx context.Context, id int64, importance int, scale *int) (int64, error) {
+	return s.core.Projects.Gems(ctx, id, importance, scale)
 }
 
 type Tags struct{ core *core.Core }
 
 func (s *Tags) List(ctx context.Context) ([]tags.Tag, error) { return s.core.Tags.List(ctx) }
+
+func (s *Tags) Create(ctx context.Context, name string, parentID *int64, x, y float64) (tags.Tag, error) {
+	return s.core.Tags.Create(ctx, name, parentID, x, y)
+}
+
+func (s *Tags) Rename(ctx context.Context, id int64, name string) (tags.Tag, error) {
+	return s.core.Tags.Rename(ctx, id, name)
+}
+
+func (s *Tags) Reparent(ctx context.Context, id int64, parentID *int64) (tags.Tag, error) {
+	return s.core.Tags.Reparent(ctx, id, parentID)
+}
+
+func (s *Tags) Place(ctx context.Context, id int64, x, y float64) (tags.Tag, error) {
+	return s.core.Tags.Place(ctx, id, x, y)
+}
+
+func (s *Tags) Delete(ctx context.Context, id int64) error { return s.core.Tags.Delete(ctx, id) }
 
 // Player covers what belongs to the user rather than to any one page.
 type Player struct{ core *core.Core }

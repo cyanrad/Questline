@@ -1,0 +1,177 @@
+<script lang="ts">
+  import type { Snippet } from 'svelte';
+  import { messageOf } from '../game.svelte.js';
+  import { isShortcut } from '../lib/keys.js';
+  import Dialog from './Dialog.svelte';
+  import IconButton from './IconButton.svelte';
+
+  let {
+    label,
+    title = $bindable(),
+    error = $bindable(),
+    dirty,
+    save,
+    remove,
+    onclose,
+    children,
+  }: {
+    label: string;
+    title: string;
+    error: string;
+    /** Whether closing now would lose something. */
+    dirty: boolean;
+    save: () => Promise<void>;
+    /** Leave out for something that doesn't exist yet. */
+    remove?: () => Promise<void>;
+    onclose: () => void;
+    children: Snippet;
+  } = $props();
+
+  let busy = $state(false);
+  /** Set by a first attempt to close with unsaved changes. A second attempt discards them. */
+  let discarding = $state(false);
+  let deleting = $state(false);
+
+  async function run(action: () => Promise<void>): Promise<void> {
+    if (busy) return;
+    busy = true;
+    error = '';
+    try {
+      await action();
+      onclose();
+    } catch (e) {
+      error = messageOf(e);
+      busy = false;
+    }
+  }
+
+  function close(): void {
+    if (busy) return;
+    if (dirty && !discarding) discarding = true;
+    else onclose();
+  }
+
+  // Capture phase, so the markdown editor never sees it.
+  function onkeydowncapture(e: KeyboardEvent): void {
+    if (!isShortcut(e, 'Enter')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) void run(save);
+  }
+
+  const focus = (node: HTMLElement): void => node.focus();
+</script>
+
+<svelte:window {onkeydowncapture} />
+
+<Dialog {label} width="660px" onclose={close}>
+  <!-- Any further work means the user didn't want to discard after all. -->
+  <form
+    class={{ discarding }}
+    oninput={() => (discarding = false)}
+    onsubmit={(e) => {
+      e.preventDefault();
+      void run(save);
+    }}
+  >
+    <div class="head">
+      <input
+        class="title"
+        type="text"
+        placeholder="Title"
+        aria-label="Title"
+        autocomplete="off"
+        bind:value={title}
+        {@attach focus}
+        onkeydown={(e) => {
+          // A plain Enter in a one-line field shouldn't save a half-filled form.
+          if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault();
+        }}
+      />
+      {#if remove}
+        <IconButton
+          icon="trash"
+          label={deleting ? 'Click again to delete' : 'Delete'}
+          tone="var(--danger)"
+          lit={deleting}
+          disabled={busy}
+          onclick={() => {
+            if (deleting) void run(remove);
+            else deleting = true;
+          }}
+          onblur={() => (deleting = false)}
+        />
+      {/if}
+      <IconButton icon="check" label="Save (Ctrl+Enter)" type="submit" tone="var(--status-done)" disabled={busy} />
+    </div>
+    {@render children()}
+    {#if error}<p role="alert">{error}</p>{/if}
+  </form>
+</Dialog>
+
+<style>
+  form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    max-height: calc(100vh - 64px);
+    padding: 18px 20px 20px;
+    border-radius: 16px;
+    transition: box-shadow var(--quick);
+  }
+
+  .discarding {
+    box-shadow: 0 0 0 1.5px var(--ember), 0 0 26px color-mix(in srgb, var(--ember) 30%, transparent);
+  }
+
+  .head {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .title {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: none;
+    font-size: 21px;
+    font-weight: 500;
+    letter-spacing: -0.01em;
+  }
+
+  .title::placeholder {
+    color: var(--text-faint);
+  }
+
+  form :global {
+    .row {
+      flex: none;
+      display: flex;
+      align-items: center;
+      gap: 18px;
+    }
+
+    .description {
+      flex: 1 1 210px;
+      min-height: 110px;
+      display: grid;
+    }
+
+    .amount {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin-left: auto;
+    }
+  }
+
+  p {
+    margin: 0;
+    color: var(--danger);
+    font-size: 13px;
+  }
+</style>

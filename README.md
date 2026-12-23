@@ -31,6 +31,7 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `core/` holds all business logic and never imports Wails. A test enforces this.
 - `core/config/config.go` holds every formula and constant.
 - `core/store/migrations/` holds the schema. Never edit a migration that has shipped; add a new one.
+- `core/projects/` and `core/tags/` hold gems and the skill tree.
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.
 - `frontend/src/themes/` holds themes. `steel.css` defines every token a theme can override.

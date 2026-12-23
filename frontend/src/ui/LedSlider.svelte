@@ -5,7 +5,14 @@
     value = $bindable(),
     rating,
     label,
-  }: { value: number; rating: 'importance' | 'impedance'; label: string } = $props();
+    optional = false,
+  }: {
+    value: number;
+    rating: 'importance' | 'impedance' | 'scale';
+    label: string;
+    /** Allows 0, by sliding left past the first socket. */
+    optional?: boolean;
+  } = $props();
 </script>
 
 <label title={label}>
@@ -15,7 +22,7 @@
       <i class={{ on: i < value }} style:--tone="var(--{rating}-{i + 1})"></i>
     {/each}
     <!-- The real slider sits on top, invisible, with a thumb exactly one socket wide. -->
-    <input type="range" min="1" max="5" step="1" aria-label={label} bind:value />
+    <input class={{ optional }} type="range" min={optional ? 0 : 1} max="5" step="1" aria-label={label} bind:value />
   </span>
 </label>
 
@@ -64,6 +71,12 @@
     opacity: 0;
     cursor: pointer;
     appearance: none;
+  }
+
+  /* One more thumb-width on the left, over the icon, is where 0 sits. */
+  .optional {
+    left: calc(-1 * var(--cell));
+    width: calc(100% + var(--cell));
   }
 
   input::-webkit-slider-runnable-track {

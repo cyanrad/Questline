@@ -19,7 +19,7 @@ type LevelUp struct {
 
 // Award is sent when finishing something earns a fresh reward. Corrections don't send it.
 type Award struct {
-	TaskID   int64     `json:"taskId"`
 	Coins    int64     `json:"coins"`
+	Gems     int64     `json:"gems"`
 	LevelUps []LevelUp `json:"levelUps"`
 }

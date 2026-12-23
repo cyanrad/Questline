@@ -31,7 +31,7 @@ func Open(ctx context.Context, path string, emit event.Emitter) (*Core, error) {
 	}
 	return &Core{
 		Tasks:    tasks.New(db, emit),
-		Projects: projects.New(db),
+		Projects: projects.New(db, emit),
 		Tags:     tags.New(db),
 		Settings: settings.New(db),
 		db:       db,

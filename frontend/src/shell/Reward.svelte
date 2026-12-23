@@ -16,6 +16,11 @@
     return [...byTag.values()];
   });
 
+  // A task pays coins and a project pays gems, never both.
+  const prize = $derived(
+    award.gems ? { kind: 'gem', amount: award.gems, name: 'gems' } : { kind: 'coin', amount: award.coins, name: 'coins' },
+  );
+
   let canvas: HTMLCanvasElement;
 
   const LIGHT = 380; // The number lights up, left to right.
@@ -89,18 +94,18 @@
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const flyers: Flyer[] = [];
 
-    const { pixels, columns } = layoutPixels(`+${award.coins}`);
+    const { pixels, columns } = layoutPixels(`+${prize.amount}`);
     const pitch = Math.floor(Math.min(20, (w * 0.7) / columns));
     const left = (w - columns * pitch) / 2;
     const top = h * 0.42 - (PIXEL_ROWS * pitch) / 2;
-    const coinTarget = counterCenter('coin');
-    const coin = makeSprite(color('--coin'), 'square');
+    const target = counterCenter(prize.kind);
+    const pixel = makeSprite(color(`--${prize.kind}`), 'square');
     for (const d of pixels) {
       const across = d.x / columns;
       flyers.push({
         from: { x: left + (d.x + 0.5) * pitch, y: top + (d.y + 0.5) * pitch },
-        to: coinTarget,
-        sprite: coin,
+        to: target,
+        sprite: pixel,
         radius: pitch * 0.5,
         lit: across * LIGHT + Math.random() * 60,
         leave: LIGHT + HOLD + across * STAGGER + Math.random() * 90,
@@ -165,7 +170,7 @@
   });
 </script>
 
-<div class="reward" role="status" aria-label="Earned {award.coins} coins">
+<div class="reward" role="status" aria-label="Earned {prize.amount} {prize.name}">
   <div class="skills">
     {#each skills as skill, i (skill.name)}
       <p style:--i={i}>

@@ -1,5 +1,5 @@
 <script lang="ts">
-  let { value, rating }: { value: number; rating: 'importance' | 'impedance' } = $props();
+  let { value, rating }: { value: number; rating: 'importance' | 'impedance' | 'scale' } = $props();
 </script>
 
 <span class="leds" aria-hidden="true">

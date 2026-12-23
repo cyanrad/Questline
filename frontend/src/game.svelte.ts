@@ -1,15 +1,17 @@
 import { Events } from '@wailsio/runtime';
 import type { Award } from '../bindings/questline/core/event/models.js';
 import type { Balances } from '../bindings/questline/core/ledger/models.js';
-import type { Project } from '../bindings/questline/core/projects/models.js';
+import { Status as ProjectStatus, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
 import { Player, Projects, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
 
-export { Status };
-export type { Award, Input, Project, Tag, Task };
+export { ProjectStatus, Status };
+export type { Award, Input, Project, ProjectInput, Tag, Task };
+
+export type Page = 'tasks' | 'projects' | 'skills';
 
 /** Go errors are lowercase by convention. Show them as a sentence. */
 export function messageOf(error: unknown): string {
@@ -31,8 +33,16 @@ class Game {
   award = $state<Award | null>(null);
   #landed: Balances | null = null;
 
+  page = $state<Page>('tasks');
+  /** The project whose board is showing on the Projects page. */
+  openProjectId = $state<number | null>(null);
+  openProject = $derived(
+    this.page === 'projects' ? (this.projects.find((p) => p.id === this.openProjectId) ?? null) : null,
+  );
+
   /** The open popup: a task being edited, or 'new'. */
   editing = $state<Task | 'new' | null>(null);
+  editingProject = $state<Project | 'new' | null>(null);
   /** A task waiting for its actual duration before it can be Done. */
   finishing = $state<Task | null>(null);
 
@@ -45,6 +55,8 @@ class Game {
       Events.On('balances', ({ data }) => {
         if (this.award) this.#landed = data;
         else this.balances = data;
+        // Whatever moved a balance also moved ticket counts or skill levels.
+        void this.attempt(() => this.#refresh());
       }),
     ];
     void this.#load();
@@ -63,6 +75,22 @@ class Game {
       this.tasks = tasks ?? [];
       this.ready = true;
     });
+  }
+
+  async #refresh(): Promise<void> {
+    const [projects, tags] = await Promise.all([Projects.List(), Tags.List()]);
+    this.projects = projects ?? [];
+    this.tags = tags ?? [];
+  }
+
+  get popupOpen(): boolean {
+    return !!(this.editing || this.editingProject || this.finishing);
+  }
+
+  go(page: Page): void {
+    // Choosing the page you are already on goes back to its top.
+    if (page === this.page) this.openProjectId = null;
+    this.page = page;
   }
 
   /** The reward animation has reached the counters, so they can show the real balances. */
@@ -118,10 +146,32 @@ class Game {
     this.tasks = this.tasks.filter((t) => t.id !== id);
   }
 
-  async createProject(title: string): Promise<Project> {
-    const project = await Projects.Create(title);
-    this.projects = [...this.projects, project].sort((a, b) => a.title.localeCompare(b.title));
+  /** Adds a project from just a name. With no scale it is Indefinite and earns no gems. */
+  createProject(title: string): Promise<Project> {
+    return this.saveProject(null, {
+      title, description: '', importance: 3, scale: null, status: ProjectStatus.Indefinite,
+    });
+  }
+
+  async saveProject(id: number | null, input: ProjectInput): Promise<Project> {
+    const project = id === null ? await Projects.Create(input) : await Projects.Update(id, input);
+    this.projects = [...this.projects.filter((p) => p.id !== project.id), project];
     return project;
+  }
+
+  async removeProject(id: number): Promise<void> {
+    await Projects.Delete(id);
+    this.projects = this.projects.filter((p) => p.id !== id);
+  }
+
+  putTag(tag: Tag): void {
+    this.tags = [...this.tags.filter((t) => t.id !== tag.id), tag].sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async removeTag(id: number): Promise<void> {
+    await Tags.Delete(id);
+    // Its branches have a new parent now.
+    this.tags = (await Tags.List()) ?? [];
   }
 
   setSort(status: Status, key: SortKey): void {

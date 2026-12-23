@@ -1,10 +1,16 @@
 <script lang="ts">
   import { Window } from '@wailsio/runtime';
   import { onMount } from 'svelte';
-  import { game } from '../game.svelte.js';
+  import { game, type Page } from '../game.svelte.js';
   import Currency from '../ui/Currency.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
   import IconButton from '../ui/IconButton.svelte';
+
+  const PAGES: { page: Page; label: string }[] = [
+    { page: 'tasks', label: 'Tasks (Ctrl+T)' },
+    { page: 'projects', label: 'Projects' },
+    { page: 'skills', label: 'Skills' },
+  ];
 
   let maximised = $state(false);
 
@@ -31,6 +37,17 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
+  <nav>
+    {#each PAGES as { page, label } (page)}
+      <IconButton
+        icon={page === 'projects' ? 'project' : page}
+        {label}
+        lit={game.page === page}
+        aria-current={game.page === page ? 'page' : undefined}
+        onclick={() => game.go(page)}
+      />
+    {/each}
+  </nav>
   <div class="counters">
     {#each counters as c (c.kind)}
       <span class="counter" title={c.label} data-counter={c.kind}>
@@ -66,7 +83,6 @@
   }
 
   .counters {
-    grid-column: 2;
     display: flex;
     gap: 26px;
   }
@@ -77,10 +93,19 @@
     gap: 9px;
   }
 
+  nav,
   .controls {
     display: flex;
-    justify-self: end;
     gap: 4px;
     --wails-draggable: no-drag;
+  }
+
+  nav {
+    justify-self: start;
+    margin-left: 4px;
+  }
+
+  .controls {
+    justify-self: end;
   }
 </style>

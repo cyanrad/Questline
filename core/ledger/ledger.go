@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	sourceTask  = "task"
-	sourceLevel = "level"
+	sourceTask    = "task"
+	sourceProject = "project"
+	sourceLevel   = "level"
 )
 
 type Balances struct {
@@ -45,6 +46,28 @@ func TagXP(ctx context.Context, q store.Querier, tagID int64) (int64, error) {
 	err := q.QueryRowContext(ctx,
 		`SELECT coalesce(sum(amount), 0) FROM ledger WHERE currency = 'xp' AND tag_id = ?`, tagID).Scan(&xp)
 	return xp, err
+}
+
+// Apply runs a change in a transaction, then announces the balances and any award it earned.
+func Apply(ctx context.Context, db *store.Store, emit event.Emitter, change func(*sql.Tx) (*event.Award, error)) error {
+	var award *event.Award
+	var balances Balances
+	err := db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		if award, err = change(tx); err != nil {
+			return err
+		}
+		balances, err = ReadBalances(ctx, tx)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	// The award goes first so the UI can hold the old balance until its animation lands.
+	if award != nil && (award.Coins != 0 || award.Gems != 0) {
+		emit(event.Awarded, *award)
+	}
+	emit(event.Balances, balances)
+	return nil
 }
 
 // taskBasis is everything a task's award was calculated from.
@@ -78,7 +101,8 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 	}
 	want.Minutes = int(actual.Int64)
 
-	awardID, held, err := activeTaskAward(ctx, tx, taskID)
+	var held taskBasis
+	awardID, err := activeAward(ctx, tx, sourceTask, taskID, &held)
 	if err != nil {
 		return nil, err
 	}
@@ -128,7 +152,7 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 	if !done || awardID != 0 {
 		return nil, nil
 	}
-	return &event.Award{TaskID: taskID, Coins: coins, LevelUps: levelUps}, nil
+	return &event.Award{Coins: coins, LevelUps: levelUps}, nil
 }
 
 func tagsIn(lineages []config.Lineage) []int64 {
@@ -139,24 +163,101 @@ func tagsIn(lineages []config.Lineage) []int64 {
 	return ids
 }
 
-func activeTaskAward(ctx context.Context, tx *sql.Tx, taskID int64) (int64, taskBasis, error) {
+// projectBasis is everything a project's award was calculated from.
+type projectBasis struct {
+	Importance int `json:"importance"`
+	Scale      int `json:"scale"`
+	Tickets    int `json:"tickets"`
+}
+
+// SyncProject makes the ledger agree with a project's current state, like SyncTask.
+//
+// The ticket count is fixed when the project is marked Done. Tasks added, reopened or deleted later
+// stand on their own, so correcting a Done project never picks up extra gems.
+func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.Award, error) {
+	var done bool
+	var scale sql.NullInt64
+	var want projectBasis
+	err := tx.QueryRowContext(ctx,
+		`SELECT status = 'done' AND deleted_at IS NULL, importance, scale FROM projects WHERE id = ?`, projectID,
+	).Scan(&done, &want.Importance, &scale)
+	if err != nil {
+		return nil, fmt.Errorf("read project %d: %w", projectID, err)
+	}
+	want.Scale = int(scale.Int64)
+
+	var held projectBasis
+	awardID, err := activeAward(ctx, tx, sourceProject, projectID, &held)
+	if err != nil {
+		return nil, err
+	}
+	if awardID != 0 {
+		want.Tickets = held.Tickets
+		if done && want == held {
+			return nil, nil
+		}
+		if err := reverse(ctx, tx, awardID, now); err != nil {
+			return nil, err
+		}
+	} else if want.Tickets, err = DoneTickets(ctx, tx, projectID); err != nil {
+		return nil, err
+	}
+	if !done {
+		return nil, nil
+	}
+
+	gems := config.Gems(want.Importance, want.Scale, want.Tickets)
+	if err := grant(ctx, tx, sourceProject, projectID, 0, want, []entry{{currency: "gem", amount: gems}}, now); err != nil {
+		return nil, err
+	}
+	if awardID != 0 {
+		return nil, nil
+	}
+	return &event.Award{Gems: gems}, nil
+}
+
+// DoneTickets counts the finished tasks a project would be paid for if it were marked Done now.
+func DoneTickets(ctx context.Context, q store.Querier, projectID int64) (int, error) {
+	var n int
+	err := q.QueryRowContext(ctx,
+		`SELECT count(*) FROM tasks WHERE project_id = ? AND status = 'done' AND deleted_at IS NULL`, projectID).Scan(&n)
+	if err != nil {
+		return 0, fmt.Errorf("count tickets: %w", err)
+	}
+	return n, nil
+}
+
+// PaidTickets returns the ticket count a project was or would be paid for.
+func PaidTickets(ctx context.Context, q store.Querier, projectID int64) (int, error) {
+	var held projectBasis
+	id, err := activeAward(ctx, q, sourceProject, projectID, &held)
+	if err != nil {
+		return 0, err
+	}
+	if id != 0 {
+		return held.Tickets, nil
+	}
+	return DoneTickets(ctx, q, projectID)
+}
+
+// activeAward finds the award a source currently holds and reads its basis. The ID is 0 if there is none.
+func activeAward(ctx context.Context, q store.Querier, source string, sourceID int64, basis any) (int64, error) {
 	var id int64
 	var raw string
-	var basis taskBasis
-	err := tx.QueryRowContext(ctx, `
+	err := q.QueryRowContext(ctx, `
 		SELECT id, basis FROM awards
 		WHERE source_type = ? AND source_id = ? AND source_part = 0 AND reversed_at IS NULL`,
-		sourceTask, taskID).Scan(&id, &raw)
+		source, sourceID).Scan(&id, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return 0, basis, nil
+		return 0, nil
 	}
 	if err != nil {
-		return 0, basis, fmt.Errorf("read award: %w", err)
+		return 0, fmt.Errorf("read award: %w", err)
 	}
-	if err := json.Unmarshal([]byte(raw), &basis); err != nil {
-		return 0, basis, fmt.Errorf("read award basis: %w", err)
+	if err := json.Unmarshal([]byte(raw), basis); err != nil {
+		return 0, fmt.Errorf("read award basis: %w", err)
 	}
-	return id, basis, nil
+	return id, nil
 }
 
 // taskLineages returns each tag on a task with its parent and grandparent. Lineages already used

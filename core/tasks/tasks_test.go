@@ -311,6 +311,9 @@ func TestValidation(t *testing.T) {
 			t.Errorf("got %v, want %v", err, want)
 		}
 	}
+	if _, err := f.Create(t.Context(), input(99)); !errors.Is(err, ErrTagGone) {
+		t.Errorf("a missing tag gave %v", err)
+	}
 	if _, err := f.Create(t.Context(), input(1, 1)); !errors.Is(err, ErrTags) {
 		t.Errorf("duplicate tags gave %v", err)
 	}

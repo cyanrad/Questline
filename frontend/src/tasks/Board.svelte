@@ -8,16 +8,21 @@
   import Card from './Card.svelte';
   import SortMenu from './SortMenu.svelte';
 
+  /** With a project, only its tasks show. */
+  let { projectId }: { projectId?: number } = $props();
+
   // Done grows without end, so cards are only rendered as they are scrolled to.
   const PAGE = 40;
   const pages = $state<Record<string, number>>({});
 
+  const tasks = $derived(projectId === undefined ? game.tasks : game.tasks.filter((t) => t.projectId === projectId));
+
   const columns = $derived(
     STATUSES.map((s) => {
       const sort = asSortKey(game.ui.sort?.[s.value]);
-      const tasks = sortTasks(game.tasks.filter((t) => t.status === s.value), sort);
+      const sorted = sortTasks(tasks.filter((t) => t.status === s.value), sort);
       const shown = (pages[s.value] ?? 1) * PAGE;
-      return { ...s, sort, shown, more: tasks.length > shown, tasks: tasks.slice(0, shown) };
+      return { ...s, sort, shown, more: sorted.length > shown, tasks: sorted.slice(0, shown) };
     }),
   );
 
