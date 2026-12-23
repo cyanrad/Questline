@@ -9,8 +9,8 @@
 <span class="title">{task.title}</span>
 <span class="foot">
   <span class="ratings">
-    <span title="Importance {task.importance}"><Leds value={task.importance} /></span>
-    <span title="Impedance {task.impedance}"><Leds value={task.impedance} tone="var(--ember)" /></span>
+    <span title="Importance {task.importance}"><Leds rating="importance" value={task.importance} /></span>
+    <span title="Impedance {task.impedance}"><Leds rating="impedance" value={task.impedance} /></span>
   </span>
   <span class="coins"><Currency kind="coin" size={11} />{task.coins}</span>
 </span>

@@ -4,7 +4,7 @@
   import { isShortcut } from '../lib/keys.js';
   import Currency from '../ui/Currency.svelte';
   import Dialog from '../ui/Dialog.svelte';
-  import DotNumber from '../ui/DotNumber.svelte';
+  import PixelNumber from '../ui/PixelNumber.svelte';
   import DurationInput from '../ui/DurationInput.svelte';
   import Editor from '../ui/Editor.svelte';
   import Icon from '../ui/Icon.svelte';
@@ -226,8 +226,8 @@
     </div>
 
     <div class="row">
-      <LedSlider bind:value={form.importance} icon="importance" label="Importance" />
-      <LedSlider bind:value={form.impedance} icon="impedance" label="Impedance" tone="var(--ember)" />
+      <LedSlider bind:value={form.importance} rating="importance" label="Importance" />
+      <LedSlider bind:value={form.impedance} rating="impedance" label="Impedance" />
       {#if done}
         <DurationInput bind:minutes={actual} label="Actual duration" tone="var(--status-done)" />
       {:else}
@@ -235,7 +235,7 @@
       {/if}
       <span class="coins">
         <Currency kind="coin" size={14} />
-        <DotNumber value={coins.value} tone="var(--coin)" pitch={3} />
+        <PixelNumber value={coins.value} tone="var(--coin)" size={3} />
       </span>
     </div>
 

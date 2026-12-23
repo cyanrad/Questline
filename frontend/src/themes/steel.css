@@ -24,6 +24,19 @@
   --led: #f4f4f5;
   --led-off: #34343b;
   --ember: #ff7a45;
+
+  /* One color per dot, low to high: importance brightens, impedance heats up. */
+  --importance-1: #74747f;
+  --importance-2: #94949f;
+  --importance-3: #b6b6bf;
+  --importance-4: #d9d9de;
+  --importance-5: #ffffff;
+  --impedance-1: #4b8bff;
+  --impedance-2: #8a78f7;
+  --impedance-3: #c463d4;
+  --impedance-4: #ee5583;
+  --impedance-5: #ff3b3b;
+
   --coin: #e6c069;
   --gem: #6fc7ee;
   --pearl: #e4d8f2;

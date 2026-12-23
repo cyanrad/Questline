@@ -1,10 +1,10 @@
 <script lang="ts">
-  let { value, tone = 'var(--led)', size = 5 }: { value: number; tone?: string; size?: number } = $props();
+  let { value, rating }: { value: number; rating: 'importance' | 'impedance' } = $props();
 </script>
 
-<span class="leds" style:--tone={tone} style:--size="{size}px" aria-hidden="true">
+<span class="leds" aria-hidden="true">
   {#each { length: 5 }, i}
-    <i class={{ on: i < value }}></i>
+    <i class={{ on: i < value }} style:--tone="var(--{rating}-{i + 1})"></i>
   {/each}
 </span>
 
@@ -15,8 +15,8 @@
   }
 
   i {
-    width: var(--size);
-    height: var(--size);
+    width: 5px;
+    height: 5px;
     border-radius: 50%;
     background: var(--led-off);
     box-shadow: inset 0 1px 1px #000000b3;

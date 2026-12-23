@@ -3,7 +3,7 @@
   import { game, messageOf, type Task } from '../game.svelte.js';
   import Currency from '../ui/Currency.svelte';
   import Dialog from '../ui/Dialog.svelte';
-  import DotNumber from '../ui/DotNumber.svelte';
+  import PixelNumber from '../ui/PixelNumber.svelte';
   import DurationInput from '../ui/DurationInput.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import { previewCoins } from './coins.svelte.js';
@@ -36,7 +36,7 @@
     <DurationInput bind:minutes label="How long did it take?" tone="var(--status-done)" large autofocus />
     <span class="coins">
       <Currency kind="coin" size={16} />
-      <DotNumber value={coins.value} tone="var(--coin)" pitch={3.5} />
+      <PixelNumber value={coins.value} tone="var(--coin)" size={4} />
     </span>
     <IconButton icon="check" label="Done" type="submit" tone="var(--status-done)" disabled={busy || !minutes} />
   </form>

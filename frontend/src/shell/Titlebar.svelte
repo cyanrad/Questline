@@ -3,7 +3,7 @@
   import { onMount } from 'svelte';
   import { game } from '../game.svelte.js';
   import Currency from '../ui/Currency.svelte';
-  import DotNumber from '../ui/DotNumber.svelte';
+  import PixelNumber from '../ui/PixelNumber.svelte';
   import IconButton from '../ui/IconButton.svelte';
 
   let maximised = $state(false);
@@ -35,7 +35,7 @@
     {#each counters as c (c.kind)}
       <span class="counter" title={c.label} data-counter={c.kind}>
         <Currency kind={c.kind} size={13} />
-        <DotNumber value={c.value} tone={c.value < 0 ? 'var(--danger)' : `var(--${c.kind})`} />
+        <PixelNumber value={c.value} tone={c.value < 0 ? 'var(--danger)' : `var(--${c.kind})`} />
       </span>
     {/each}
   </div>

@@ -1,20 +1,18 @@
 <script lang="ts">
   import Icon from './Icon.svelte';
-  import type { IconName } from './icons.js';
 
   let {
     value = $bindable(),
-    icon,
+    rating,
     label,
-    tone = 'var(--led)',
-  }: { value: number; icon: IconName; label: string; tone?: string } = $props();
+  }: { value: number; rating: 'importance' | 'impedance'; label: string } = $props();
 </script>
 
-<label title={label} style:--tone={tone}>
-  <Icon name={icon} />
+<label title={label}>
+  <Icon name={rating} />
   <span class="track">
     {#each { length: 5 }, i}
-      <i class={{ on: i < value }}></i>
+      <i class={{ on: i < value }} style:--tone="var(--{rating}-{i + 1})"></i>
     {/each}
     <!-- The real slider sits on top, invisible, with a thumb exactly one socket wide. -->
     <input type="range" min="1" max="5" step="1" aria-label={label} bind:value />

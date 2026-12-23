@@ -2,7 +2,7 @@
   import { onMount } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Award } from '../game.svelte.js';
-  import { DOT_ROWS, layoutDots } from '../lib/dots.js';
+  import { PIXEL_ROWS, layoutPixels } from '../lib/pixels.js';
 
   let { award, onland, onend }: { award: Award; onland: () => void; onend: () => void } = $props();
 
@@ -20,34 +20,49 @@
 
   const LIGHT = 380; // The number lights up, left to right.
   const HOLD = 420;
-  const FLY = 620; // One dot's trip to its counter.
+  const FLY = 620; // One pixel's trip to its counter.
   const STAGGER = 380;
+
+  interface Sprite {
+    glow: HTMLCanvasElement;
+    body: HTMLCanvasElement;
+  }
 
   interface Flyer {
     from: { x: number; y: number };
     to: { x: number; y: number };
-    sprite: HTMLCanvasElement;
+    sprite: Sprite;
     radius: number;
     lit: number;
     leave: number;
     bend: number;
   }
 
-  /** A glowing dot, drawn once and stamped many times. */
-  function makeSprite(color: string): HTMLCanvasElement {
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 96;
-    const g = sprite.getContext('2d')!;
-    const glow = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  /** A glowing pixel or pearl, drawn once and stamped many times. */
+  function makeSprite(color: string, shape: 'square' | 'round'): Sprite {
+    const layer = () => {
+      const el = document.createElement('canvas');
+      el.width = el.height = 96;
+      return { el, g: el.getContext('2d')! };
+    };
+    const back = layer();
+    const glow = back.g.createRadialGradient(48, 48, 0, 48, 48, 48);
     glow.addColorStop(0, `color-mix(in srgb, ${color} 55%, transparent)`);
     glow.addColorStop(1, 'transparent');
-    g.fillStyle = glow;
-    g.fillRect(0, 0, 96, 96);
+    back.g.fillStyle = glow;
+    back.g.fillRect(0, 0, 96, 96);
+
+    const front = layer();
+    const { g } = front;
     g.fillStyle = color;
-    g.beginPath();
-    g.arc(48, 48, 20, 0, Math.PI * 2);
-    g.fill();
-    return sprite;
+    if (shape === 'square') {
+      g.fillRect(28, 28, 40, 40);
+    } else {
+      g.beginPath();
+      g.arc(48, 48, 20, 0, Math.PI * 2);
+      g.fill();
+    }
+    return { glow: back.el, body: front.el };
   }
 
   function counterCenter(kind: string): { x: number; y: number } {
@@ -74,20 +89,19 @@
     const color = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     const flyers: Flyer[] = [];
 
-    const { dots, columns } = layoutDots(`+${award.coins}`);
-    const pitch = Math.min(20, (w * 0.7) / columns);
+    const { pixels, columns } = layoutPixels(`+${award.coins}`);
+    const pitch = Math.floor(Math.min(20, (w * 0.7) / columns));
     const left = (w - columns * pitch) / 2;
-    const top = h * 0.42 - (DOT_ROWS * pitch) / 2;
+    const top = h * 0.42 - (PIXEL_ROWS * pitch) / 2;
     const coinTarget = counterCenter('coin');
-    const coin = makeSprite(color('--coin'));
-    for (const d of dots) {
-      if (!d.lit) continue;
+    const coin = makeSprite(color('--coin'), 'square');
+    for (const d of pixels) {
       const across = d.x / columns;
       flyers.push({
         from: { x: left + (d.x + 0.5) * pitch, y: top + (d.y + 0.5) * pitch },
         to: coinTarget,
         sprite: coin,
-        radius: pitch * 0.42,
+        radius: pitch * 0.5,
         lit: across * LIGHT + Math.random() * 60,
         leave: LIGHT + HOLD + across * STAGGER + Math.random() * 90,
         bend: (Math.random() - 0.3) * 160,
@@ -95,7 +109,7 @@
     }
 
     const pearlTarget = counterCenter('pearl');
-    const pearl = makeSprite(color('--pearl'));
+    const pearl = makeSprite(color('--pearl'), 'round');
     document.querySelectorAll('[data-pearls]').forEach((el) => {
       const box = el.getBoundingClientRect();
       const n = Number((el as HTMLElement).dataset.pearls);
@@ -119,6 +133,7 @@
     let frame = requestAnimationFrame(function draw(now) {
       const t = now - start;
       g.clearRect(0, 0, w, h);
+      const bodies: (() => void)[] = [];
       for (const f of flyers) {
         const appear = Math.min((t - f.lit) / 140, 1);
         if (appear <= 0) continue;
@@ -127,12 +142,18 @@
         const k = easeIn(trip);
         const x = f.from.x + (f.to.x - f.from.x) * k + Math.sin(trip * Math.PI) * f.bend;
         const y = f.from.y + (f.to.y - f.from.y) * k;
-        // Dots pop in slightly oversized, then shrink to counter size as they arrive.
+        // Pixels pop in slightly oversized, then shrink to counter size as they arrive.
         const pop = appear < 1 ? easeOut(appear) * 1.25 : 1;
         const size = ((f.radius * pop * (1 - k * 0.75)) / 20) * 96;
-        g.globalAlpha = appear;
-        g.drawImage(f.sprite, x - size / 2, y - size / 2, size, size);
+        const stamp = (image: HTMLCanvasElement) => {
+          g.globalAlpha = appear;
+          g.drawImage(image, x - size / 2, y - size / 2, size, size);
+        };
+        stamp(f.sprite.glow);
+        bodies.push(() => stamp(f.sprite.body));
       }
+      // Every glow goes under every pixel, or neighbors would shade each other.
+      for (const draw of bodies) draw();
       if (!landed && t >= firstLanding) {
         landed = true;
         onland();
