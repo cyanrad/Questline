@@ -251,17 +251,28 @@ func TestReparentingOnlyAffectsFutureXP(t *testing.T) {
 	f.wantXP(map[int64]int64{2: 60_000, 1: 10_000, 5: 10_000})
 }
 
-func TestDeletingKeepsEarnings(t *testing.T) {
+func TestDeletingTakesBackEarnings(t *testing.T) {
 	f := setup(t)
-	task := f.create(input())
-	f.move(task.ID, Done, minutes(60))
+	kept, task := f.create(input()), f.create(input(5))
+	f.move(kept.ID, Done, minutes(60))
+	f.move(task.ID, Done, minutes(200))
+	f.wantBalance(54+180, 1)
+
 	if err := f.Delete(t.Context(), task.ID); err != nil {
 		t.Fatal(err)
 	}
 	f.wantBalance(54, 0)
-	if _, err := f.Move(t.Context(), task.ID, Todo, nil); !errors.Is(err, ErrNotFound) {
-		t.Errorf("moving a deleted task gave %v", err)
+	f.wantXP(nil)
+
+	for name, err := range map[string]error{
+		"deleting again": f.Delete(t.Context(), task.ID),
+		"moving":         func() error { _, err := f.Move(t.Context(), task.ID, Todo, nil); return err }(),
+	} {
+		if !errors.Is(err, ErrNotFound) {
+			t.Errorf("%s gave %v", name, err)
+		}
 	}
+	f.wantBalance(54, 0)
 }
 
 func TestDataSurvivesRestart(t *testing.T) {

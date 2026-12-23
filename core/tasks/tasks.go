@@ -128,11 +128,14 @@ func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinut
 	})
 }
 
-// Delete hides a task. Anything it earned stays earned, and its history is kept.
+// Delete hides a task and takes back anything it earned. Its history stays in the ledger.
 func (s *Service) Delete(ctx context.Context, id int64) error {
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE tasks SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, s.now().UnixMilli(), id)
-	return changedOne(res, err)
+	_, err := s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		res, err := tx.ExecContext(ctx,
+			`UPDATE tasks SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id)
+		return id, changedOne(res, err)
+	})
+	return err
 }
 
 // write applies a change, brings the ledger in line with it, and announces the result.

@@ -34,8 +34,8 @@ const (
 	GrandparentSharePercent = 5
 
 	// Gems = (importance + scale) * done tickets * GemRatePercent / 100.
-	// At 50, a 20-ticket project rated 4 and 4 pays 80 gems, or $80.
-	GemRatePercent = 50
+	// At 25, a 20-ticket project rated 4 and 4 pays 40 gems, or $40.
+	GemRatePercent = 25
 
 	MaxTagsPerTask = 3
 

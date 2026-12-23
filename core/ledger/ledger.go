@@ -63,16 +63,16 @@ type entry struct {
 }
 
 // SyncTask makes the ledger agree with a task's current state. It is safe to call after any change:
-// a Done task ends up with exactly one award, and any other task with none.
+// a Done task ends up with exactly one award, and any other task, or a deleted one, with none.
 //
 // The returned award is non-nil only when a task newly earned one, not when an existing one was corrected.
 func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award, error) {
-	var status string
+	var done bool
 	var actual sql.NullInt64
 	var want taskBasis
 	err := tx.QueryRowContext(ctx,
-		`SELECT status, importance, impedance, actual_minutes FROM tasks WHERE id = ?`, taskID,
-	).Scan(&status, &want.Importance, &want.Impedance, &actual)
+		`SELECT status = 'done' AND deleted_at IS NULL, importance, impedance, actual_minutes FROM tasks WHERE id = ?`, taskID,
+	).Scan(&done, &want.Importance, &want.Impedance, &actual)
 	if err != nil {
 		return nil, fmt.Errorf("read task %d: %w", taskID, err)
 	}
@@ -83,7 +83,6 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 		return nil, err
 	}
 
-	done := status == "done"
 	if done {
 		if want.Lineages, err = taskLineages(ctx, tx, taskID, held.Lineages); err != nil {
 			return nil, err

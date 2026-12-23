@@ -54,17 +54,19 @@
 <style>
   header {
     flex: none;
-    display: flex;
+    display: grid;
+    /* Equal sides keep the balances in the middle of the window. */
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    justify-content: space-between;
     height: 46px;
     /* Clear of the frameless window's resize edges. */
-    padding: 4px 12px 0 22px;
+    padding: 4px 12px 0;
     user-select: none;
     --wails-draggable: drag;
   }
 
   .counters {
+    grid-column: 2;
     display: flex;
     gap: 26px;
   }
@@ -77,6 +79,7 @@
 
   .controls {
     display: flex;
+    justify-self: end;
     gap: 4px;
     --wails-draggable: no-drag;
   }

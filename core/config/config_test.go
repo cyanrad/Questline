@@ -30,10 +30,10 @@ func TestGems(t *testing.T) {
 		importance, scale, tickets int
 		want                       int64
 	}{
-		{4, 4, 20, 80},
+		{4, 4, 20, 40},
 		{5, 5, 0, 0},
-		{1, 2, 1, 2}, // 1.5 rounds up
-		{3, 1, 7, 14},
+		{1, 2, 1, 1}, // 0.75 rounds up
+		{3, 1, 7, 7},
 	} {
 		if got := Gems(c.importance, c.scale, c.tickets); got != c.want {
 			t.Errorf("Gems(%d, %d, %d) = %d, want %d", c.importance, c.scale, c.tickets, got, c.want)
