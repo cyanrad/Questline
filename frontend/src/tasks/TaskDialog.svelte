@@ -68,7 +68,9 @@
 
   function setStatus(status: Status): void {
     form.status = status;
+    // Only one duration is shown at a time, so carry it over to the other if that one is empty.
     if (status === Status.Done) actual ??= expected;
+    else expected ??= actual;
   }
 
   async function save(): Promise<void> {
@@ -226,9 +228,10 @@
     <div class="row">
       <LedSlider bind:value={form.importance} icon="importance" label="Importance" />
       <LedSlider bind:value={form.impedance} icon="impedance" label="Impedance" tone="var(--ember)" />
-      <DurationInput bind:minutes={expected} label="Expected duration" />
       {#if done}
         <DurationInput bind:minutes={actual} label="Actual duration" tone="var(--status-done)" />
+      {:else}
+        <DurationInput bind:minutes={expected} label="Expected duration" />
       {/if}
       <span class="coins">
         <Currency kind="coin" size={14} />

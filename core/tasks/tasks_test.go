@@ -118,6 +118,24 @@ func TestDoneAwardsActualDuration(t *testing.T) {
 	}
 }
 
+func TestCreatingADoneTaskNeedsOnlyItsActualDuration(t *testing.T) {
+	f := setup(t)
+	in := input()
+	in.Status, in.ExpectedMinutes, in.ActualMinutes = Done, 0, minutes(120)
+	task := f.create(in)
+	f.wantBalance(108, 0)
+
+	// Once reopened, it is expected to take as long as it did.
+	f.move(task.ID, Todo, nil)
+	list, err := f.List(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list[0].ExpectedMinutes != 120 || list[0].Coins != 108 {
+		t.Errorf("reopened task is %+v", list[0])
+	}
+}
+
 func TestDoneTwiceAwardsOnce(t *testing.T) {
 	f := setup(t)
 	task := f.create(input())

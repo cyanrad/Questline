@@ -172,6 +172,11 @@ func (s *Service) write(ctx context.Context, apply func(tx *sql.Tx, now int64) (
 
 func (in *Input) normalize() error {
 	in.Title = strings.TrimSpace(in.Title)
+	actual, err := checkStatus(in.Status, in.ActualMinutes)
+	if err == nil && actual != nil && in.ExpectedMinutes == 0 {
+		// Work logged after the fact was never estimated. Its real duration is the best estimate if it is reopened.
+		in.ExpectedMinutes = *actual
+	}
 	rated := func(n int) bool { return n >= config.MinRating && n <= config.MaxRating }
 	switch {
 	case in.Title == "":
@@ -180,6 +185,8 @@ func (in *Input) normalize() error {
 		return ErrProject
 	case !rated(in.Importance) || !rated(in.Impedance):
 		return ErrRating
+	case err != nil:
+		return err
 	case in.ExpectedMinutes <= 0:
 		return ErrExpected
 	case in.ExpectedMinutes > config.MaxTaskMinutes:
@@ -187,9 +194,8 @@ func (in *Input) normalize() error {
 	case len(in.TagIDs) > config.MaxTagsPerTask || hasDuplicates(in.TagIDs):
 		return ErrTags
 	}
-	var err error
-	in.ActualMinutes, err = checkStatus(in.Status, in.ActualMinutes)
-	return err
+	in.ActualMinutes = actual
+	return nil
 }
 
 // checkStatus validates a status and returns the actual duration that belongs with it.
