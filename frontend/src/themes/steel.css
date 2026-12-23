@@ -61,6 +61,13 @@
   --branch-5: #f27d9b;
   --branch-6: #6aa8f7;
 
+  /* Boss battles. */
+  --boss-bomb: #e0602c;
+  --boss-brute: #7c6cf0;
+  --boss-demon: #e0243c;
+  --boss-elder: #3fae8f;
+  --boss-king: #e3b341;
+
   --radius-s: 7px;
   --radius-m: 10px;
   --radius-l: 14px;

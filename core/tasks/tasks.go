@@ -56,9 +56,12 @@ type Task struct {
 	Input
 	ID int64 `json:"id"`
 	// Coins is what a Done task earned, or what an unfinished one is expected to earn.
-	Coins     int64 `json:"coins"`
-	CreatedAt int64 `json:"createdAt"`
-	UpdatedAt int64 `json:"updatedAt"`
+	Coins int64 `json:"coins"`
+	// Shine is how much the coin value shows off. Finished tasks have had their moment, so theirs is 0.
+	Shine     int         `json:"shine"`
+	Boss      config.Boss `json:"boss"`
+	CreatedAt int64       `json:"createdAt"`
+	UpdatedAt int64       `json:"updatedAt"`
 }
 
 type Service struct {
@@ -121,7 +124,8 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 	})
 }
 
-// Move changes only a task's status. Moving to Done needs the actual duration.
+// Move changes a task's status. Moving to Done needs the actual duration, and moving back out
+// keeps what was learned: the task is now expected to take as long as it did.
 func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinutes *int) (Task, error) {
 	actual, err := checkStatus(status, actualMinutes)
 	if err != nil {
@@ -129,8 +133,9 @@ func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinut
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
 		res, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET status = ?, actual_minutes = ?, updated_at = ?
-			WHERE id = ? AND deleted_at IS NULL`, status, actual, now, id)
+			UPDATE tasks SET status = ?1, actual_minutes = ?2, updated_at = ?3,
+			                 expected_minutes = CASE WHEN ?1 <> 'done' THEN coalesce(actual_minutes, expected_minutes) ELSE expected_minutes END
+			WHERE id = ?4 AND deleted_at IS NULL`, status, actual, now, id)
 		return id, changedOne(res, err)
 	})
 }
@@ -297,9 +302,14 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 			return nil, fmt.Errorf("read task tags: %w", err)
 		}
 		t.Coins = earned.Int64
-		if t.Status != Done {
-			t.Coins = config.Coins(t.Importance, t.Impedance, t.ExpectedMinutes)
+		minutes := t.ExpectedMinutes
+		if t.Status == Done {
+			minutes = *t.ActualMinutes
+		} else {
+			t.Coins = config.Coins(t.Importance, t.Impedance, minutes)
+			t.Shine = config.Shine(t.Coins)
 		}
+		t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 		list = append(list, t)
 	}
 	return list, rows.Err()

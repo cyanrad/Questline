@@ -3,6 +3,7 @@
   import { flip } from 'svelte/animate';
   import { game, Status, type Task } from '../game.svelte.js';
   import { asSortKey, sortTasks } from '../lib/sort.js';
+  import { burn } from '../ui/burn.js';
   import IconButton from '../ui/IconButton.svelte';
   import StatusGlyph, { STATUSES } from '../ui/StatusGlyph.svelte';
   import Card from './Card.svelte';
@@ -65,7 +66,27 @@
     press = { task, x: e.clientX, y: e.clientY, box: (e.currentTarget as HTMLElement).getBoundingClientRect() };
   }
 
+  let light = 0;
+  /** Polished coins catch the light from wherever the pointer is. */
+  function moveLight(e: PointerEvent): void {
+    if (light) return;
+    const [x, y] = [e.clientX / window.innerWidth, e.clientY / window.innerHeight];
+    const foil = (e.target as Element).closest?.<HTMLElement>('[data-boss="king"]');
+    light = requestAnimationFrame(() => {
+      light = 0;
+      board?.style.setProperty('--light', x.toFixed(3));
+      board?.style.setProperty('--light-y', y.toFixed(3));
+      if (!foil) return;
+      const box = foil.getBoundingClientRect();
+      foil.style.setProperty('--on-x', ((e.clientX - box.x) / box.width).toFixed(3));
+      foil.style.setProperty('--on-y', ((e.clientY - box.y) / box.height).toFixed(3));
+    });
+  }
+
+  let board: HTMLElement | undefined;
+
   function onpointermove(e: PointerEvent): void {
+    moveLight(e);
     if (!press) return;
     if (!drag) {
       if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < THRESHOLD) return;
@@ -110,7 +131,7 @@
   onkeydown={(e) => e.key === 'Escape' && drag && cancel()}
 />
 
-<main class={{ dragging: drag }}>
+<main bind:this={board} class={{ dragging: drag }}>
   {#each columns as column (column.value)}
     <section
       class={['well', { over: drag && drag.over === column.value && drag.task.status !== column.value }]}
@@ -129,9 +150,11 @@
         {#each column.tasks as task (task.id)}
           <button
             type="button"
-            class={['card', { lifted: drag?.task.id === task.id }]}
+            class={['card', { lifted: drag?.task.id === task.id, boss: task.boss }]}
             data-task={task.id}
+            data-boss={task.boss || undefined}
             animate:flip={{ duration: 220 }}
+            out:burn={{ lit: () => game.burning === task.id }}
             onpointerdown={(e) => onpointerdown(e, task)}
             onclick={() => !wasDragged && (game.editing = task)}
             onkeydown={() => (wasDragged = false)}
@@ -150,7 +173,7 @@
 
 {#if drag}
   <div
-    class="card carried"
+    class={['card carried', { boss: drag.task.boss }]}
     style:width="{drag.width}px"
     style:transform="translate({drag.x - drag.grip.x}px, {drag.y - drag.grip.y}px) rotate({drag.tilt}deg) scale(1.03)"
     style:transform-origin="{drag.grip.x}px {drag.grip.y}px"
@@ -221,6 +244,9 @@
 
   .card {
     flex: none;
+    position: relative;
+    display: flex;
+    flex-direction: column;
     width: 100%;
     padding: 13px 14px 12px;
     text-align: left;
@@ -232,7 +258,22 @@
     transition: border-color var(--quick), opacity var(--quick);
   }
 
-  .card:hover {
+  .boss {
+    min-height: 132px;
+    border-color: transparent;
+  }
+
+  /* The king's card tilts toward the pointer like a trading card held to the light. */
+  .cards [data-boss='king']:hover {
+    transform: perspective(620px) rotateX(calc((0.5 - var(--on-y, 0.5)) * 13deg)) rotateY(calc((var(--on-x, 0.5) - 0.5) * 15deg));
+    z-index: 1;
+  }
+
+  .cards [data-boss='king'] {
+    transition: transform 160ms ease-out;
+  }
+
+  .card:not(.boss):hover {
     border-color: var(--line-strong);
   }
 

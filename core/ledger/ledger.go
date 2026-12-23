@@ -152,7 +152,14 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 	if !done || awardID != 0 {
 		return nil, nil
 	}
-	return &event.Award{Coins: coins, LevelUps: levelUps}, nil
+	return &event.Award{
+		Coins:      coins,
+		LevelUps:   levelUps,
+		Tier:       config.CoinTier(coins),
+		Importance: want.Importance,
+		Impedance:  want.Impedance,
+		Boss:       config.BossFor(want.Importance, want.Impedance, want.Minutes),
+	}, nil
 }
 
 func tagsIn(lineages []config.Lineage) []int64 {
@@ -213,7 +220,7 @@ func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.
 	if awardID != 0 {
 		return nil, nil
 	}
-	return &event.Award{Gems: gems}, nil
+	return &event.Award{Gems: gems, Tier: config.GemTier(gems), Importance: want.Importance, Impedance: config.MinRating}, nil
 }
 
 // DoneTickets counts the finished tasks a project would be paid for if it were marked Done now.

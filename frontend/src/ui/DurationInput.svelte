@@ -39,7 +39,7 @@
   };
 </script>
 
-<label class={['well', { large, invalid: text.trim() !== '' && minutes === null }]} title={label} style:--tone={tone}>
+<label class={['well', { large, invalid: text.trim() !== '' && !minutes }]} title={label} style:--tone={tone}>
   <Icon name="duration" size={large ? 20 : 15} />
   <input
     type="text"
@@ -50,7 +50,7 @@
     bind:value={text}
     {@attach focus}
     oninput={() => (minutes = parseDuration(text))}
-    onblur={() => minutes && (text = formatDuration(minutes))}
+    onblur={() => minutes !== null && (text = formatDuration(minutes))}
     onkeydown={(e) => {
       if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
       e.preventDefault();

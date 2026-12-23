@@ -42,6 +42,8 @@ class Game {
 
   /** The open popup: a task being edited, or 'new'. */
   editing = $state<Task | 'new' | null>(null);
+  /** The card being deleted, so the board knows to burn it rather than let it vanish. */
+  burning = $state<number | null>(null);
   editingProject = $state<Project | 'new' | null>(null);
   /** A task waiting for its actual duration before it can be Done. */
   finishing = $state<Task | null>(null);
@@ -143,6 +145,7 @@ class Game {
 
   async remove(id: number): Promise<void> {
     await Tasks.Delete(id);
+    this.burning = id;
     this.tasks = this.tasks.filter((t) => t.id !== id);
   }
 

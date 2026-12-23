@@ -106,3 +106,38 @@ func TestSplitXPNeverLosesXP(t *testing.T) {
 		}
 	}
 }
+
+func TestBossFor(t *testing.T) {
+	const day = BossMinutes
+	for _, c := range []struct {
+		importance, impedance, minutes int
+		want                           Boss
+	}{
+		{4, 4, day, NoBoss},
+		{5, 4, 60, Bomb},
+		{4, 5, 60, Brute},
+		{5, 5, day, Demon},
+		{1, 1, day + 1, Elder},
+		{5, 1, day + 1, Elder},
+		{1, 5, day + 1, Elder},
+		{5, 5, day + 1, King},
+	} {
+		if got := BossFor(c.importance, c.impedance, c.minutes); got != c.want {
+			t.Errorf("BossFor(%d, %d, %d) = %q, want %q", c.importance, c.impedance, c.minutes, got, c.want)
+		}
+	}
+}
+
+func TestShineAndTiers(t *testing.T) {
+	for coins, want := range map[int64][2]int{
+		0: {0, 1}, 20: {0, 1}, 21: {0, 2}, 49: {0, 2}, 50: {1, 2}, 149: {1, 2}, 150: {2, 3},
+		499: {2, 3}, 500: {3, 4}, 999: {3, 4}, 1000: {3, 5}, 50_000: {3, 5},
+	} {
+		if got := [2]int{Shine(coins), CoinTier(coins)}; got != want {
+			t.Errorf("%d coins: shine and tier are %v, want %v", coins, got, want)
+		}
+	}
+	if GemTier(5) != 1 || GemTier(40) != 3 || GemTier(100) != 5 {
+		t.Error("gem tiers are off")
+	}
+}

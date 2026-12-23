@@ -45,6 +45,64 @@ const (
 	RewardLock = 7 * 24 * time.Hour
 )
 
+// Boss names the kind of boss battle a task is. Most tasks aren't one.
+type Boss string
+
+const (
+	NoBoss Boss = ""
+	Bomb   Boss = "bomb"  // Top importance: a ticking time bomb.
+	Brute  Boss = "brute" // Top impedance: raw muscle in the way.
+	Demon  Boss = "demon" // Both.
+	Elder  Boss = "elder" // Longer than BossMinutes: old, patient and evil.
+	King   Boss = "king"  // All three: he will not leave his throne.
+
+	// A task must be longer than this to be an endurance boss.
+	BossMinutes = 24 * 60
+)
+
+// BossFor decides which boss a task is.
+func BossFor(importance, impedance, minutes int) Boss {
+	important, impeded, long := importance == MaxRating, impedance == MaxRating, minutes > BossMinutes
+	switch {
+	case important && impeded && long:
+		return King
+	case long:
+		return Elder
+	case important && impeded:
+		return Demon
+	case important:
+		return Bomb
+	case impeded:
+		return Brute
+	}
+	return NoBoss
+}
+
+var (
+	// shineSteps are the coin values at which an unfinished task's coin gets fancier.
+	shineSteps = []int64{50, 150, 500}
+	// Rewards play one of five animations. These are the first amounts of the second to the fifth.
+	coinTiers = []int64{21, 150, 500, 1000}
+	gemTiers  = []int64{6, 16, 41, 81}
+)
+
+// Shine is how much a coin value shows off, from 0 to 3.
+func Shine(coins int64) int { return stepsReached(coins, shineSteps) }
+
+// CoinTier is the size of the celebration for an amount of coins, from 1 to 5.
+func CoinTier(coins int64) int { return 1 + stepsReached(coins, coinTiers) }
+
+// GemTier is the size of the celebration for an amount of gems, from 1 to 5.
+func GemTier(gems int64) int { return 1 + stepsReached(gems, gemTiers) }
+
+func stepsReached(amount int64, steps []int64) int {
+	n := 0
+	for n < len(steps) && amount >= steps[n] {
+		n++
+	}
+	return n
+}
+
 // Coins returns the award for a task, rounded to the nearest whole coin.
 func Coins(importance, impedance, minutes int) int64 {
 	m := CoinImpedanceMultiplier

@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"questline/core/config"
 	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/store"
@@ -136,6 +137,33 @@ func TestCreatingADoneTaskNeedsOnlyItsActualDuration(t *testing.T) {
 	}
 }
 
+func TestMovingBetweenOpenColumnsKeepsTheEstimate(t *testing.T) {
+	f := setup(t)
+	task := f.create(input())
+	f.move(task.ID, Blocked, nil)
+	f.move(task.ID, InProgress, nil)
+	if list, err := f.List(t.Context()); err != nil || list[0].ExpectedMinutes != 60 {
+		t.Errorf("got %+v (%v), want 60 expected minutes", list, err)
+	}
+}
+
+func TestBossAndShineFollowTheDuration(t *testing.T) {
+	f := setup(t)
+	in := input()
+	in.Importance, in.Impedance, in.ExpectedMinutes = 5, 5, 30*60
+	task := f.create(in)
+	if task.Boss != config.King || task.Shine != 3 {
+		t.Errorf("a 30 hour task is %q with shine %d", task.Boss, task.Shine)
+	}
+	f.move(task.ID, Done, minutes(60))
+	if a := f.awards[0]; a.Boss != config.Demon || a.Tier != 3 || a.Importance != 5 || a.Impedance != 5 {
+		t.Errorf("announced %+v", a)
+	}
+	if list, err := f.List(t.Context()); err != nil || list[0].Boss != config.Demon || list[0].Shine != 0 {
+		t.Errorf("finished task is %+v (%v)", list, err)
+	}
+}
+
 func TestDoneTwiceAwardsOnce(t *testing.T) {
 	f := setup(t)
 	task := f.create(input())
@@ -161,7 +189,7 @@ func TestLeavingDoneReversesEverything(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if list[0].ActualMinutes != nil || list[0].Coins != 54 {
+	if list[0].ActualMinutes != nil || list[0].ExpectedMinutes != 400 || list[0].Coins != 360 {
 		t.Errorf("reopened task is %+v", list[0])
 	}
 }

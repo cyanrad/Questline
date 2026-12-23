@@ -1,6 +1,8 @@
 // Package event carries live changes out of the core without knowing who is listening.
 package event
 
+import "questline/core/config"
+
 const (
 	Balances = "balances"
 	Awarded  = "awarded"
@@ -19,7 +21,12 @@ type LevelUp struct {
 
 // Award is sent when finishing something earns a fresh reward. Corrections don't send it.
 type Award struct {
-	Coins    int64     `json:"coins"`
-	Gems     int64     `json:"gems"`
-	LevelUps []LevelUp `json:"levelUps"`
+	Coins int64 `json:"coins"`
+	Gems  int64 `json:"gems"`
+	// Tier is how big the celebration is, from 1 to 5. The ratings and boss flavor it.
+	Tier       int         `json:"tier"`
+	Importance int         `json:"importance"`
+	Impedance  int         `json:"impedance"`
+	Boss       config.Boss `json:"boss"`
+	LevelUps   []LevelUp   `json:"levelUps"`
 }

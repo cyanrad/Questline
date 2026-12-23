@@ -19,7 +19,7 @@
 
   function initial(): Input {
     if (task) {
-      const { id: _id, coins: _coins, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
+      const { id: _id, coins: _coins, shine: _shine, boss: _boss, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
@@ -62,10 +62,11 @@
   );
 
   function setStatus(status: Status): void {
-    form.status = status;
-    // Only one duration is shown at a time, so carry it over to the other if that one is empty.
+    // Only one duration is shown at a time. Finishing starts from the estimate, and reopening
+    // turns the time it really took into the new estimate.
     if (status === Status.Done) actual ??= expected;
-    else expected ??= actual;
+    else if (done) expected = actual ?? expected;
+    form.status = status;
   }
 
   async function save(): Promise<void> {

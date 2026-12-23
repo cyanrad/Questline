@@ -5,7 +5,7 @@
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
   import Projects from './projects/Projects.svelte';
-  import Reward from './shell/Reward.svelte';
+  import Reward from './reward/Reward.svelte';
   import Titlebar from './shell/Titlebar.svelte';
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
@@ -13,6 +13,11 @@
   import TaskDialog from './tasks/TaskDialog.svelte';
 
   onMount(() => game.start());
+
+  let app: HTMLElement;
+  const shake = (x: number, y: number): void => {
+    app.style.translate = x || y ? `${x}px ${y}px` : '';
+  };
 
   $effect(() => {
     document.documentElement.dataset.theme = game.ui.theme;
@@ -33,7 +38,7 @@
 
 <svelte:window {onkeydowncapture} />
 
-<div class="app">
+<div class="app" bind:this={app}>
   <Titlebar />
   {#if game.ready}
     {#if game.page === 'tasks'}
@@ -67,7 +72,7 @@
 {/if}
 {#if game.award}
   {#key game.award}
-    <Reward award={game.award} onland={() => game.settle()} onend={() => game.finishAward()} />
+    <Reward award={game.award} {shake} onland={() => game.settle()} onend={() => game.finishAward()} />
   {/key}
 {/if}
 

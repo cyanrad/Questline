@@ -35,3 +35,8 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.
 - `frontend/src/themes/` holds themes. `steel.css` defines every token a theme can override.
+- `frontend/src/reward/` holds the reward animations, and `frontend/src/bosses/` the boss art.
+
+## Credits
+
+Boss art is built from icons by [Lorc](https://lorcblog.blogspot.com) and [Delapouite](https://delapouite.com) at [game-icons.net](https://game-icons.net), changed and used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
