@@ -19,6 +19,7 @@
     ['p', 'projects'],
     ['l', 'skills'],
     ['r', 'rewards'],
+    ['g', 'gallery'],
   ];
 
   onMount(() => game.start());
@@ -28,8 +29,9 @@
     app.style.transform = x || y || zoom !== 1 ? `translate(${x}px, ${y}px) scale(${zoom})` : '';
   };
 
-  $effect(() => {
-    document.documentElement.dataset.theme = game.ui.theme;
+  // Before anything else reacts to a new theme, so that whoever reads its colors gets the new ones.
+  $effect.pre(() => {
+    document.documentElement.dataset.theme = game.theme;
     document.documentElement.dataset.layout = game.ui.layout;
   });
 
@@ -56,6 +58,9 @@
       <SkillTree {shake} />
     {:else if game.page === 'rewards'}
       <Rewards />
+    {:else if game.page === 'gallery'}
+      <!-- Brings a 3D engine along, which nothing else needs. -->
+      {#await import('./gallery/Gallery.svelte') then { default: Gallery }}<Gallery />{/await}
     {:else if game.openProject}
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}

@@ -82,7 +82,7 @@
 </script>
 
 <div
-  class={['reward', { started }]}
+  class={['reward limelight', { started }]}
   role="status"
   aria-label="Earned {prize.amount} {prize.name}"
   data-tier={award.tier}

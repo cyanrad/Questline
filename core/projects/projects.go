@@ -75,16 +75,19 @@ func (s *Service) List(ctx context.Context) ([]Project, error) {
 }
 
 func (s *Service) Create(ctx context.Context, in Input) (Project, error) {
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) { return Add(ctx, tx, in, now) })
+}
+
+// Add creates a project as part of a larger change.
+func Add(ctx context.Context, tx *sql.Tx, in Input, now int64) (id int64, err error) {
 	if err := in.normalize(); err != nil {
-		return Project{}, err
+		return 0, err
 	}
-	return s.write(ctx, func(tx *sql.Tx, now int64) (id int64, err error) {
-		err = tx.QueryRowContext(ctx, `
-			INSERT INTO projects (title, description, importance, scale, status, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			in.Title, in.Description, in.Importance, in.Scale, in.Status, now, now).Scan(&id)
-		return id, err
-	})
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO projects (title, description, importance, scale, status, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		in.Title, in.Description, in.Importance, in.Scale, in.Status, now, now).Scan(&id)
+	return id, err
 }
 
 func (s *Service) Update(ctx context.Context, id int64, in Input) (Project, error) {

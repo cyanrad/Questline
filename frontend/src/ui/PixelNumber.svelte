@@ -71,6 +71,6 @@
 
   /* Minecraft shadows text one pixel down and right, at a quarter of its brightness. */
   .shadow {
-    fill: color-mix(in srgb, var(--tone) 25%, #000);
+    fill: color-mix(in srgb, var(--tone) 25%, var(--pixel-shade));
   }
 </style>

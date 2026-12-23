@@ -15,7 +15,7 @@ function lift(source: Element, at: { x: number; y: number }, size: number): HTML
   return holder;
 }
 
-/** Sends coins or gems from the balance into something. More for a higher price, but never a crowd. */
+/** Sends coins, gems or pearls from the balance into something. More for a higher price, but never a crowd. */
 export async function pay(kind: string, price: number, into: Element): Promise<void> {
   const purse = document.querySelector(`[data-counter="${kind}"] svg`);
   if (!purse || prefersReducedMotion.current) return;

@@ -33,13 +33,18 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `core/store/migrations/` holds the schema. Never edit a migration that has shipped; add a new one.
 - `core/projects/` and `core/tags/` hold gems and the skill tree.
 - `core/rewards/` holds the market and purchases. The 7-day lock itself lives in the database, in `0004_rewards.sql`.
+- `core/gallery/` holds what pearls buy. Its catalog of artifacts, titles and themes is in `catalog.go`.
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.
 - `frontend/src/themes/` holds themes. `steel.css` defines every token a theme can override.
+  To add one, write its stylesheet, import it in `main.ts` and list it in the gallery's catalog.
 - `frontend/src/reward/` holds the reward animations, and `frontend/src/bosses/` the boss art.
+- `frontend/src/gallery/` holds the 3D gallery. `sculpt.ts` turns flat outlines into solid pieces, and `scene.ts` shows them.
 
 ## Credits
 
-Boss art and reward pictures come from [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
-They are by Lorc, Delapouite, Skoll, Faithtoken, Caro Asercion, Rihlsul, Guard13007 and Lord Berandas.
-The boss art has been changed.
+Boss art, reward pictures, sculptures and title emblems come from [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+They are by Lorc, Delapouite, Skoll, Faithtoken, Caro Asercion, Rihlsul, Guard13007, Lord Berandas, sbed and various artists.
+The boss art and sculptures have been changed.
+
+The fonts are Space Grotesk, Fraunces, VT323 and Monocraft, all under the SIL Open Font License.

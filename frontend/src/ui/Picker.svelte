@@ -217,7 +217,7 @@
   }
 
   li[aria-selected='true'] {
-    background: #ffffff12;
+    background: var(--tint);
     color: var(--text);
   }
 </style>

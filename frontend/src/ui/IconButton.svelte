@@ -50,7 +50,7 @@
   .groove {
     stroke: var(--groove);
     stroke-width: 1.8;
-    filter: drop-shadow(0 -1px 0 #000000f2) drop-shadow(0 0.75px 0 #ffffff33);
+    filter: drop-shadow(0 -1px 0 var(--groove-shade)) drop-shadow(0 0.75px 0 var(--groove-light));
     transition: stroke var(--quick), opacity var(--quick);
   }
 

@@ -2,9 +2,9 @@ import { ART, type BossName } from './art.js';
 
 const cache = new Map<string, string>();
 
-/** The boss as an image, in the current theme's colors. Without its splat, only the figure is left. */
-export function bossImage(boss: BossName, splat = true): string {
-  const style = getComputedStyle(document.documentElement);
+/** The boss as an image, in the colors of where it is shown. Without its splat, only the figure is left. */
+export function bossImage(boss: BossName, splat = true, where = document.documentElement): string {
+  const style = getComputedStyle(where);
   const color = style.getPropertyValue(`--boss-${boss}`).trim();
   const ground = style.getPropertyValue('--plate').trim();
   const key = `${boss} ${color} ${ground} ${splat}`;

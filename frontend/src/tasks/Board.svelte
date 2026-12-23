@@ -240,7 +240,7 @@
     padding: 0 8px 0 15px;
     border-bottom: 1px solid var(--line);
     /* Perforated plate. */
-    background: radial-gradient(circle 0.75px, #ffffff17 100%, transparent) 0 0 / 7px 7px;
+    background: radial-gradient(circle 0.75px, var(--dots) 100%, transparent) 0 0 / 7px 7px;
   }
 
   .status {
@@ -293,7 +293,7 @@
   }
 
   .boss:global(.tilted) {
-    box-shadow: 0 16px 34px #0000009e;
+    box-shadow: var(--shadow-tilted);
   }
 
   .card:not(.boss):hover {

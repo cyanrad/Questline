@@ -6,10 +6,10 @@ import (
 
 	"questline/core"
 	"questline/core/event"
+	"questline/core/gallery"
 	"questline/core/ledger"
 	"questline/core/projects"
 	"questline/core/rewards"
-	"questline/core/settings"
 	"questline/core/tags"
 	"questline/core/tasks"
 
@@ -29,6 +29,7 @@ func All(c *core.Core) []application.Service {
 		application.NewService(&Projects{c}),
 		application.NewService(&Tags{c}),
 		application.NewService(&Rewards{c}),
+		application.NewService(&Gallery{c}),
 		application.NewService(&Player{c}),
 	}
 }
@@ -146,13 +147,42 @@ func (s *Rewards) Redeem(ctx context.Context, purchaseID int64) (rewards.Purchas
 	return s.core.Rewards.Redeem(ctx, purchaseID)
 }
 
+type Gallery struct{ core *core.Core }
+
+func (s *Gallery) State(ctx context.Context) (gallery.State, error) { return s.core.Gallery.State(ctx) }
+
+func (s *Gallery) Buy(ctx context.Context, kind gallery.Kind, key string) (gallery.State, error) {
+	return s.core.Gallery.Buy(ctx, kind, key)
+}
+
+// Place moves an artifact to a stand, swapping it with whatever is there.
+func (s *Gallery) Place(ctx context.Context, key string, position int) (gallery.State, error) {
+	return s.core.Gallery.Place(ctx, key, position)
+}
+
+// Wear puts on a title. An empty one takes it off.
+func (s *Gallery) Wear(ctx context.Context, title string) (gallery.State, error) {
+	return s.core.Gallery.Wear(ctx, title)
+}
+
+func (s *Gallery) UseTheme(ctx context.Context, theme string) (gallery.State, error) {
+	return s.core.Gallery.UseTheme(ctx, theme)
+}
+
+// Explore pays to start a hobby or a side project.
+func (s *Gallery) Explore(ctx context.Context, kind gallery.PursuitKind, name string) (gallery.State, error) {
+	return s.core.Gallery.Explore(ctx, kind, name)
+}
+
+func (s *Gallery) Conclude(ctx context.Context, pursuitID int64) (gallery.State, error) {
+	return s.core.Gallery.Conclude(ctx, pursuitID)
+}
+
 // Player covers what belongs to the user rather than to any one page.
 type Player struct{ core *core.Core }
 
 func (s *Player) Balances(ctx context.Context) (ledger.Balances, error) { return s.core.Balances(ctx) }
 
-func (s *Player) UI(ctx context.Context) (settings.UI, error) { return s.core.Settings.UI(ctx) }
-
-func (s *Player) SaveUI(ctx context.Context, ui settings.UI) error {
-	return s.core.Settings.SaveUI(ctx, ui)
+func (s *Player) SaveSort(ctx context.Context, sort map[string]string) error {
+	return s.core.Settings.SaveSort(ctx, sort)
 }

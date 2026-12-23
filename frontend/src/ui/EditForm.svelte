@@ -127,7 +127,7 @@
     gap: 14px;
     max-height: calc(100vh - 64px);
     padding: 18px 20px 20px;
-    border-radius: 16px;
+    border-radius: var(--radius-xl);
     transition: box-shadow var(--quick);
   }
 

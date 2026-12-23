@@ -16,42 +16,60 @@ const (
 	keyAutostart = "autostart"
 )
 
-// UI is presentation state the frontend owns.
+// DefaultTheme is the one everybody starts with.
+const DefaultTheme = "steel"
+
+// UI is how the user likes things to look.
 type UI struct {
 	Theme  string            `json:"theme"`
 	Layout string            `json:"layout"`
-	Sort   map[string]string `json:"sort"` // Task status to sort key.
+	Title  string            `json:"title"` // The title being worn, or none.
+	Sort   map[string]string `json:"sort"`  // Task status to sort key.
 }
 
 type Service struct{ db *store.Store }
 
 func New(db *store.Store) *Service { return &Service{db: db} }
 
-func (s *Service) UI(ctx context.Context) (UI, error) {
-	ui := UI{Theme: "steel", Layout: "default"}
-	err := s.get(ctx, keyUI, &ui)
+func ReadUI(ctx context.Context, q store.Querier) (UI, error) {
+	ui := UI{Theme: DefaultTheme, Layout: "default"}
+	err := get(ctx, q, keyUI, &ui)
 	if ui.Sort == nil {
 		ui.Sort = map[string]string{}
 	}
 	return ui, err
 }
 
-func (s *Service) SaveUI(ctx context.Context, ui UI) error { return s.set(ctx, keyUI, ui) }
+// EditUI changes some of the look as part of a larger change.
+func EditUI(ctx context.Context, tx *sql.Tx, edit func(*UI)) error {
+	ui, err := ReadUI(ctx, tx)
+	if err != nil {
+		return err
+	}
+	edit(&ui)
+	return set(ctx, tx, keyUI, ui)
+}
+
+func (s *Service) SaveSort(ctx context.Context, sort map[string]string) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		return EditUI(ctx, tx, func(ui *UI) { ui.Sort = sort })
+	})
+}
 
 // Autostart reports whether Questline should start at login. It defaults to on.
 func (s *Service) Autostart(ctx context.Context) (bool, error) {
 	on := true
-	err := s.get(ctx, keyAutostart, &on)
+	err := get(ctx, s.db, keyAutostart, &on)
 	return on, err
 }
 
 func (s *Service) SetAutostart(ctx context.Context, on bool) error {
-	return s.set(ctx, keyAutostart, on)
+	return set(ctx, s.db, keyAutostart, on)
 }
 
-func (s *Service) get(ctx context.Context, key string, into any) error {
+func get(ctx context.Context, q store.Querier, key string, into any) error {
 	var raw string
-	err := s.db.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
+	err := q.QueryRowContext(ctx, `SELECT value FROM settings WHERE key = ?`, key).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil
 	}
@@ -61,12 +79,12 @@ func (s *Service) get(ctx context.Context, key string, into any) error {
 	return json.Unmarshal([]byte(raw), into)
 }
 
-func (s *Service) set(ctx context.Context, key string, value any) error {
+func set(ctx context.Context, q store.Querier, key string, value any) error {
 	raw, err := json.Marshal(value)
 	if err != nil {
 		return err
 	}
-	_, err = s.db.ExecContext(ctx, `
+	_, err = q.ExecContext(ctx, `
 		INSERT INTO settings (key, value) VALUES (?, ?)
 		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, string(raw))
 	if err != nil {

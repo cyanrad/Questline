@@ -103,6 +103,7 @@
 
     .cm-scroller {
       font: 400 14px/1.6 var(--font);
+      font-size-adjust: var(--font-height);
     }
 
     .cm-content {
@@ -125,7 +126,7 @@
     .md-code {
       padding: 1px 5px;
       border-radius: 5px;
-      background: #ffffff14;
+      background: var(--tint);
       font: 0.9em ui-monospace, Consolas, monospace;
     }
 
@@ -172,7 +173,7 @@
 
     .md-fence {
       padding: 0 12px;
-      background: #ffffff0d;
+      background: var(--tint);
       font: 13px/1.6 ui-monospace, Consolas, monospace;
     }
 

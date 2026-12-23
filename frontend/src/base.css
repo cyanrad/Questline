@@ -12,11 +12,17 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 400 14px/1.45 var(--font);
+  font-size-adjust: var(--font-height);
   -webkit-font-smoothing: antialiased;
 }
 
 #app {
   height: 100%;
+  background: var(--page);
+}
+
+.limelight {
+  color: var(--text);
 }
 
 button,
@@ -38,7 +44,7 @@ button {
 }
 
 ::selection {
-  background: #ffffff2e;
+  background: var(--tint-strong);
 }
 
 ::-webkit-scrollbar {
@@ -47,7 +53,7 @@ button {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #2e2e34;
+  background: var(--thumb);
   border-radius: 3px;
 }
 
@@ -76,7 +82,14 @@ button {
 .tiltable.tilted {
   transform: perspective(700px) rotateX(calc((0.5 - var(--on-y, 0.5)) * var(--tilt)))
     rotateY(calc((var(--on-x, 0.5) - 0.5) * var(--tilt))) scale(1.015);
-  box-shadow: 0 10px 24px #00000080;
+  box-shadow: var(--shadow-tilted);
   will-change: transform;
   z-index: 1;
+}
+
+/* A new theme spreads over the old one, which holds still underneath. */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
 }

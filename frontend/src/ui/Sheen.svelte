@@ -41,7 +41,7 @@
   }
 
   .bright {
-    color: var(--sheen-bright, #fff);
+    color: var(--sheen-bright, var(--shine));
     transform: translateX(calc((0.5 - var(--light, 0.5)) * 150%));
   }
 

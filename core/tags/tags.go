@@ -17,7 +17,11 @@ import (
 	"questline/core/store"
 )
 
-const maxName = 40
+const (
+	maxName = 40
+	// How far to the right of the tree a skill is planted.
+	rootSpacing = 260
+)
 
 var (
 	ErrNotFound = errors.New("this skill no longer exists")
@@ -53,21 +57,35 @@ func (s *Service) List(ctx context.Context) ([]Tag, error) {
 }
 
 func (s *Service) Create(ctx context.Context, name string, parentID *int64, x, y float64) (Tag, error) {
-	return s.write(ctx, func(tx *sql.Tx, now int64) (id int64, err error) {
-		if name, err = checkName(ctx, tx, 0, name); err != nil {
-			return 0, err
-		}
-		if err := checkPosition(x, y); err != nil {
-			return 0, err
-		}
-		if err := checkParent(ctx, tx, 0, parentID); err != nil {
-			return 0, err
-		}
-		err = tx.QueryRowContext(ctx, `
-			INSERT INTO tags (name, parent_id, x, y, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, name, parentID, x, y, now, now).Scan(&id)
-		return id, err
+	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		return add(ctx, tx, name, parentID, x, y, now)
 	})
+}
+
+// Plant adds a root skill beside the rest of the tree, as part of a larger change.
+func Plant(ctx context.Context, tx *sql.Tx, name string, now int64) (int64, error) {
+	var x, y float64
+	err := tx.QueryRowContext(ctx, `SELECT x + ?, y FROM tags WHERE deleted_at IS NULL ORDER BY x DESC LIMIT 1`, rootSpacing).Scan(&x, &y)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("find room for a skill: %w", err)
+	}
+	return add(ctx, tx, name, nil, x, y, now)
+}
+
+func add(ctx context.Context, tx *sql.Tx, name string, parentID *int64, x, y float64, now int64) (id int64, err error) {
+	if name, err = checkName(ctx, tx, 0, name); err != nil {
+		return 0, err
+	}
+	if err := checkPosition(x, y); err != nil {
+		return 0, err
+	}
+	if err := checkParent(ctx, tx, 0, parentID); err != nil {
+		return 0, err
+	}
+	err = tx.QueryRowContext(ctx, `
+		INSERT INTO tags (name, parent_id, x, y, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?) RETURNING id`, name, parentID, x, y, now, now).Scan(&id)
+	return id, err
 }
 
 // Update renames a skill and moves it, with its branches, under another parent.

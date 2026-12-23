@@ -62,7 +62,7 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
   canvas.height = height * ratio;
   const g = canvas.getContext('2d')!;
 
-  const style = getComputedStyle(document.documentElement);
+  const style = getComputedStyle(canvas);
   const color = (name: string) => style.getPropertyValue(name).trim();
   const tier = TIERS[show.tier - 1];
   const at = timing(show.tier, show.impedance, show.boss);
@@ -99,8 +99,8 @@ export function play(canvas: HTMLCanvasElement, show: Show): () => void {
     ready = false;
     void (async () => {
       const size = bossSize(boss, stage) * (boss === 'king' ? GROWN : 1.08);
-      const image = await bitmap(bossImage(boss), size);
-      if (boss === 'king') fight = new KingFight(image, await bitmap(bossImage(boss, false), size), stage);
+      const image = await bitmap(bossImage(boss, true, canvas), size);
+      if (boss === 'king') fight = new KingFight(image, await bitmap(bossImage(boss, false, canvas), size), stage);
       else fight = new BossFight(boss, image, stage);
       ready = true;
     })();

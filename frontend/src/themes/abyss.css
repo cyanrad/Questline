@@ -1,0 +1,75 @@
+/* The deep sea: dark water, daylight far above, and things that make their own light. */
+[data-theme='abyss'] {
+  --bg: #06131d;
+  --plate: #0a2130;
+  --well: #051019;
+  --edge: #02080d;
+  --bevel: #6fe9ff1c;
+  --line: #5fd9f51f;
+  --line-strong: #5fd9f561;
+  --scrim: #020a10c4;
+  --page: radial-gradient(90% 75% at 50% -22%, #2aa6c266, #0e567033 48%, transparent 80%),
+    radial-gradient(60% 40% at 88% 108%, #5b3fd03d, transparent 75%);
+
+  --tint: #5fd9f517;
+  --tint-strong: #2fd6e04d;
+  --dots: #5fd9f526;
+  --thumb: #15435a;
+  --groove-light: #6fe9ff29;
+
+  --text: #e4fbff;
+  --text-soft: #86b6c6;
+  --text-faint: #4d7c8e;
+  --groove: #39697d;
+
+  --led: #6ff3ff;
+  --led-off: #12394c;
+  --ember: #ff8fa3;
+
+  --importance-1: #35606f;
+  --importance-2: #4a8da0;
+  --importance-3: #63bccd;
+  --importance-4: #93e4ee;
+  --importance-5: #eaffff;
+  --impedance-1: #3fd0c9;
+  --impedance-2: #4c9df5;
+  --impedance-3: #8a7bff;
+  --impedance-4: #d868e8;
+  --impedance-5: #ff5c9a;
+  --scale-1: #1f5f58;
+  --scale-2: #28857a;
+  --scale-3: #33ab9a;
+  --scale-4: #48d1b8;
+  --scale-5: #74f7d8;
+
+  --gem: #5ee0ff;
+  --pearl: #e9dcff;
+  --danger: #ff7a8c;
+
+  --status-todo: #86b6c6;
+  --status-blocked: #ff7a8c;
+  --status-in-progress: #58a6ff;
+  --status-done: #4ff0b0;
+  --status-indefinite: #b89bff;
+
+  --branch-1: #4ff0d0;
+  --branch-2: #ff9f8a;
+  --branch-3: #b89bff;
+  --branch-4: #58b6ff;
+  --branch-5: #ff86c8;
+  --branch-6: #c8f07a;
+
+  --radius-s: 11px;
+  --radius-m: 17px;
+  --radius-l: 24px;
+  --radius-xl: 28px;
+
+  --shadow-well: inset 0 3px 12px #000a12c7, inset 0 0 26px #1f9fc014, 0 1px 0 var(--bevel);
+  --shadow-plate: 0 4px 12px #00060c80, inset 0 1px 0 #8ff1ff1a;
+
+  --hall-wall: #24506a;
+  --hall-stone: #1d3a4b;
+  --hall-air: #020c14;
+  --hall-lamp: #a8ecff;
+  --hall-strip: #45e6ff;
+}

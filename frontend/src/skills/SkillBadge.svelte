@@ -70,7 +70,7 @@
     fill: var(--plate);
     stroke: var(--edge);
     stroke-width: 2;
-    filter: drop-shadow(0 5px 9px #0009);
+    filter: drop-shadow(var(--shadow-icon));
   }
 
   .bevel {

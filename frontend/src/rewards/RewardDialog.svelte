@@ -154,7 +154,7 @@
 
   .kinds button[aria-checked='true'] {
     filter: none;
-    background: #ffffff0f;
+    background: var(--tint);
   }
 
   .price {

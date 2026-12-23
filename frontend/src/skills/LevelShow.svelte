@@ -65,7 +65,7 @@
   onMount(() => {
     const color = (tag: Tag) => {
       const tone = tree.toneOf(tag.id).match(/--[\w-]+/)?.[0] ?? '--text';
-      return getComputedStyle(document.documentElement).getPropertyValue(tone).trim();
+      return getComputedStyle(canvas).getPropertyValue(tone).trim();
     };
     const { innerWidth: width, innerHeight: height, devicePixelRatio: ratio } = window;
     canvas.width = width * ratio;
@@ -192,7 +192,7 @@
 
 <svelte:window {onkeydowncapture} />
 
-<div class="show" role="dialog" aria-modal="true" aria-label="Level ups">
+<div class="show limelight" role="dialog" aria-modal="true" aria-label="Level ups">
   <canvas bind:this={canvas}></canvas>
   <div class={['stage', { small }]} bind:this={stage}>
     {#each shown as tag, i (tag.id)}

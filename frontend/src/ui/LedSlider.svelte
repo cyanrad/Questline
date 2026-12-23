@@ -53,7 +53,7 @@
     height: 12px;
     border-radius: 50%;
     background: var(--well);
-    box-shadow: inset 0 1.5px 2px #000000d9, 0 1px 0 var(--bevel);
+    box-shadow: inset 0 1.5px 2px var(--recess), 0 1px 0 var(--bevel);
     transition: background var(--quick), box-shadow var(--quick);
   }
 

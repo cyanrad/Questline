@@ -1,0 +1,100 @@
+/* A terminal from 1978. Everything is drawn by one green beam, except what needs a warning. */
+[data-theme='phosphor'] {
+  --font: 'VT323', 'Consolas', monospace;
+  --font-height: 0.53;
+
+  --bg: #020a04;
+  --plate: #04130a;
+  --well: #010603;
+  --edge: #0f5a2c;
+  --bevel: transparent;
+  --line: #1c8a4657;
+  --line-strong: #39ff88b3;
+  --scrim: #000802d1;
+  --page: radial-gradient(100% 100% at 50% 50%, #0a3a1c80, transparent 82%);
+
+  --tint: #39ff881f;
+  --tint-strong: #39ff8859;
+  --dots: #39ff8829;
+  --thumb: #12693a;
+  --groove-shade: transparent;
+  --groove-light: transparent;
+  --recess: transparent;
+
+  --text: #7dffb0;
+  --text-soft: #35c670;
+  --text-faint: #1f8248;
+  --groove: #27a35b;
+
+  --led: #a8ffcb;
+  --led-off: #0d3a20;
+  --ember: #ffb000;
+
+  --importance-1: #1b6d3b;
+  --importance-2: #26984f;
+  --importance-3: #35c670;
+  --importance-4: #6bffa4;
+  --importance-5: #e2ffee;
+  --impedance-1: #2fd673;
+  --impedance-2: #9be04a;
+  --impedance-3: #ffd000;
+  --impedance-4: #ff9500;
+  --impedance-5: #ff4a2a;
+  --scale-1: #1b6d3b;
+  --scale-2: #26984f;
+  --scale-3: #35c670;
+  --scale-4: #6bffa4;
+  --scale-5: #e2ffee;
+
+  --coin: #ffc400;
+  --gold: #ffc400;
+  --gem: #5cf5ff;
+  --pearl: #e2ffee;
+  --danger: #ff5a3c;
+
+  --status-todo: #35c670;
+  --status-blocked: #ff5a3c;
+  --status-in-progress: #ffc400;
+  --status-done: #7dffb0;
+  --status-indefinite: #5cf5ff;
+
+  --branch-1: #39ff88;
+  --branch-2: #ffc400;
+  --branch-3: #5cf5ff;
+  --branch-4: #b7f34d;
+  --branch-5: #ff8a4a;
+  --branch-6: #c5ffe0;
+
+  --radius-s: 0px;
+  --radius-m: 0px;
+  --radius-l: 0px;
+  --radius-xl: 0px;
+
+  --shadow-well: inset 0 0 22px #0f5a2c40;
+  --shadow-plate: none;
+  --shadow-lifted: 0 0 0 1px #39ff88, 0 0 34px #39ff8847;
+  --shadow-tilted: 0 0 22px #39ff884d;
+  --shadow-icon: 0 0 5px currentColor;
+
+  --hall-wall: #1c5a36;
+  --hall-stone: #123c24;
+  --hall-air: #010603;
+  --hall-lamp: #a6ffc9;
+  --hall-strip: #39ff88;
+}
+
+[data-theme='phosphor'] body {
+  font-variant-ligatures: none;
+  text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
+}
+
+/* The gaps between the lines the beam draws. */
+[data-theme='phosphor'] body::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  pointer-events: none;
+  background: repeating-linear-gradient(#0000 0 2px, #00000052 2px 3px);
+  will-change: transform;
+}

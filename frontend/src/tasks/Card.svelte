@@ -65,7 +65,7 @@
 
   .arena ~ .title,
   .arena ~ .foot {
-    text-shadow: 0 1px 3px var(--edge), 0 0 8px var(--edge);
+    text-shadow: 0 1px 3px var(--halo), 0 0 8px var(--halo);
   }
 
   .gains {
@@ -144,7 +144,7 @@
   .shine-3 {
     --deep: color-mix(in srgb, var(--coin) 68%, #3a2300);
     --sheen-base: linear-gradient(105deg, var(--deep), var(--coin) 28% 66%, var(--deep));
-    --sheen-bright: color-mix(in srgb, var(--coin) 22%, #fff);
+    --sheen-bright: var(--coin-shine);
     text-shadow: none;
   }
 
@@ -193,6 +193,8 @@
 
   /* 500 and up: a plaque of molten gold. */
   .shine-3 {
+    --coin: var(--gold);
+    --sheen-bright: color-mix(in srgb, var(--gold) 22%, #fff);
     margin: -5px -6px -5px 0;
     padding: 5px 9px 5px 8px;
     font-size: 17px;
@@ -390,7 +392,7 @@
   }
 
   .defeated {
-    filter: grayscale(0.75) brightness(0.7);
+    filter: var(--defeated);
   }
 
   .defeated .foil {

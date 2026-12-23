@@ -1,0 +1,68 @@
+/* A forge at night: black iron, lit from below by the coals. */
+[data-theme='ember'] {
+  --bg: #17110f;
+  --plate: #211816;
+  --well: #110b0a;
+  --edge: #070403;
+  --bevel: #ffb18a24;
+  --line: #ff9b6a1f;
+  --line-strong: #ff9b6a5c;
+  --scrim: #0b0504c4;
+  --page: radial-gradient(120% 62% at 50% 118%, #ff5a1f66, #b4310d2e 45%, transparent 78%);
+
+  --tint: #ff9b6a17;
+  --tint-strong: #ff7a4552;
+  --dots: #ff9b6a26;
+  --thumb: #4a2a20;
+  --groove-light: #ffb18a2e;
+
+  --text: #fbeee6;
+  --text-soft: #c2a295;
+  --text-faint: #86685c;
+  --groove: #7a5447;
+
+  --led: #ffb36b;
+  --led-off: #3d2923;
+  --ember: #ffd15c;
+
+  --importance-1: #7c5b50;
+  --importance-2: #a8745f;
+  --importance-3: #d39372;
+  --importance-4: #f6bb8c;
+  --importance-5: #fff0d6;
+  --impedance-1: #ffd15c;
+  --impedance-2: #ffac40;
+  --impedance-3: #ff8330;
+  --impedance-4: #ff5727;
+  --impedance-5: #ff2a1c;
+  --scale-1: #7a4a2c;
+  --scale-2: #a06233;
+  --scale-3: #c67c3a;
+  --scale-4: #e59a47;
+  --scale-5: #ffbd5c;
+
+  --coin: #ffc552;
+  --gold: #ffc552;
+  --pearl: #f7ddd3;
+
+  --status-todo: #c2a295;
+  --status-blocked: #ff5a4d;
+  --status-in-progress: #ff9b45;
+  --status-done: #c9d455;
+  --status-indefinite: #f0a8c0;
+
+  --branch-1: #ff9b45;
+  --branch-2: #ff6a5a;
+  --branch-3: #ffd15c;
+  --branch-4: #f0a8c0;
+  --branch-5: #c9d455;
+  --branch-6: #d99a7a;
+
+  --shadow-well: inset 0 2px 7px #000000b8, inset 0 -12px 26px -18px #ff5a1f73, 0 1px 0 var(--bevel);
+
+  --hall-wall: #5a3d32;
+  --hall-stone: #3f2c26;
+  --hall-air: #0d0605;
+  --hall-lamp: #ffc794;
+  --hall-strip: #ff7a35;
+}

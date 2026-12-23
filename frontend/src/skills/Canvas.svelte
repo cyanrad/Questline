@@ -140,7 +140,7 @@
     }}
     onmoveend={(_, viewport) => (tree.viewport = viewport)}
   >
-    <Background variant={BackgroundVariant.Dots} gap={24} size={1.4} bgColor="transparent" patternColor="#ffffff14" />
+    <Background variant={BackgroundVariant.Dots} gap={24} size={1.4} bgColor="transparent" patternColor="var(--dots)" />
   </SvelteFlow>
 
   {#if loose}

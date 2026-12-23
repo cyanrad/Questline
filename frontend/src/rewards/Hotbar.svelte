@@ -154,7 +154,7 @@
 
   .slot > :global(svg) {
     position: relative;
-    filter: drop-shadow(0 2px 3px #000a);
+    filter: drop-shadow(var(--shadow-icon));
   }
 
   .slot:global(.landed) > :global(svg) {
@@ -166,7 +166,7 @@
     right: 4px;
     bottom: 4px;
     padding: 3px 4px 4px;
-    border-radius: 4px;
+    border-radius: calc(var(--radius-s) / 2);
     background: color-mix(in srgb, var(--well) 82%, transparent);
   }
 

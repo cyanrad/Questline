@@ -24,7 +24,7 @@
     canvas.width = width * ratio;
     canvas.height = height * ratio;
     const g = canvas.getContext('2d')!;
-    const color = getComputedStyle(document.documentElement).getPropertyValue('--gem').trim();
+    const color = getComputedStyle(canvas).getPropertyValue('--gem').trim();
     const particles = new Particles();
     const [x, y] = [width / 2, height * 0.42];
     const start = performance.now();
@@ -60,7 +60,7 @@
   });
 </script>
 
-<div class={['grand', { leaving }]} role="status" aria-label="Bought {purchase.title}">
+<div class={['grand limelight', { leaving }]} role="status" aria-label="Bought {purchase.title}">
   <i class="rays"></i>
   <canvas bind:this={canvas}></canvas>
   <div class="item">

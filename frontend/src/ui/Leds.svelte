@@ -19,7 +19,7 @@
     height: 5px;
     border-radius: 50%;
     background: var(--led-off);
-    box-shadow: inset 0 1px 1px #000000b3;
+    box-shadow: inset 0 1px 1px var(--recess);
   }
 
   .on {

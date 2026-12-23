@@ -46,8 +46,8 @@
   }
 
   .body {
-    background: var(--bg);
-    border-radius: 16px;
+    background: var(--panel);
+    border-radius: var(--radius-xl);
     box-shadow: var(--shadow-lifted);
   }
 

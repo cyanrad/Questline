@@ -179,7 +179,7 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     border-radius: 99px;
-    background: #ffffff12;
+    background: var(--tint);
     color: var(--text-soft);
     font-size: 13px;
   }

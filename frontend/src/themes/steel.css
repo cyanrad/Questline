@@ -1,19 +1,42 @@
 /* Steel is the default theme and defines every token. Other themes override what they change
-   under their own [data-theme] selector, so a theme can be one color or a complete transformation. */
-:root {
+   under their own [data-theme] selector, so a theme can be one color or a complete transformation.
+   Shows of rewards are always lit for the dark, so a light theme leaves the limelight alone. */
+:root,
+[data-theme='steel'],
+[data-theme='parchment'] .limelight {
   color-scheme: dark;
 
   --font: 'Space Grotesk Variable', system-ui, sans-serif;
+  /* The height of lowercase letters. It keeps every font the same size to the eye. */
+  --font-height: none;
 
   /* Metal: a plate with wells carved into it. */
   --bg: #18181b;
   --plate: #1d1d21;
   --well: #131316;
+  /* What popups are made of. */
+  --panel: var(--bg);
   --edge: #09090b;
   --bevel: #ffffff17;
   --line: #ffffff14;
   --line-strong: #ffffff38;
   --scrim: #09090bbd;
+  /* Drawn over the bare background. */
+  --page: none;
+
+  /* Highlights laid over whatever is below: a hovered row, a selection. */
+  --tint: #ffffff12;
+  --tint-strong: #ffffff2e;
+  --dots: #ffffff17;
+  --thumb: #2e2e34;
+  /* Behind words that are written over a picture. */
+  --halo: var(--edge);
+  /* What the shadow of a pixel digit fades into. */
+  --pixel-shade: #000;
+  /* The far and near edge of a groove, and the shade inside a small recess. */
+  --groove-shade: #000000f2;
+  --groove-light: #ffffff33;
+  --recess: #000000b8;
 
   --text: #f4f4f5;
   --text-soft: #a1a1aa;
@@ -43,6 +66,11 @@
   --scale-5: #6fc7ee;
 
   --coin: #e6c069;
+  /* Coins on their own dark plaque. */
+  --gold: #e6c069;
+  /* The light that runs over something valuable. */
+  --shine: #fff;
+  --coin-shine: color-mix(in srgb, var(--coin) 22%, #fff);
   --gem: #6fc7ee;
   --pearl: #e4d8f2;
   --danger: #f87171;
@@ -67,14 +95,26 @@
   --boss-demon: #e0243c;
   --boss-elder: #3fae8f;
   --boss-king: #e3b341;
+  /* How a boss looks once it has been beaten. */
+  --defeated: grayscale(0.75) brightness(0.7);
 
   --radius-s: 7px;
   --radius-m: 10px;
   --radius-l: 14px;
+  --radius-xl: 16px;
 
   --shadow-well: inset 0 2px 5px #0000008c, 0 1px 0 var(--bevel);
   --shadow-plate: 0 2px 6px #00000052;
   --shadow-lifted: 0 18px 40px #000000a6, 0 0 0 1px var(--line-strong);
+  --shadow-tilted: 0 12px 28px #0000008c;
+  --shadow-icon: 0 3px 6px #0009;
+
+  /* The gallery: its walls, stands, the air between them, and the light. */
+  --hall-wall: #4c4c56;
+  --hall-stone: #3a3a42;
+  --hall-air: #08080a;
+  --hall-lamp: #fff1dc;
+  --hall-strip: #d9dbe6;
 
   --quick: 140ms ease;
   --board-gap: 14px;

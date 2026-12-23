@@ -39,6 +39,6 @@
   }
 
   button:hover {
-    background: #ffffff0d;
+    background: var(--tint);
   }
 </style>
