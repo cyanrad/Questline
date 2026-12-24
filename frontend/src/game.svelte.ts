@@ -266,6 +266,28 @@ class Game {
     return project;
   }
 
+  /** Moves a project's card. */
+  async moveProject(project: Project, status: ProjectStatus): Promise<void> {
+    if (project.status === status) return;
+    if (!project.scale) {
+      // Without a scale it has no end, so it can only be Indefinite. Moving it asks for one.
+      this.editingProject = { ...project, status, scale: 3 };
+      return;
+    }
+    // Show the move at once; the reply replaces this guess.
+    const put = (p: Project) => (this.projects = [...this.projects.filter((o) => o.id !== p.id), p]);
+    put({ ...project, status });
+    await this.attempt(async () => {
+      const { title, description, importance, scale, vertical } = project;
+      try {
+        await this.saveProject(project.id, { title, description, importance, scale, status, vertical });
+      } catch (e) {
+        put(project);
+        throw e;
+      }
+    });
+  }
+
   async removeProject(id: number): Promise<void> {
     await Projects.Delete(id);
     this.projects = this.projects.filter((p) => p.id !== id);
