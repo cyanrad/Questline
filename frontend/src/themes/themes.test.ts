@@ -17,3 +17,12 @@ test('every theme for sale has a stylesheet that is loaded, and only sets tokens
     for (const [, token] of css.matchAll(/(--[\w-]+):/g)) assert.ok(known.has(token), `${theme} sets ${token}`);
   }
 });
+
+test('every color a skill can be given exists in every theme', () => {
+  const colors = [...read('../../../core/tags/tags.go').matchAll(/^\t\w+ +Color = "(\w+)"/gm)].map((m) => m[1]);
+  assert.equal(colors.length, 12);
+  for (const theme of ['steel', 'ember', 'atlas', 'abyss', 'phosphor', 'overworld']) {
+    const css = read(`./${theme}.css`);
+    for (const color of colors) assert.match(css, new RegExp(`--skill-${color}: #`), `${theme} has no ${color}`);
+  }
+});

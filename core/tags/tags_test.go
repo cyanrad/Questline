@@ -102,11 +102,11 @@ func TestNames(t *testing.T) {
 	a := add("Go", nil)
 	add("Rust", nil)
 	for name, want := range map[string]error{"  ": ErrName, "rust": ErrTaken, strings.Repeat("é", 41): ErrLongName} {
-		if _, err := s.Update(t.Context(), a.ID, name, nil); !errors.Is(err, want) {
+		if _, err := s.Update(t.Context(), a.ID, name, nil, ""); !errors.Is(err, want) {
 			t.Errorf("renaming to %q gave %v, want %v", name, err, want)
 		}
 	}
-	if got, err := s.Update(t.Context(), a.ID, "GO", nil); err != nil || got.Name != "GO" {
+	if got, err := s.Update(t.Context(), a.ID, "GO", nil, ""); err != nil || got.Name != "GO" {
 		t.Errorf("changing only case gave %+v, %v", got, err)
 	}
 	if _, err := s.Place(t.Context(), a.ID, math.NaN(), 0); !errors.Is(err, ErrPosition) {
@@ -240,7 +240,7 @@ func TestSkillsBeyondTheFreeOnesCostPearls(t *testing.T) {
 		t.Errorf("%d pearls are left", got)
 	}
 	// Changing one is free, and so is one that takes the place of another among the first ten.
-	if _, err := s.Update(t.Context(), last.ID, "Renamed", nil); err != nil {
+	if _, err := s.Update(t.Context(), last.ID, "Renamed", nil, ""); err != nil {
 		t.Fatal(err)
 	}
 	for _, tag := range []int64{last.ID, last.ID - 1} {
@@ -254,5 +254,34 @@ func TestSkillsBeyondTheFreeOnesCostPearls(t *testing.T) {
 	}
 	if _, err := s.db.Exec(`UPDATE awards SET reversed_at = 1 WHERE source_type = 'skill'`); err == nil {
 		t.Error("a skill could be refunded")
+	}
+}
+
+func TestColors(t *testing.T) {
+	s, create := setup(t)
+	tag := create("Go", nil)
+	if tag.Color != "" {
+		t.Errorf("a new skill is %q", tag.Color)
+	}
+	// The database knows the same colors as the code.
+	for _, color := range append(slices.Clone(colors), "") {
+		got, err := s.Update(t.Context(), tag.ID, "Go", nil, color)
+		if err != nil || got.Color != color {
+			t.Errorf("coloring it %q gave %q, %v", color, got.Color, err)
+		}
+	}
+	if _, err := s.Update(t.Context(), tag.ID, "Go", nil, "mauve"); !errors.Is(err, ErrColor) {
+		t.Errorf("an unknown color gave %v", err)
+	}
+	if _, err := s.db.Exec(`UPDATE tags SET color = 'red;x'`); err == nil {
+		t.Error("raw SQL could make up a color")
+	}
+	// Moving it elsewhere keeps its color.
+	if _, err := s.Update(t.Context(), tag.ID, "Go", nil, Teal); err != nil {
+		t.Fatal(err)
+	}
+	parent := create("Code", nil)
+	if got, err := s.Reparent(t.Context(), tag.ID, &parent.ID); err != nil || got.Color != Teal {
+		t.Errorf("after moving it is %q (%v)", got.Color, err)
 	}
 }

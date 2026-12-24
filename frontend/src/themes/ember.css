@@ -71,6 +71,19 @@
   --branch-5: #e0675a;
   --branch-6: #a9b0c4;
 
+  --skill-red: #e0574a;
+  --skill-orange: #f0923e;
+  --skill-yellow: #f0cd74;
+  --skill-lime: #bcc45f;
+  --skill-green: #86b36a;
+  --skill-teal: #6fb3a6;
+  --skill-sky: #8cc0de;
+  --skill-blue: #7f9fe0;
+  --skill-violet: #a98fd6;
+  --skill-magenta: #c97fc0;
+  --skill-pink: #e28a9c;
+  --skill-silver: #c9c4bc;
+
   --radius-s: 4px;
   --radius-m: 5px;
   --radius-l: 7px;

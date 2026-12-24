@@ -5,7 +5,7 @@ import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
-import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
+import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
 import { Home, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
@@ -302,9 +302,9 @@ class Game {
     await this.#refresh();
   }
 
-  /** Saves a skill's name and parent. What tasks would level up can change with it. */
-  async saveTag(id: number, name: string, parentId: number | null): Promise<void> {
-    this.putTag(await Tags.Update(id, name, parentId));
+  /** Saves a skill's name, parent and color. What tasks would level up can change with it. */
+  async saveTag(id: number, name: string, parentId: number | null, color: Color): Promise<void> {
+    this.putTag(await Tags.Update(id, name, parentId, color));
     await this.#refresh();
   }
 

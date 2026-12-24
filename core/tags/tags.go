@@ -31,8 +31,29 @@ var (
 	ErrTaken    = errors.New("there is already a skill with this name")
 	ErrCycle    = errors.New("a skill can't grow from itself or from one of its own branches")
 	ErrPosition = errors.New("a skill needs a position")
+	ErrColor    = errors.New("there is no such color")
 	ErrOrphans  = errors.New("choose where every sub-skill goes first")
 )
+
+// Color is one the user chose for a skill. What it looks like is up to the theme.
+type Color string
+
+const (
+	Red     Color = "red"
+	Orange  Color = "orange"
+	Yellow  Color = "yellow"
+	Lime    Color = "lime"
+	Green   Color = "green"
+	Teal    Color = "teal"
+	Sky     Color = "sky"
+	Blue    Color = "blue"
+	Violet  Color = "violet"
+	Magenta Color = "magenta"
+	Pink    Color = "pink"
+	Silver  Color = "silver"
+)
+
+var colors = []Color{Red, Orange, Yellow, Lime, Green, Teal, Sky, Blue, Violet, Magenta, Pink, Silver}
 
 type Tag struct {
 	ID       int64   `json:"id"`
@@ -40,6 +61,8 @@ type Tag struct {
 	ParentID *int64  `json:"parentId"`
 	X        float64 `json:"x"`
 	Y        float64 `json:"y"`
+	// Color is empty until one is chosen. The skill then takes after its parent, or gets one by its place among the roots.
+	Color Color `json:"color"`
 	// Gained is how many levels it went up since the user last saw them.
 	Gained int `json:"gained"`
 	// Level, and progress toward the next one in thousandths of XP.
@@ -123,8 +146,11 @@ func add(ctx context.Context, tx *sql.Tx, name string, parentID *int64, x, y flo
 	return id, err
 }
 
-// Update renames a skill and moves it, with its branches, under another parent.
-func (s *Service) Update(ctx context.Context, id int64, name string, parentID *int64) (Tag, error) {
+// Update renames and colors a skill, and moves it, with its branches, under another parent.
+func (s *Service) Update(ctx context.Context, id int64, name string, parentID *int64, color Color) (Tag, error) {
+	if color != "" && !slices.Contains(colors, color) {
+		return Tag{}, ErrColor
+	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
 		name, err := checkName(ctx, tx, id, name)
 		if err != nil {
@@ -133,7 +159,7 @@ func (s *Service) Update(ctx context.Context, id int64, name string, parentID *i
 		if err := checkParent(ctx, tx, id, parentID); err != nil {
 			return 0, err
 		}
-		return id, set(ctx, tx, id, `name = ?, parent_id = ?, updated_at = ?`, name, parentID, now)
+		return id, set(ctx, tx, id, `name = ?, parent_id = ?, color = ?, updated_at = ?`, name, parentID, color, now)
 	})
 }
 
@@ -385,7 +411,7 @@ func checkParent(ctx context.Context, tx *sql.Tx, id int64, parentID *int64) err
 
 func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Tag, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT t.id, t.name, t.parent_id, t.x, t.y, t.seen_level, coalesce(sum(l.amount), 0)
+		SELECT t.id, t.name, t.parent_id, t.x, t.y, t.color, t.seen_level, coalesce(sum(l.amount), 0)
 		FROM tags t LEFT JOIN ledger l ON l.tag_id = t.id AND l.currency = 'xp'
 		`+where+` GROUP BY t.id ORDER BY t.name`, args...)
 	if err != nil {
@@ -397,7 +423,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		var t Tag
 		var seen int
 		var xp int64
-		if err := rows.Scan(&t.ID, &t.Name, &t.ParentID, &t.X, &t.Y, &seen, &xp); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.ParentID, &t.X, &t.Y, &t.Color, &seen, &xp); err != nil {
 			return nil, err
 		}
 		t.Progress = config.LevelFor(xp)

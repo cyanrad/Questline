@@ -31,9 +31,17 @@ class Tree {
     return new Map(roots.map((t, i) => [t.id, `var(--branch-${(i % BRANCH_COLORS) + 1})`]));
   });
 
+  /** A skill's own color, or that of the nearest ancestor that has one, or the one its root got by itself. */
   toneOf(id: number | null): string {
-    const root = id === null ? undefined : lineage(game.tags, id).at(-1);
-    return (root && this.#tones.get(root.id)) ?? 'var(--text-soft)';
+    const line = id === null ? [] : lineage(game.tags, id);
+    const colored = line.find((t) => t.color);
+    if (colored) return `var(--skill-${colored.color})`;
+    return this.#tones.get(line.at(-1)?.id ?? 0) ?? 'var(--text-soft)';
+  }
+
+  /** The color a skill has under a parent, or as a root, as long as it isn't given one. */
+  autoToneOf(id: number, parentId: number | null): string {
+    return parentId === null ? (this.#tones.get(id) ?? 'var(--text-soft)') : this.toneOf(parentId);
   }
 
   /** Whether the skill being moved could grow from this one. Go has the final say. */

@@ -103,8 +103,8 @@ func (s *Tags) Create(ctx context.Context, name string, parentID *int64, x, y fl
 	return s.core.Tags.Create(ctx, name, parentID, x, y)
 }
 
-func (s *Tags) Update(ctx context.Context, id int64, name string, parentID *int64) (tags.Tag, error) {
-	return s.core.Tags.Update(ctx, id, name, parentID)
+func (s *Tags) Update(ctx context.Context, id int64, name string, parentID *int64, color tags.Color) (tags.Tag, error) {
+	return s.core.Tags.Update(ctx, id, name, parentID, color)
 }
 
 func (s *Tags) Detail(ctx context.Context, id int64) (tags.Detail, error) {
