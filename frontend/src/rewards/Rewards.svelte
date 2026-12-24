@@ -93,13 +93,18 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: 22px;
-    padding: 12px 20px 22px;
+    gap: var(--between);
+    padding: 12px 20px 20px;
+    container-type: size;
+    --between: 20px;
   }
 
   section {
+    /* One row of each currency always fits. A card is 256 units high, and everything on it is measured in them. */
+    --row: clamp(150px, (100cqh - var(--between)) / 2, 330px);
+    --unit: calc(var(--row) / 256);
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(168 * var(--unit)), 1fr));
     gap: var(--board-gap);
   }
 
@@ -109,7 +114,7 @@
     align-items: center;
     justify-content: center;
     gap: 14px;
-    min-height: 256px;
+    min-height: var(--row);
     border-radius: var(--radius-l);
     background: var(--well);
     border: 1px solid var(--edge);

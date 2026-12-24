@@ -90,9 +90,9 @@
     flex-direction: column;
     align-items: center;
     width: 100%;
-    height: 100%;
-    min-height: 254px;
-    padding: 20px 14px 15px;
+    /* Its border is part of the row. */
+    height: calc(var(--row) - 2px);
+    padding: calc(20 * var(--unit)) 12px calc(15 * var(--unit));
     border-radius: inherit;
     user-select: none;
     touch-action: none;
@@ -102,8 +102,9 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 104px;
-    height: 104px;
+    flex: none;
+    width: calc(104 * var(--unit));
+    height: calc(104 * var(--unit));
     border-radius: 50%;
     background: var(--well);
     box-shadow: var(--shadow-well);
@@ -117,6 +118,8 @@
   }
 
   .socket > :global(svg:last-child) {
+    width: 56%;
+    height: 56%;
     transition: transform var(--hold) cubic-bezier(0.3, 0, 0.7, 1);
   }
 
@@ -163,7 +166,8 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    margin-top: 15px;
+    margin-top: calc(13 * var(--unit));
+    font-size: clamp(13px, 14 * var(--unit), 16px);
     font-weight: 500;
     line-height: 1.3;
     text-align: center;
@@ -181,9 +185,9 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    height: 22px;
+    height: 20px;
     margin-top: auto;
-    padding-top: 8px;
+    padding-top: calc(8 * var(--unit));
     box-sizing: content-box;
   }
 
@@ -196,7 +200,7 @@
   .lights {
     display: flex;
     gap: 4px;
-    margin-top: 11px;
+    margin-top: calc(10 * var(--unit));
   }
 
   .lights i {
@@ -209,6 +213,20 @@
   .lights .on {
     background: var(--tone);
     box-shadow: 0 0 4px color-mix(in srgb, var(--tone) 65%, transparent);
+  }
+
+  /* Low cards have room for one line. The whole title is in the tooltip. */
+  @container (max-height: 475px) {
+    .title {
+      -webkit-line-clamp: 1;
+      line-clamp: 1;
+    }
+  }
+
+  @container (max-height: 380px) {
+    .lights {
+      display: none;
+    }
   }
 
   .corner {

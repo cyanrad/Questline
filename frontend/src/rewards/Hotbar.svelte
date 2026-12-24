@@ -98,6 +98,7 @@
 
 <style>
   .bar {
+    --slot: clamp(36px, min(8.3vw, 9vh), 54px);
     flex: none;
     position: relative;
     display: flex;
@@ -106,7 +107,7 @@
     gap: 5px;
     width: fit-content;
     max-width: calc(100% - 40px);
-    margin: 0 auto 18px;
+    margin: 0 auto clamp(10px, 2.6vh, 18px);
     padding: 7px 44px 7px 7px;
     border-radius: var(--radius-l);
     background: var(--plate);
@@ -118,8 +119,8 @@
     position: relative;
     display: grid;
     place-items: center;
-    width: 54px;
-    height: 54px;
+    width: var(--slot);
+    height: var(--slot);
     color: var(--tone);
     user-select: none;
   }
@@ -154,6 +155,8 @@
 
   .slot > :global(svg) {
     position: relative;
+    width: 63%;
+    height: 63%;
     filter: drop-shadow(var(--shadow-icon));
   }
 
