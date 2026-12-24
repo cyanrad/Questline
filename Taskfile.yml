@@ -70,9 +70,8 @@ tasks:
   check:
     summary: Runs every test and static check
     deps:
-      - install:frontend
-      - generate:bindings
-      - generate:art
+      # The app embeds the built frontend, so Go can't look at it before there is one.
+      - build:frontend
     cmds:
       - go vet ./...
       - go test ./...
