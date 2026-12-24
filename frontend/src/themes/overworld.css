@@ -1,7 +1,8 @@
-/* Blocks. Stone panels with a hard light from the top left, on dirt. */
+/* Blocks. Stone panels with a hard light from the top left, set into dirt with grass growing on it. */
 [data-theme='overworld'] {
   --font: 'Monocraft', 'Consolas', monospace;
   --font-height: 0.486;
+  --title-weight: 400;
 
   --bg: #33251b;
   --plate: #5b5b5b;
@@ -12,8 +13,8 @@
   --line: #00000059;
   --line-strong: #ffffff;
   --scrim: #0f0a06c9;
-  /* Every pixel of the tile is four on the screen. */
-  --page: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAA3UlEQVR4nGWSsQoEIQxE8w8WFmksVhEMYrHd/v9/Hctb5rw9CKJxMs4k2tl8HX62O64oUXKUfEVhXz1VT1eUszlHq57O5tVTlLwO1906HHT1tI6bFC6DiRfYAL2i6GXouDWynCHjQqsCLQZCAl6Vu+CvJB6RemTM0YHKLmoNQwQ1e4BTx348aCPfZLSi2f7JZIY8Bap/JM3RkQQOY2oU9M/gAAkaJc/R5+ia18u6vcjURFbRabKmhgpKBqLdPfZs/wKvhu55qbI5OgL0VfVzmZ0EU/bTViSB24v3Fn8AkatsWfUhCgMAAAAASUVORK5CYII=') 0 0 / 64px;
+  /* Every pixel of a tile is four on the screen. */
+  --page: url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAAAZElEQVR4nGPImGf3P6LHDIy9qvTgGCYOosvWeGCogckxgCRhAiAaxEfWBBODiYPEYHyQHAMIWCWp/QdhEBskAWLDaGQ5sI1Q9SA23ABkALIBpghdDlkMZgmGAdg04gKkqB3EAAAeUmoMv329+QAAAABJRU5ErkJggg==') 0 0 / 64px 32px repeat-x, url('data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAIAAACQkWg2AAAA3UlEQVR4nGWSsQoEIQxE8w8WFmksVhEMYrHd/v9/Hctb5rw9CKJxMs4k2tl8HX62O64oUXKUfEVhXz1VT1eUszlHq57O5tVTlLwO1906HHT1tI6bFC6DiRfYAL2i6GXouDWynCHjQqsCLQZCAl6Vu+CvJB6RemTM0YHKLmoNQwQ1e4BTx348aCPfZLSi2f7JZIY8Bap/JM3RkQQOY2oU9M/gAAkaJc/R5+ia18u6vcjURFbRabKmhgpKBqLdPfZs/wKvhu55qbI5OgL0VfVzmZ0EU/bTViSB24v3Fn8AkatsWfUhCgMAAAAASUVORK5CYII=') 0 0 / 64px;
 
   --tint: #ffffff24;
   --tint-strong: #7dc34f80;
@@ -77,15 +78,25 @@
   --shadow-lifted: inset 3px 3px 0 #ffffff47, inset -3px -3px 0 #00000059, 0 0 0 3px #161616, 0 14px 0 3px #00000040;
   --shadow-tilted: inset 3px 3px 0 #ffffff47, inset -3px -3px 0 #00000059, 0 12px 0 #00000040;
   --shadow-icon: 3px 3px 0 #0006;
-
-  --hall-wall: #7b7b7b;
-  --hall-stone: #6b5138;
-  --hall-air: #0b0f16;
-  --hall-lamp: #ffe9b8;
-  --hall-strip: #ffcf5a;
 }
 
 /* Its letters are drawn on a grid, and joining two of them would fall between the pixels. */
 [data-theme='overworld'] body {
   font-variant-ligatures: none;
+  text-shadow: 1.5px 1.5px 0 #0000008c;
+}
+
+/* The white frame around whatever is about to be picked. */
+[data-theme='overworld'] .card:not(.boss):is(:hover, :focus-visible) {
+  outline: 2px solid #ffffff;
+  outline-offset: -1px;
+}
+
+/* Only the ground is made of large pixels. */
+[data-theme='overworld'] #app {
+  image-rendering: pixelated;
+}
+
+[data-theme='overworld'] #app > * {
+  image-rendering: auto;
 }

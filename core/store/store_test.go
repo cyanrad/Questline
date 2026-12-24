@@ -1,6 +1,7 @@
 package store
 
 import (
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -135,5 +136,57 @@ func TestMigrationCanRebuildReferencedTables(t *testing.T) {
 		if _, err := conn.ExecContext(ctx, "INSERT INTO child VALUES (9, 99)"); err == nil {
 			t.Fatal("foreign keys are off after a migration")
 		}
+	}
+}
+
+func TestMovingFromTheGalleryRefundsWhatIsGone(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+	all, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := fstest.MapFS{}
+	names, _ := fs.Glob(all, "*.sql")
+	for _, name := range names[:5] {
+		raw, err := fs.ReadFile(all, name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		old[name] = &fstest.MapFile{Data: raw}
+	}
+	s, err := open(ctx, path, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.Exec(`
+		INSERT INTO unlocks (id, kind, item, price, position, bought_at) VALUES (1, 'theme', 'parchment', 6, NULL, 0), (2, 'artifact', 'hydra', 12, 0, 0), (3, 'title', 'adept', 2, NULL, 0);
+		INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (1, 'project', 1, 0), (2, 'unlock', 1, 0), (3, 'unlock', 2, 0), (4, 'unlock', 3, 0);
+		INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (1, 'pearl', 30, 0), (2, 'pearl', -6, 0), (3, 'pearl', -12, 0), (4, 'pearl', -2, 0);
+		INSERT INTO tags (id, name, created_at, updated_at) VALUES (1, 'Chess', 0, 0);
+		INSERT INTO pursuits (kind, name, price, tag_id, started_at) VALUES ('hobby', 'Chess', 2, 1, unixepoch() * 1000);
+		INSERT INTO settings (key, value) VALUES ('ui', '{"theme":"parchment","sort":{"todo":"coins"}}');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var pearls, unlocks, pursuits int
+	var item, theme string
+	err = s.QueryRow(`SELECT (SELECT sum(amount) FROM ledger), (SELECT count(*) FROM unlocks), (SELECT count(*) FROM pursuits),
+		(SELECT item FROM unlocks), (SELECT json_extract(value, '$.theme') FROM settings)`).Scan(&pearls, &unlocks, &pursuits, &item, &theme)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pearls != 24 || unlocks != 1 || pursuits != 1 || item != "atlas" || theme != "atlas" {
+		t.Errorf("%d pearls, %d unlocks, %d pursuits, owns %s, uses %s", pearls, unlocks, pursuits, item, theme)
+	}
+	// A number the ledger knows is never used again, or the next purchase couldn't be paid for.
+	var id int
+	if err := s.QueryRow(`INSERT INTO unlocks (kind, item, price, bought_at) VALUES ('room', 'kitchen', 25, 0) RETURNING id`).Scan(&id); err != nil || id != 4 {
+		t.Errorf("the next unlock is number %d (%v)", id, err)
 	}
 }

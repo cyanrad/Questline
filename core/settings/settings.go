@@ -23,7 +23,7 @@ const DefaultTheme = "steel"
 type UI struct {
 	Theme  string            `json:"theme"`
 	Layout string            `json:"layout"`
-	Title  string            `json:"title"` // The title being worn, or none.
+	Medal  string            `json:"medal"` // The medal being worn, or none.
 	Sort   map[string]string `json:"sort"`  // Task status to sort key.
 }
 

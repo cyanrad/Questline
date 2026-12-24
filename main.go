@@ -4,9 +4,11 @@ import (
 	"context"
 	"embed"
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"questline/core"
 	"questline/platform"
@@ -36,6 +38,7 @@ func run() error {
 	ctx := context.Background()
 	var app *application.App
 	var window *application.WebviewWindow
+	var c *core.Core
 
 	show := func() {
 		if window == nil {
@@ -57,7 +60,7 @@ func run() error {
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets)},
+		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: serveArt(func() *core.Core { return c })},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               instanceID,
 			OnSecondInstanceLaunch: func(application.SecondInstanceData) { show() },
@@ -69,7 +72,7 @@ func run() error {
 		},
 	})
 
-	c, err := core.Open(ctx, filepath.Join(folder, "questline.db"), func(name string, data any) {
+	c, err = core.Open(ctx, filepath.Join(folder, "questline.db"), func(name string, data any) {
 		app.Event.Emit(name, data)
 	})
 	if err != nil {
@@ -122,6 +125,23 @@ func run() error {
 	tray.OnClick(show)
 
 	return app.Run()
+}
+
+// serveArt answers for the pictures of the home. They come from the core, because what is in the catalog may
+// one day be made while the app is running. The core isn't open yet when the app is put together.
+func serveArt(c func() *core.Core) application.Middleware {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			name, ok := strings.CutPrefix(r.URL.Path, "/art/")
+			if !ok || c() == nil {
+				next.ServeHTTP(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", "image/webp")
+			w.Header().Set("Cache-Control", "private, max-age=600")
+			http.ServeFileFS(w, r, c().Home.Art(), name)
+		})
+	}
 }
 
 func dataFolder() (string, error) {

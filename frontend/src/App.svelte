@@ -2,6 +2,8 @@
   import { onMount } from 'svelte';
   import { game, type Page } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
+  import { preload } from './home/art.js';
+  import Home from './home/Home.svelte';
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
   import Projects from './projects/Projects.svelte';
@@ -15,14 +17,23 @@
 
   const PAGE_KEYS: [key: string, page: Page][] = [
     ['t', 'tasks'],
-    ['h', 'tasks'],
     ['p', 'projects'],
     ['l', 'skills'],
     ['r', 'rewards'],
-    ['g', 'gallery'],
+    ['h', 'home'],
   ];
 
   onMount(() => game.start());
+
+  // The pictures of the first room are ready before anybody opens the door to it.
+  $effect(() => {
+    if (!game.ready) return;
+    const idle = requestIdleCallback(() => {
+      const room = game.home?.rooms?.[0];
+      if (room) preload(room.key, game.home?.furniture ?? []);
+    });
+    return () => cancelIdleCallback(idle);
+  });
 
   let app: HTMLElement;
   const shake = (x: number, y: number, zoom = 1): void => {
@@ -58,9 +69,8 @@
       <SkillTree {shake} />
     {:else if game.page === 'rewards'}
       <Rewards />
-    {:else if game.page === 'gallery'}
-      <!-- Brings a 3D engine along, which nothing else needs. -->
-      {#await import('./gallery/Gallery.svelte') then { default: Gallery }}<Gallery />{/await}
+    {:else if game.page === 'home'}
+      <Home />
     {:else if game.openProject}
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}

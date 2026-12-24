@@ -1,10 +1,15 @@
 import '@fontsource-variable/space-grotesk';
-import '@fontsource-variable/fraunces';
+import '@fontsource-variable/alegreya';
+import '@fontsource-variable/archivo/wdth.css';
+import '@fontsource-variable/jost';
+import '@fontsource/alegreya-sans/400.css';
+import '@fontsource/alegreya-sans/500.css';
+import '@fontsource/alegreya-sans/700.css';
 import '@fontsource/monocraft';
 import '@fontsource/vt323';
 import './themes/steel.css';
 import './themes/ember.css';
-import './themes/parchment.css';
+import './themes/atlas.css';
 import './themes/abyss.css';
 import './themes/phosphor.css';
 import './themes/overworld.css';

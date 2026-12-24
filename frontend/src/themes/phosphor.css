@@ -1,91 +1,116 @@
-/* A terminal from 1978. Everything is drawn by one green beam, except what needs a warning. */
+/* A terminal from 1978: one green beam that can be dim, bright or reversed, and amber for a warning.
+   Boxes are drawn with the double lines that such a machine had for them, and pointing at something reverses it. */
 [data-theme='phosphor'] {
   --font: 'VT323', 'Consolas', monospace;
   --font-height: 0.53;
+  --title-weight: 400;
 
-  --bg: #020a04;
-  --plate: #04130a;
-  --well: #010603;
-  --edge: #0f5a2c;
+  --bg: #061109;
+  --plate: #0a1a0f;
+  --well: #040c06;
+  --edge: #2f8f55;
   --bevel: transparent;
-  --line: #1c8a4657;
-  --line-strong: #39ff88b3;
-  --scrim: #000802d1;
-  --page: radial-gradient(100% 100% at 50% 50%, #0a3a1c80, transparent 82%);
+  --line: #2f8f5566;
+  --line-strong: #8df5b0;
+  --scrim: #030a05d6;
+  /* The glass bulges, so the corners fall into shade. */
+  --page: radial-gradient(90% 85% at 50% 50%, #14482773, transparent 74%), radial-gradient(130% 120% at 50% 50%, transparent 62%, #000000a6);
 
-  --tint: #39ff881f;
-  --tint-strong: #39ff8859;
-  --dots: #39ff8829;
-  --thumb: #12693a;
+  --tint: #57d98826;
+  --tint-strong: #57d98866;
+  --dots: transparent;
+  --thumb: #2f8f55;
   --groove-shade: transparent;
   --groove-light: transparent;
   --recess: transparent;
 
-  --text: #7dffb0;
-  --text-soft: #35c670;
-  --text-faint: #1f8248;
-  --groove: #27a35b;
+  --text: #98f2b4;
+  --text-soft: #57b87c;
+  --text-faint: #3a8558;
+  --groove: #45a06a;
 
-  --led: #a8ffcb;
-  --led-off: #0d3a20;
-  --ember: #ffb000;
+  --led: #d2ffe0;
+  --led-off: #143a22;
+  --ember: #f5a92c;
 
-  --importance-1: #1b6d3b;
-  --importance-2: #26984f;
-  --importance-3: #35c670;
-  --importance-4: #6bffa4;
-  --importance-5: #e2ffee;
-  --impedance-1: #2fd673;
-  --impedance-2: #9be04a;
-  --impedance-3: #ffd000;
-  --impedance-4: #ff9500;
-  --impedance-5: #ff4a2a;
-  --scale-1: #1b6d3b;
-  --scale-2: #26984f;
-  --scale-3: #35c670;
-  --scale-4: #6bffa4;
-  --scale-5: #e2ffee;
+  --importance-1: #2c6b43;
+  --importance-2: #3f925d;
+  --importance-3: #5cba7e;
+  --importance-4: #92eab0;
+  --importance-5: #effff4;
+  --impedance-1: #5cba7e;
+  --impedance-2: #a8c95c;
+  --impedance-3: #ecc548;
+  --impedance-4: #f59c2e;
+  --impedance-5: #ff6a3c;
+  --scale-1: #2c6b43;
+  --scale-2: #3f925d;
+  --scale-3: #5cba7e;
+  --scale-4: #92eab0;
+  --scale-5: #effff4;
 
-  --coin: #ffc400;
-  --gold: #ffc400;
-  --gem: #5cf5ff;
-  --pearl: #e2ffee;
-  --danger: #ff5a3c;
+  --coin: #f5bd42;
+  --gold: #f5bd42;
+  --gem: #8ae6e0;
+  --pearl: #effff4;
+  --danger: #ff7350;
 
-  --status-todo: #35c670;
-  --status-blocked: #ff5a3c;
-  --status-in-progress: #ffc400;
-  --status-done: #7dffb0;
-  --status-indefinite: #5cf5ff;
+  --status-todo: #57b87c;
+  --status-blocked: #ff7350;
+  --status-in-progress: #f5bd42;
+  --status-done: #98f2b4;
+  --status-indefinite: #8ae6e0;
 
-  --branch-1: #39ff88;
-  --branch-2: #ffc400;
-  --branch-3: #5cf5ff;
-  --branch-4: #b7f34d;
-  --branch-5: #ff8a4a;
-  --branch-6: #c5ffe0;
+  --branch-1: #98f2b4;
+  --branch-2: #f5bd42;
+  --branch-3: #8ae6e0;
+  --branch-4: #c5e07a;
+  --branch-5: #f59c6a;
+  --branch-6: #d2ffe0;
 
   --radius-s: 0px;
   --radius-m: 0px;
   --radius-l: 0px;
   --radius-xl: 0px;
 
-  --shadow-well: inset 0 0 22px #0f5a2c40;
+  --shadow-well: none;
   --shadow-plate: none;
-  --shadow-lifted: 0 0 0 1px #39ff88, 0 0 34px #39ff8847;
-  --shadow-tilted: 0 0 22px #39ff884d;
-  --shadow-icon: 0 0 5px currentColor;
-
-  --hall-wall: #1c5a36;
-  --hall-stone: #123c24;
-  --hall-air: #010603;
-  --hall-lamp: #a6ffc9;
-  --hall-strip: #39ff88;
+  --shadow-lifted: 0 0 0 1px #8df5b0, 0 0 0 4px #061109, 0 0 0 5px #8df5b0, 0 0 40px #57d98840;
+  --shadow-tilted: 0 0 0 2px #8df5b0;
+  --shadow-icon: 0 0 4px currentColor;
 }
 
 [data-theme='phosphor'] body {
   font-variant-ligatures: none;
-  text-shadow: 0 0 6px color-mix(in srgb, currentColor 45%, transparent);
+  text-shadow: 0 0 5px color-mix(in srgb, currentColor 38%, transparent);
+}
+
+[data-theme='phosphor'] section.well {
+  border: 4px double var(--edge);
+}
+
+/* Reversed. */
+[data-theme='phosphor'] .card:not(.boss):is(:hover, :focus-visible) {
+  --text: #061109;
+  --text-soft: #0f3a20;
+  --plate: #8df5b0;
+  --coin: #4a3300;
+  --coin-shine: #2a1c00;
+  --shine: #0f3a20;
+  --pearl: #0f3a20;
+  --led-off: #5cba7e;
+  --importance-1: #061109;
+  --importance-2: #061109;
+  --importance-3: #061109;
+  --importance-4: #061109;
+  --importance-5: #061109;
+  --impedance-1: #0f5a2c;
+  --impedance-2: #3d5200;
+  --impedance-3: #6b4a00;
+  --impedance-4: #8a3a00;
+  --impedance-5: #a81c00;
+  color: var(--text);
+  text-shadow: none;
 }
 
 /* The gaps between the lines the beam draws. */
@@ -95,6 +120,6 @@
   inset: 0;
   z-index: 100;
   pointer-events: none;
-  background: repeating-linear-gradient(#0000 0 2px, #00000052 2px 3px);
+  background: repeating-linear-gradient(#0000 0 2px, #0000003d 2px 3px);
   will-change: transform;
 }

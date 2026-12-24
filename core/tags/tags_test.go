@@ -2,12 +2,15 @@ package tags
 
 import (
 	"errors"
+	"fmt"
 	"math"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
+	"questline/core/config"
+	"questline/core/ledger"
 	"questline/core/store"
 	"questline/core/tasks"
 )
@@ -18,7 +21,7 @@ func setup(t *testing.T) (*Service, func(name string, parent *Tag) Tag) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	s := New(db)
+	s := New(db, func(string, any) {})
 	return s, func(name string, parent *Tag) Tag {
 		t.Helper()
 		var id *int64
@@ -207,5 +210,49 @@ func TestLevelsAreShownOnce(t *testing.T) {
 	earn(t, s, a, 200)
 	if got := gained(); got != 1 {
 		t.Errorf("gained %d after losing everything and earning a level, want 1", got)
+	}
+}
+
+func TestSkillsBeyondTheFreeOnesCostPearls(t *testing.T) {
+	s, create := setup(t)
+	pearls := func() (n int64) {
+		if err := s.db.QueryRow(`SELECT coalesce(sum(amount), 0) FROM ledger WHERE currency = 'pearl'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	var last Tag
+	for i := range config.FreeSkills {
+		last = create(fmt.Sprintf("Skill %d", i), nil)
+	}
+	if _, err := s.Create(t.Context(), "One more", nil, 0, 0); !errors.Is(err, ledger.ErrPearls) {
+		t.Errorf("an eleventh skill without pearls gave %v", err)
+	}
+	if list, err := s.List(t.Context()); err != nil || len(list) != config.FreeSkills {
+		t.Errorf("there are %d skills after a refusal (%v)", len(list), err)
+	}
+	if _, err := s.db.Exec(`INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (999, 'project', 999, 0);
+		INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (999, 'pearl', 25, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	create("Eleventh", nil)
+	if got := pearls(); got != 25-config.SkillPrice {
+		t.Errorf("%d pearls are left", got)
+	}
+	// Changing one is free, and so is one that takes the place of another among the first ten.
+	if _, err := s.Update(t.Context(), last.ID, "Renamed", nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, tag := range []int64{last.ID, last.ID - 1} {
+		if err := s.Delete(t.Context(), tag, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	create("Free again", nil)
+	if got := pearls(); got != 25-config.SkillPrice {
+		t.Errorf("%d pearls are left after a free one", got)
+	}
+	if _, err := s.db.Exec(`UPDATE awards SET reversed_at = 1 WHERE source_type = 'skill'`); err == nil {
+		t.Error("a skill could be refunded")
 	}
 }

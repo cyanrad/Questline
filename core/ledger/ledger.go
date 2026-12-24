@@ -26,9 +26,10 @@ const (
 type Source string
 
 const (
-	Purchase Source = "purchase"
-	Unlock   Source = "unlock"
-	Pursuit  Source = "pursuit"
+	ForPurchase Source = "purchase"
+	ForUnlock   Source = "unlock"
+	ForPursuit  Source = "pursuit"
+	ForSkill    Source = "skill"
 )
 
 type Balances struct {
@@ -410,6 +411,21 @@ func grant(ctx context.Context, tx *sql.Tx, source string, id int64, part int, b
 		}
 	}
 	return nil
+}
+
+// ErrPearls is what everything that costs pearls says when there are too few.
+var ErrPearls = errors.New("you don't have enough pearls yet")
+
+// SpendPearls is Spend with a readable refusal, for everything that costs pearls.
+func SpendPearls(ctx context.Context, tx *sql.Tx, source Source, id int64, price, now int64) error {
+	b, err := ReadBalances(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if b.Pearls < price {
+		return ErrPearls
+	}
+	return Spend(ctx, tx, source, id, "pearl", price, now)
 }
 
 // Spend takes the price of something bought. The database refuses to let it take a balance below zero.

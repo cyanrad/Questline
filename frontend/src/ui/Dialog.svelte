@@ -4,9 +4,17 @@
   let {
     label,
     width,
+    bare = false,
     onclose,
     children,
-  }: { label: string; width: string; onclose: () => void; children: Snippet } = $props();
+  }: {
+    label: string;
+    width: string;
+    /** Without a panel, for something that has a shape of its own. */
+    bare?: boolean;
+    onclose: () => void;
+    children: Snippet;
+  } = $props();
 
   let pressedOutside = false;
 
@@ -28,7 +36,7 @@
     if (pressedOutside && e.target === e.currentTarget) onclose();
   }}
 >
-  <div class="body">{@render children()}</div>
+  <div class={{ body: !bare }}>{@render children()}</div>
 </dialog>
 
 <style>

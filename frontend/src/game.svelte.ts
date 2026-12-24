@@ -1,19 +1,19 @@
 import { Events } from '@wailsio/runtime';
 import type { Award } from '../bindings/questline/core/event/models.js';
-import { Kind as UnlockKind, type PursuitKind, type State as GalleryState } from '../bindings/questline/core/gallery/models.js';
+import { Kind as UnlockKind, type PursuitKind, type State as HomeState } from '../bindings/questline/core/home/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
 import { Status as ProjectStatus, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
-import { Gallery, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
+import { Home, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind };
 export type { Award, Gain, Input, Move, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
-export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'gallery';
+export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
 
 /** Go errors are lowercase by convention. Show them as a sentence. */
 export function messageOf(error: unknown): string {
@@ -32,13 +32,13 @@ class Game {
   purchases = $state<Purchase[]>([]);
   /** The levels each unfinished task would bring if it were finished next. */
   gains = $state<Record<string, Gain[] | null | undefined>>({});
-  gallery = $state.raw<GalleryState | null>(null);
-  ui = $state<UI>({ theme: 'steel', layout: 'default', title: '', sort: {} });
+  home = $state.raw<HomeState | null>(null);
+  ui = $state<UI>({ theme: 'steel', layout: 'default', medal: '', sort: {} });
   /** A theme being tried on before it is bought. */
   trying = $state<string | null>(null);
   theme = $derived(this.trying ?? this.ui.theme);
-  /** The title being worn. */
-  title = $derived(this.gallery?.titles?.find((t) => t.key === this.ui.title) ?? null);
+  /** The medal being worn. */
+  medal = $derived(this.home?.medals?.find((m) => m.key === this.ui.medal) ?? null);
   error = $state('');
 
   /** Balances as shown. They lag the real ones while a reward is still flying toward them. */
@@ -94,11 +94,11 @@ class Game {
   }
 
   async #refresh(): Promise<void> {
-    const [projects, tags, gains, gallery] = await Promise.all([Projects.List(), Tags.List(), Tasks.Gains(), Gallery.State()]);
+    const [projects, tags, gains, home] = await Promise.all([Projects.List(), Tags.List(), Tasks.Gains(), Home.State()]);
     this.projects = projects ?? [];
     this.tags = tags ?? [];
     this.gains = gains ?? {};
-    this.#hang(gallery);
+    this.#settleIn(home);
   }
 
   get popupOpen(): boolean {
@@ -208,33 +208,29 @@ class Game {
     this.purchases = this.purchases.map((p) => (p.id === used.id ? used : p));
   }
 
-  #hang(state: GalleryState): void {
-    this.gallery = state;
+  #settleIn(state: HomeState): void {
+    this.home = state;
     this.ui = state.ui;
   }
 
   async unlock(kind: UnlockKind, key: string): Promise<void> {
-    this.#hang(await Gallery.Buy(kind, key));
+    this.#settleIn(await Home.Buy(kind, key));
   }
 
-  async placeArtifact(key: string, position: number): Promise<void> {
-    this.#hang(await Gallery.Place(key, position));
+  async moveFurniture(key: string, x: number, y: number, z: number): Promise<void> {
+    this.#settleIn(await Home.Move(key, x, y, z));
   }
 
-  async wear(title: string): Promise<void> {
-    this.#hang(await Gallery.Wear(title));
+  async wear(medal: string): Promise<void> {
+    this.#settleIn(await Home.Wear(medal));
   }
 
   async useTheme(theme: string): Promise<void> {
-    this.#hang(await Gallery.UseTheme(theme));
+    this.#settleIn(await Home.UseTheme(theme));
   }
 
   async explore(kind: PursuitKind, name: string): Promise<void> {
-    this.#hang(await Gallery.Explore(kind, name));
-  }
-
-  async conclude(pursuit: number): Promise<void> {
-    this.#hang(await Gallery.Conclude(pursuit));
+    this.#settleIn(await Home.Explore(kind, name));
   }
 
   putTag(tag: Tag): void {

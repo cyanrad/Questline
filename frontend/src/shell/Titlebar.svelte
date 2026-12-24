@@ -2,7 +2,7 @@
   import { Window } from '@wailsio/runtime';
   import { onMount } from 'svelte';
   import { game, type Page } from '../game.svelte.js';
-  import { EMBLEMS } from '../gallery/emblems.js';
+  import { urlOf } from '../home/art.js';
   import Currency from '../ui/Currency.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
   import IconButton from '../ui/IconButton.svelte';
@@ -12,7 +12,7 @@
     { page: 'projects', label: 'Projects (Ctrl+P)' },
     { page: 'skills', label: 'Skills (Ctrl+L)' },
     { page: 'rewards', label: 'Rewards (Ctrl+R)' },
-    { page: 'gallery', label: 'Gallery (Ctrl+G)' },
+    { page: 'home', label: 'Home (Ctrl+H)' },
   ];
 
   let maximised = $state(false);
@@ -60,10 +60,8 @@
     {/each}
   </div>
   <div class="controls">
-    {#if game.title}
-      <span class="title" title={game.title.name}>
-        <svg viewBox="0 0 512 512" role="img" aria-label={game.title.name}><path d={EMBLEMS[game.title.icon]} /></svg>
-      </span>
+    {#if game.medal}
+      <img class="medal" src={urlOf(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
@@ -117,16 +115,8 @@
     justify-self: end;
   }
 
-  .title {
-    display: grid;
-    place-items: center;
-    margin-right: 12px;
-  }
-
-  .title svg {
-    width: 19px;
-    height: 19px;
-    fill: var(--coin);
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--coin) 45%, transparent));
+  .medal {
+    height: 42px;
+    margin: -7px 10px -7px 0;
   }
 </style>

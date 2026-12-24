@@ -6,7 +6,7 @@ import (
 
 	"questline/core"
 	"questline/core/event"
-	"questline/core/gallery"
+	"questline/core/home"
 	"questline/core/ledger"
 	"questline/core/projects"
 	"questline/core/rewards"
@@ -29,7 +29,7 @@ func All(c *core.Core) []application.Service {
 		application.NewService(&Projects{c}),
 		application.NewService(&Tags{c}),
 		application.NewService(&Rewards{c}),
-		application.NewService(&Gallery{c}),
+		application.NewService(&Home{c}),
 		application.NewService(&Player{c}),
 	}
 }
@@ -147,35 +147,31 @@ func (s *Rewards) Redeem(ctx context.Context, purchaseID int64) (rewards.Purchas
 	return s.core.Rewards.Redeem(ctx, purchaseID)
 }
 
-type Gallery struct{ core *core.Core }
+type Home struct{ core *core.Core }
 
-func (s *Gallery) State(ctx context.Context) (gallery.State, error) { return s.core.Gallery.State(ctx) }
+func (s *Home) State(ctx context.Context) (home.State, error) { return s.core.Home.State(ctx) }
 
-func (s *Gallery) Buy(ctx context.Context, kind gallery.Kind, key string) (gallery.State, error) {
-	return s.core.Gallery.Buy(ctx, kind, key)
+func (s *Home) Buy(ctx context.Context, kind home.Kind, key string) (home.State, error) {
+	return s.core.Home.Buy(ctx, kind, key)
 }
 
-// Place moves an artifact to a stand, swapping it with whatever is there.
-func (s *Gallery) Place(ctx context.Context, key string, position int) (gallery.State, error) {
-	return s.core.Gallery.Place(ctx, key, position)
+// Move puts a piece of furniture somewhere else in its room.
+func (s *Home) Move(ctx context.Context, key string, x, y, z float64) (home.State, error) {
+	return s.core.Home.Move(ctx, key, x, y, z)
 }
 
-// Wear puts on a title. An empty one takes it off.
-func (s *Gallery) Wear(ctx context.Context, title string) (gallery.State, error) {
-	return s.core.Gallery.Wear(ctx, title)
+// Wear pins on a medal. An empty one takes it off.
+func (s *Home) Wear(ctx context.Context, medal string) (home.State, error) {
+	return s.core.Home.Wear(ctx, medal)
 }
 
-func (s *Gallery) UseTheme(ctx context.Context, theme string) (gallery.State, error) {
-	return s.core.Gallery.UseTheme(ctx, theme)
+func (s *Home) UseTheme(ctx context.Context, theme string) (home.State, error) {
+	return s.core.Home.UseTheme(ctx, theme)
 }
 
 // Explore pays to start a hobby or a side project.
-func (s *Gallery) Explore(ctx context.Context, kind gallery.PursuitKind, name string) (gallery.State, error) {
-	return s.core.Gallery.Explore(ctx, kind, name)
-}
-
-func (s *Gallery) Conclude(ctx context.Context, pursuitID int64) (gallery.State, error) {
-	return s.core.Gallery.Conclude(ctx, pursuitID)
+func (s *Home) Explore(ctx context.Context, kind home.PursuitKind, name string) (home.State, error) {
+	return s.core.Home.Explore(ctx, kind, name)
 }
 
 // Player covers what belongs to the user rather than to any one page.

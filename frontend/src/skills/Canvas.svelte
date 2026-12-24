@@ -3,6 +3,7 @@
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { game } from '../game.svelte.js';
+  import { placeRoot } from '../lib/placement.js';
   import IconButton from '../ui/IconButton.svelte';
   import SkillLink from './SkillLink.svelte';
   import SkillNode, { type SkillNodeType } from './SkillNode.svelte';
@@ -81,7 +82,7 @@
 
   function addInView(): void {
     const box = root.getBoundingClientRect();
-    tree.startRoot(flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }));
+    tree.startRoot(placeRoot(flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }), game.tags));
   }
 
   onMount(() => () => tree.reset());
@@ -157,7 +158,7 @@
       </svg>
     </button>
   {:else}
-    <div class="corner"><IconButton icon="add" label="New skill" onclick={addInView} /></div>
+    <div class="corner"><IconButton icon="add" label={game.home?.skillPrice ? `New skill (${game.home.skillPrice} pearls)` : 'New skill'} onclick={addInView} /></div>
   {/if}
 </div>
 

@@ -36,3 +36,13 @@ export function placeBranch(parent: Point, grandparent: Point | null, others: Po
   }
   return best;
 }
+
+/** Finds the open space nearest to a spot, for a skill of its own. */
+export function placeRoot(at: Point, others: Point[]): Point {
+  // A sunflower's spiral visits every direction evenly while moving outward.
+  for (let i = 0; ; i++) {
+    const [turn, reach] = [i * 2.39996, Math.sqrt(i) * (CROWDED / 3)];
+    const spot = { x: Math.round(at.x + Math.cos(turn) * reach), y: Math.round(at.y + Math.sin(turn) * reach) };
+    if (others.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) >= CROWDED)) return spot;
+  }
+}

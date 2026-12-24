@@ -149,7 +149,7 @@ func (s *Service) Buy(ctx context.Context, id int64) (Purchase, error) {
 		if err != nil {
 			return nil, fmt.Errorf("record purchase: %w", err)
 		}
-		return nil, ledger.Spend(ctx, tx, ledger.Purchase, bought.ID, string(r.Currency), r.Price, now)
+		return nil, ledger.Spend(ctx, tx, ledger.ForPurchase, bought.ID, string(r.Currency), r.Price, now)
 	})
 	return bought, err
 }

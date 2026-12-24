@@ -1,0 +1,103 @@
+/* A sea chart. Shallow water, soundings and depth lines, and the magenta that charts are corrected in.
+   The only light theme, so everything that glows elsewhere is printed here. */
+[data-theme='atlas'] {
+  color-scheme: light;
+
+  --font: 'Alegreya Sans', system-ui, sans-serif;
+  --font-height: 0.5;
+  --font-title: 'Alegreya Variable', Georgia, serif;
+  --title-weight: 700;
+
+  --bg: #cfe2ea;
+  --plate: #f7faf8;
+  --well: #b4d1de;
+  --edge: #2b4257;
+  --bevel: transparent;
+  --line: #2b425738;
+  --line-strong: #2b4257a6;
+  --scrim: #1b334699;
+  /* Depth lines, closer together where the ground falls away. */
+  --page: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='560' fill='none' stroke='%232b6a8a' stroke-opacity='.2'%3E%3Cpath d='M-20 90Q160 10 330 96T640 120T940 60M-20 118Q160 44 330 126T640 150T940 96M-20 158Q170 92 330 166T650 188T940 142M-20 216Q180 160 330 224T660 240T940 206M-20 330Q140 420 300 350T560 400T940 330M-20 372Q140 468 300 396T560 448T940 380M-20 440Q150 530 300 462T570 510T940 452' /%3E%3Cg stroke='none' fill='%232b4257' fill-opacity='.34' font-family='Alegreya Sans' font-size='11'%3E%3Ctext x='92' y='262'%3E14%3C/text%3E%3Ctext x='250' y='300'%3E22%3C/text%3E%3Ctext x='410' y='206'%3E7%3C/text%3E%3Ctext x='520' y='292'%3E31%3C/text%3E%3Ctext x='700' y='330'%3E46%3C/text%3E%3Ctext x='806' y='268'%3E38%3C/text%3E%3Ctext x='620' y='214'%3E5%3C/text%3E%3Ctext x='160' y='500'%3E63%3C/text%3E%3Ctext x='446' y='540'%3E71%3C/text%3E%3C/g%3E%3C/svg%3E"),
+    linear-gradient(#dcebf0, #bcd7e2);
+
+  --tint: #b0246b14;
+  --tint-strong: #b0246b38;
+  --dots: #2b42572e;
+  --thumb: #7fa3b5;
+  --pixel-shade: #f7faf8;
+  --halo: #f7faf8;
+  --groove-shade: transparent;
+  --groove-light: transparent;
+  --recess: #2b425766;
+
+  --text: #182c3d;
+  --text-soft: #47647a;
+  --text-faint: #7391a3;
+  --groove: #5b7a8f;
+
+  --led: #b0246b;
+  --led-off: #c3d8e1;
+  --ember: #d0571c;
+
+  --importance-1: #a9c0cc;
+  --importance-2: #7c9bad;
+  --importance-3: #527389;
+  --importance-4: #2b4a60;
+  --importance-5: #0c1c2a;
+  --impedance-1: #2c7fa8;
+  --impedance-2: #4d62b0;
+  --impedance-3: #83439a;
+  --impedance-4: #b0246b;
+  --impedance-5: #c4162c;
+  /* Deeper and deeper water. */
+  --scale-1: #9ccbdc;
+  --scale-2: #6fb0ca;
+  --scale-3: #4492b3;
+  --scale-4: #236f93;
+  --scale-5: #0d4a6b;
+
+  --coin: #a66a00;
+  --shine: #d97bab;
+  --coin-shine: #e0a21a;
+  --gem: #0f7298;
+  --pearl: #84509c;
+  --danger: #c4162c;
+
+  --status-todo: #527389;
+  --status-blocked: #c4162c;
+  --status-in-progress: #1d72b0;
+  --status-done: #2a7d4a;
+  --status-indefinite: #83439a;
+
+  --branch-1: #0f7298;
+  --branch-2: #c2591a;
+  --branch-3: #83439a;
+  --branch-4: #3f7d2c;
+  --branch-5: #b0246b;
+  --branch-6: #3d5fae;
+
+  --boss-bomb: #cf4a17;
+  --boss-brute: #5548b0;
+  --boss-demon: #b8143a;
+  --boss-elder: #17806c;
+  --boss-king: #b57f0c;
+  --defeated: grayscale(0.85) opacity(0.55);
+
+  --radius-s: 2px;
+  --radius-m: 2px;
+  --radius-l: 0px;
+  --radius-xl: 0px;
+
+  --shadow-well: none;
+  --shadow-plate: 0 1px 3px #1b334633;
+  --shadow-lifted: 0 0 0 1px #2b4257, 0 0 0 4px #f7faf8, 0 0 0 5px #2b4257, 0 18px 40px #1b334666;
+  --shadow-tilted: 0 12px 26px #1b334652;
+  --shadow-icon: none;
+}
+
+/* The checkered border that a chart measures its degrees on. */
+[data-theme='atlas'] section.well {
+  border: 5px solid;
+  border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30'%3E%3Cpath fill='%23f7faf8' d='M0 0h30v30H0z'/%3E%3Cpath fill='%232b4257' d='M0 0h5v5H0zM25 0h5v5h-5zM0 25h5v5H0zM25 25h5v5h-5zM5 1h10v3H5zM15 26h10v3H15zM26 5h3v10h-3zM1 15h3v10H1zM5 0h20v.7H5zM5 4.3h20V5H5zM5 25h20v.7H5zM5 29.3h20v.7H5zM0 5h.7v20H0zM4.3 5H5v20h-.7zM25 5h.7v20H25zM29.3 5h.7v20h-.7z'/%3E%3C/svg%3E") 5 / 5px / 0 round;
+  background-clip: padding-box;
+}

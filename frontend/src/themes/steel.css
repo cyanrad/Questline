@@ -3,12 +3,16 @@
    Shows of rewards are always lit for the dark, so a light theme leaves the limelight alone. */
 :root,
 [data-theme='steel'],
-[data-theme='parchment'] .limelight {
+[data-theme='atlas'] .limelight {
   color-scheme: dark;
 
   --font: 'Space Grotesk Variable', system-ui, sans-serif;
   /* The height of lowercase letters. It keeps every font the same size to the eye. */
   --font-height: none;
+  /* Names of things, where they stand on their own. */
+  --font-title: var(--font);
+  --title-weight: 600;
+  --title-stretch: normal;
 
   /* Metal: a plate with wells carved into it. */
   --bg: #18181b;
@@ -108,13 +112,6 @@
   --shadow-lifted: 0 18px 40px #000000a6, 0 0 0 1px var(--line-strong);
   --shadow-tilted: 0 12px 28px #0000008c;
   --shadow-icon: 0 3px 6px #0009;
-
-  /* The gallery: its walls, stands, the air between them, and the light. */
-  --hall-wall: #4c4c56;
-  --hall-stone: #3a3a42;
-  --hall-air: #08080a;
-  --hall-lamp: #fff1dc;
-  --hall-strip: #d9dbe6;
 
   --quick: 140ms ease;
   --board-gap: 14px;

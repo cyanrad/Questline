@@ -1,68 +1,83 @@
-/* A forge at night: black iron, lit from below by the coals. */
+/* Tempered iron. Steel that is heated turns straw, then bronze, purple and blue, and those are the only
+   colors here: cool dark metal, with the temper running along whatever is lit. */
 [data-theme='ember'] {
-  --bg: #17110f;
-  --plate: #211816;
-  --well: #110b0a;
-  --edge: #070403;
-  --bevel: #ffb18a24;
-  --line: #ff9b6a1f;
-  --line-strong: #ff9b6a5c;
-  --scrim: #0b0504c4;
-  --page: radial-gradient(120% 62% at 50% 118%, #ff5a1f66, #b4310d2e 45%, transparent 78%);
+  --font: 'Archivo Variable', system-ui, sans-serif;
+  --font-height: 0.5;
+  --title-weight: 750;
+  --title-stretch: 122%;
 
-  --tint: #ff9b6a17;
-  --tint-strong: #ff7a4552;
-  --dots: #ff9b6a26;
-  --thumb: #4a2a20;
-  --groove-light: #ffb18a2e;
+  --bg: #1f2228;
+  --plate: #2a2e36;
+  --well: #16181d;
+  --edge: #0b0c0f;
+  --bevel: #ffdca01f;
+  --line: #c9b48c21;
+  --line-strong: #e8c25f8c;
+  --scrim: #0c0d10c7;
+  --page: radial-gradient(130% 46% at 50% 112%, #e8b0508c, #b4582f5c 34%, #6e3f6a3d 62%, transparent 82%), repeating-linear-gradient(94deg, #ffffff05 0 1px, transparent 1px 5px);
 
-  --text: #fbeee6;
-  --text-soft: #c2a295;
-  --text-faint: #86685c;
-  --groove: #7a5447;
+  --tint: #e8c25f17;
+  --tint-strong: #8a4f7d8c;
+  --dots: #e8c25f21;
+  --thumb: #4a4653;
+  --groove-light: #ffe2b02b;
 
-  --led: #ffb36b;
-  --led-off: #3d2923;
-  --ember: #ffd15c;
+  --text: #f1ece2;
+  --text-soft: #b3aca3;
+  --text-faint: #7d7a7c;
+  --groove: #6d6a72;
 
-  --importance-1: #7c5b50;
-  --importance-2: #a8745f;
-  --importance-3: #d39372;
-  --importance-4: #f6bb8c;
-  --importance-5: #fff0d6;
-  --impedance-1: #ffd15c;
-  --impedance-2: #ffac40;
-  --impedance-3: #ff8330;
-  --impedance-4: #ff5727;
-  --impedance-5: #ff2a1c;
-  --scale-1: #7a4a2c;
-  --scale-2: #a06233;
-  --scale-3: #c67c3a;
-  --scale-4: #e59a47;
-  --scale-5: #ffbd5c;
+  --led: #f0cd74;
+  --led-off: #3a3d46;
+  --ember: #e8842f;
 
-  --coin: #ffc552;
-  --gold: #ffc552;
-  --pearl: #f7ddd3;
+  --importance-1: #55596a;
+  --importance-2: #7d7896;
+  --importance-3: #a87aa0;
+  --importance-4: #d99a6a;
+  --importance-5: #fbe7b0;
+  /* Iron as it gets hotter. */
+  --impedance-1: #6f8fc4;
+  --impedance-2: #96639b;
+  --impedance-3: #c0504f;
+  --impedance-4: #ec7a2e;
+  --impedance-5: #ffd668;
+  --scale-1: #44566f;
+  --scale-2: #56749a;
+  --scale-3: #6f8fc4;
+  --scale-4: #93aede;
+  --scale-5: #c2d5f7;
 
-  --status-todo: #c2a295;
-  --status-blocked: #ff5a4d;
-  --status-in-progress: #ff9b45;
-  --status-done: #c9d455;
-  --status-indefinite: #f0a8c0;
+  --coin: #f0cd74;
+  --gold: #f0cd74;
+  --gem: #82a9e6;
+  --pearl: #e6d6e6;
+  --danger: #f2684c;
 
-  --branch-1: #ff9b45;
-  --branch-2: #ff6a5a;
-  --branch-3: #ffd15c;
-  --branch-4: #f0a8c0;
-  --branch-5: #c9d455;
-  --branch-6: #d99a7a;
+  --status-todo: #b3aca3;
+  --status-blocked: #e0574a;
+  --status-in-progress: #f0a23e;
+  --status-done: #8fb8f0;
+  --status-indefinite: #c08abf;
 
-  --shadow-well: inset 0 2px 7px #000000b8, inset 0 -12px 26px -18px #ff5a1f73, 0 1px 0 var(--bevel);
+  --branch-1: #f0a23e;
+  --branch-2: #c08abf;
+  --branch-3: #7fa3e0;
+  --branch-4: #e8d08a;
+  --branch-5: #e0675a;
+  --branch-6: #a9b0c4;
 
-  --hall-wall: #5a3d32;
-  --hall-stone: #3f2c26;
-  --hall-air: #0d0605;
-  --hall-lamp: #ffc794;
-  --hall-strip: #ff7a35;
+  --radius-s: 4px;
+  --radius-m: 5px;
+  --radius-l: 7px;
+  --radius-xl: 8px;
+
+  --shadow-well: inset 0 2px 7px #000000a6, 0 1px 0 var(--bevel);
+  --shadow-plate: 0 2px 5px #0000006b, inset 0 1px 0 #ffffff12;
+}
+
+/* The temper itself, along the top edge of every column and popup. */
+[data-theme='ember'] :is(section.well, dialog form) {
+  border-top: 2px solid;
+  border-image: linear-gradient(90deg, #e8c25f, #c9823a 30%, #8a4f7d 62%, #4f74ad) 2 1 1;
 }

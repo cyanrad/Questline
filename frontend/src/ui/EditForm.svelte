@@ -150,7 +150,9 @@
     outline: 0;
     background: none;
     font-size: 21px;
-    font-weight: 500;
+    font-family: var(--font-title);
+    font-stretch: var(--title-stretch);
+    font-weight: var(--title-weight);
     letter-spacing: -0.01em;
   }
 

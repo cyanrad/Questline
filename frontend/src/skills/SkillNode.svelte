@@ -10,7 +10,9 @@
   import { Handle, NodeToolbar, Position, type NodeProps } from '@xyflow/svelte';
   import { formatDuration } from '../lib/duration.js';
   import { game } from '../game.svelte.js';
+  import Currency from '../ui/Currency.svelte';
   import IconButton from '../ui/IconButton.svelte';
+  import PixelNumber from '../ui/PixelNumber.svelte';
   import SkillBadge from './SkillBadge.svelte';
   import { tree } from './tree.svelte.js';
 
@@ -27,6 +29,8 @@
   const refused = $derived(!!tag && tree.linking !== null && !tree.canLinkTo(tag.id));
   const target = $derived(!!tag && tree.linking !== null && !refused);
   let hovered = $state(false);
+  /** What naming this one will cost. The first few skills are free. */
+  const price = $derived(game.home?.skillPrice ?? 0);
   const hint = $derived(
     tag ? `${formatDuration(Math.ceil((tag.next - tag.into) / XP_SCALE))} to level ${tag.level + 1}` : undefined,
   );
@@ -67,9 +71,16 @@
         else if (e.key === 'Escape') tree.draft = null;
       }}
       onblur={(e) => {
-        if (naming) void tree.submitName(e.currentTarget.value);
+        // Clicking away may finish a free one, but it never spends anything.
+        if (naming && (price === 0 || !e.currentTarget.value.trim())) void tree.submitName(e.currentTarget.value);
       }}
     />
+    {#if price > 0}
+      <span class="price" title="Enter to buy">
+        <Currency kind="pearl" size={12} />
+        <PixelNumber value={price} tone={game.balances.pearls >= price ? 'var(--pearl)' : 'var(--danger)'} still />
+      </span>
+    {/if}
   {:else}
     <span class="name">{tag!.name}</span>
   {/if}
@@ -137,6 +148,16 @@
     border-radius: var(--radius-s);
     outline: 0;
     background: var(--well);
+  }
+
+  .price {
+    position: absolute;
+    top: calc(100% + 40px);
+    left: 50%;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    transform: translateX(-50%);
   }
 
   .tools {

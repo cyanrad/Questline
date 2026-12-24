@@ -2,6 +2,9 @@ import { prefersReducedMotion } from 'svelte/motion';
 
 const middle = (box: DOMRect) => ({ x: box.x + box.width / 2, y: box.y + box.height / 2 });
 
+/** Where something has to be put to fly over everything. An open dialog is above the whole page, so then it goes in there. */
+const sky = (): Element => [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
+
 /** Puts a copy of an element on top of everything, centered on a point, for one journey. */
 function lift(source: Element, at: { x: number; y: number }, size: number): HTMLElement {
   const holder = document.createElement('div');
@@ -11,7 +14,7 @@ function lift(source: Element, at: { x: number; y: number }, size: number): HTML
   copy.setAttribute('width', String(size));
   copy.setAttribute('height', String(size));
   holder.append(copy);
-  document.body.append(holder);
+  sky().append(holder);
   return holder;
 }
 
@@ -68,7 +71,7 @@ export function sparks(at: DOMRect, color: string, count = 14): void {
     const bit = document.createElement('i');
     const size = 3 + Math.random() * 4;
     bit.style.cssText = `position:fixed;z-index:30;left:${x}px;top:${y}px;width:${size}px;height:${size}px;background:${i % 3 ? color : '#fff'};pointer-events:none`;
-    document.body.append(bit);
+    sky().append(bit);
     const angle = (i / count) * Math.PI * 2 + Math.random() * 0.5;
     const reach = 38 + Math.random() * 62;
     void bit.animate(

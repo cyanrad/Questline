@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"questline/core/config"
+	"questline/core/event"
 	"questline/core/ledger"
 	"questline/core/store"
 )
@@ -46,20 +47,54 @@ type Tag struct {
 }
 
 type Service struct {
-	db  *store.Store
-	now func() time.Time
+	db   *store.Store
+	emit event.Emitter
+	now  func() time.Time
 }
 
-func New(db *store.Store) *Service { return &Service{db: db, now: time.Now} }
+func New(db *store.Store, emit event.Emitter) *Service {
+	return &Service{db: db, emit: emit, now: time.Now}
+}
 
 func (s *Service) List(ctx context.Context) ([]Tag, error) {
 	return query(ctx, s.db, `WHERE t.deleted_at IS NULL`)
 }
 
+// Create adds a skill. The first few are free, and after that each one costs pearls.
 func (s *Service) Create(ctx context.Context, name string, parentID *int64, x, y float64) (Tag, error) {
-	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
-		return add(ctx, tx, name, parentID, x, y, now)
+	var made Tag
+	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {
+		price, err := Price(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		now := s.now().UnixMilli()
+		id, err := add(ctx, tx, name, parentID, x, y, now)
+		if err != nil {
+			return nil, err
+		}
+		if price > 0 {
+			if err := ledger.SpendPearls(ctx, tx, ledger.ForSkill, id, price, now); err != nil {
+				return nil, err
+			}
+		}
+		found, err := query(ctx, tx, `WHERE t.id = ?`, id)
+		if err != nil {
+			return nil, err
+		}
+		made = found[0]
+		return nil, nil
 	})
+	return made, err
+}
+
+// Price returns the pearls another skill would cost right now.
+func Price(ctx context.Context, q store.Querier) (int64, error) {
+	var count int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM tags WHERE deleted_at IS NULL`).Scan(&count); err != nil {
+		return 0, fmt.Errorf("count skills: %w", err)
+	}
+	return config.SkillCost(count), nil
 }
 
 // Plant adds a root skill beside the rest of the tree, as part of a larger change.

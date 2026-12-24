@@ -37,6 +37,8 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     font-size: 17px;
-    font-weight: 500;
+    font-family: var(--font-title);
+    font-stretch: var(--title-stretch);
+    font-weight: var(--title-weight);
   }
 </style>

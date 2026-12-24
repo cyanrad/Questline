@@ -1,75 +1,84 @@
-/* The deep sea: dark water, daylight far above, and things that make their own light. */
+/* A submarine, further down than daylight goes. Everything outside is blue and slow. The one warm thing
+   is the lure: the sick yellow light that something down there holds out in front of itself. */
 [data-theme='abyss'] {
-  --bg: #06131d;
-  --plate: #0a2130;
-  --well: #051019;
-  --edge: #02080d;
-  --bevel: #6fe9ff1c;
-  --line: #5fd9f51f;
-  --line-strong: #5fd9f561;
-  --scrim: #020a10c4;
-  --page: radial-gradient(90% 75% at 50% -22%, #2aa6c266, #0e567033 48%, transparent 80%),
-    radial-gradient(60% 40% at 88% 108%, #5b3fd03d, transparent 75%);
+  --font: 'Jost Variable', 'Futura', system-ui, sans-serif;
+  --font-height: 0.47;
+  --title-weight: 700;
 
-  --tint: #5fd9f517;
-  --tint-strong: #2fd6e04d;
-  --dots: #5fd9f526;
-  --thumb: #15435a;
-  --groove-light: #6fe9ff29;
+  --bg: #0a1c33;
+  --plate: #133253;
+  --well: #081628;
+  --edge: #040c18;
+  --bevel: #9fd0ff1c;
+  --line: #8fc4f71f;
+  --line-strong: #8fc4f77a;
+  --scrim: #040c18c4;
+  /* Daylight from far above, and marine snow drifting down through it. */
+  --page: radial-gradient(circle, #cfe6ff66 0.8px, transparent 1.4px) 12px 30px / 97px 113px, radial-gradient(circle, #cfe6ff40 1px, transparent 1.7px) 60px 8px / 151px 139px,
+    radial-gradient(circle, #cfe6ff33 0.7px, transparent 1.2px) 0 0 / 61px 73px, radial-gradient(76% 88% at 50% -32%, #5aa0d4a8, #22598f66 46%, transparent 78%);
 
-  --text: #e4fbff;
-  --text-soft: #86b6c6;
-  --text-faint: #4d7c8e;
-  --groove: #39697d;
+  --tint: #8fc4f71a;
+  --tint-strong: #d8f0564d;
+  --dots: #8fc4f724;
+  --thumb: #2a527c;
+  --groove-light: #9fd0ff24;
 
-  --led: #6ff3ff;
-  --led-off: #12394c;
-  --ember: #ff8fa3;
+  --text: #eaf4ff;
+  --text-soft: #97b7d6;
+  --text-faint: #5d80a3;
+  --groove: #4f7399;
 
-  --importance-1: #35606f;
-  --importance-2: #4a8da0;
-  --importance-3: #63bccd;
-  --importance-4: #93e4ee;
-  --importance-5: #eaffff;
-  --impedance-1: #3fd0c9;
-  --impedance-2: #4c9df5;
-  --impedance-3: #8a7bff;
-  --impedance-4: #d868e8;
-  --impedance-5: #ff5c9a;
-  --scale-1: #1f5f58;
-  --scale-2: #28857a;
-  --scale-3: #33ab9a;
-  --scale-4: #48d1b8;
-  --scale-5: #74f7d8;
+  --led: #dcf25c;
+  --led-off: #1d4066;
+  --ember: #ff7d5c;
 
-  --gem: #5ee0ff;
-  --pearl: #e9dcff;
-  --danger: #ff7a8c;
+  --importance-1: #3a5f85;
+  --importance-2: #5a85b0;
+  --importance-3: #84afd8;
+  --importance-4: #b8d8f5;
+  --importance-5: #f6fbff;
+  /* What glows at each depth, down to the thing with the lure. */
+  --impedance-1: #4cc3e0;
+  --impedance-2: #6f8ff5;
+  --impedance-3: #b07af0;
+  --impedance-4: #f070b0;
+  --impedance-5: #ff6a4d;
+  --scale-1: #2c6d80;
+  --scale-2: #3a90a5;
+  --scale-3: #4cb3c8;
+  --scale-4: #70d3e2;
+  --scale-5: #aef2f8;
 
-  --status-todo: #86b6c6;
-  --status-blocked: #ff7a8c;
-  --status-in-progress: #58a6ff;
-  --status-done: #4ff0b0;
-  --status-indefinite: #b89bff;
+  --coin: #f5cd6a;
+  --gold: #f5cd6a;
+  --gem: #6fe0f0;
+  --pearl: #f0e2ff;
+  --danger: #ff8470;
 
-  --branch-1: #4ff0d0;
-  --branch-2: #ff9f8a;
-  --branch-3: #b89bff;
-  --branch-4: #58b6ff;
-  --branch-5: #ff86c8;
-  --branch-6: #c8f07a;
+  --status-todo: #97b7d6;
+  --status-blocked: #ff8470;
+  --status-in-progress: #6fb2ff;
+  --status-done: #dcf25c;
+  --status-indefinite: #c9a2ff;
 
-  --radius-s: 11px;
-  --radius-m: 17px;
-  --radius-l: 24px;
+  --branch-1: #6fe0f0;
+  --branch-2: #ff9a78;
+  --branch-3: #c9a2ff;
+  --branch-4: #dcf25c;
+  --branch-5: #ff8cc0;
+  --branch-6: #7fb0ff;
+
+  --radius-s: 12px;
+  --radius-m: 18px;
+  --radius-l: 26px;
   --radius-xl: 28px;
 
-  --shadow-well: inset 0 3px 12px #000a12c7, inset 0 0 26px #1f9fc014, 0 1px 0 var(--bevel);
-  --shadow-plate: 0 4px 12px #00060c80, inset 0 1px 0 #8ff1ff1a;
+  --shadow-well: inset 0 4px 16px #020812b0, 0 1px 0 var(--bevel);
+  --shadow-plate: 0 4px 14px #02081280, inset 0 1.5px 0 #b8dcff26;
+}
 
-  --hall-wall: #24506a;
-  --hall-stone: #1d3a4b;
-  --hall-air: #020c14;
-  --hall-lamp: #a8ecff;
-  --hall-strip: #45e6ff;
+/* Portholes are bolted on. */
+[data-theme='abyss'] section.well {
+  border: 2px solid #1d4066;
+  outline: 1px solid var(--edge);
 }

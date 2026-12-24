@@ -8,7 +8,7 @@ build/release/
 build/windows/icon.ico
 
 # Frontend
-frontend/node_modules/
+node_modules/
 frontend/dist/
 frontend/bindings/
 *.tsbuildinfo

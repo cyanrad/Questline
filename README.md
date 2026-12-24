@@ -33,18 +33,22 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `core/store/migrations/` holds the schema. Never edit a migration that has shipped; add a new one.
 - `core/projects/` and `core/tags/` hold gems and the skill tree.
 - `core/rewards/` holds the market and purchases. The 7-day lock itself lives in the database, in `0004_rewards.sql`.
-- `core/gallery/` holds what pearls buy. Its catalog of artifacts, titles and themes is in `catalog.go`.
+- `core/home/` holds the house that pearls build.
+  `catalog.json` lists every room, piece of furniture and medal, and what has to be done to earn it.
+  `needs.go` holds everything that can be counted toward that.
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.
 - `frontend/src/themes/` holds themes. `steel.css` defines every token a theme can override.
-  To add one, write its stylesheet, import it in `main.ts` and list it in the gallery's catalog.
+  To add one, write its stylesheet, import it in `main.ts` and list it in `core/home/catalog.go`.
 - `frontend/src/reward/` holds the reward animations, and `frontend/src/bosses/` the boss art.
-- `frontend/src/gallery/` holds the 3D gallery. `sculpt.ts` turns flat outlines into solid pieces, and `scene.ts` shows them.
+- `frontend/src/home/` shows the house. A room is flat pictures standing in perspective, like a paper theater.
+- `art/` draws those pictures. Run `npm install` and `node build.mjs` in it to paint them into `core/home/art/`.
+- `docs/` holds the art style guide and what phase 6 has to do.
 
 ## Credits
 
-Boss art, reward pictures, sculptures and title emblems come from [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+Boss art, reward pictures and the emblems on medals come from [game-icons.net](https://game-icons.net), used under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 They are by Lorc, Delapouite, Skoll, Faithtoken, Caro Asercion, Rihlsul, Guard13007, Lord Berandas, sbed and various artists.
-The boss art and sculptures have been changed.
+The boss art and emblems have been changed.
 
-The fonts are Space Grotesk, Fraunces, VT323 and Monocraft, all under the SIL Open Font License.
+The fonts are Space Grotesk, Archivo, Alegreya, Alegreya Sans, Jost, VT323 and Monocraft, all under the SIL Open Font License.

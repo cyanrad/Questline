@@ -120,7 +120,9 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     font-size: 16px;
-    font-weight: 500;
+    font-family: var(--font-title);
+    font-stretch: var(--title-stretch);
+    font-weight: var(--title-weight);
     line-height: 1.3;
     overflow-wrap: anywhere;
   }

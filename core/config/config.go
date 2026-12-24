@@ -54,49 +54,39 @@ const (
 
 	MaxRewardPrice = 1_000_000
 
-	// Starting something new costs this many pearls, doubled for every pursuit already going on.
-	ExplorePrice = 2
-	// A pursuit lasts at least this long, so the price can't be dodged by ending one right away. The database enforces it.
-	MinPursuit = 7 * 24 * time.Hour
+	// Starting a hobby or a side project costs this many pearls.
+	ExplorePrice = 10
 
-	// The first room of the gallery has this many stands, and each room after it a few more, up to a limit.
-	FirstRoomSize = 3
-	RoomSizeStep  = 2
-	LargestRoom   = 9
+	// This many skills are free. Every one made while there are that many costs pearls.
+	FreeSkills = 10
+	SkillPrice = 10
 
 	// How important a side project is until the user says otherwise.
 	SideProjectImportance = 3
+
+	// The first room beyond the free one costs FirstRoomPrice pearls, and each one after it RoomPriceStep more.
+	FirstRoomPrice = 25
+	RoomPriceStep  = 15
+
+	// A task counts as finished at night before NightEnds, and at dawn from then until DawnEnds.
+	NightEnds = 5
+	DawnEnds  = 8
 )
 
-// Rarity is what an artifact is made of, which decides what it costs.
-type Rarity string
+// TierPrices are what furniture and medals cost in pearls, by how special they are. Tier 0 comes with its room.
+// A pearl takes roughly five hours of work.
+var TierPrices = [...]int64{0, 5, 10, 15, 25, 40, 60}
 
-const (
-	Iron    Rarity = "iron"
-	Bronze  Rarity = "bronze"
-	Silver  Rarity = "silver"
-	Gold    Rarity = "gold"
-	Crystal Rarity = "crystal"
-	Mythic  Rarity = "mythic"
-)
-
-// ArtifactPrices are in pearls. A pearl takes roughly five hours of work.
-var ArtifactPrices = map[Rarity]int64{Iron: 1, Bronze: 2, Silver: 3, Gold: 5, Crystal: 8, Mythic: 12}
-
-// ExploreCost returns the pearls it takes to start something new while others are going on.
-func ExploreCost(active int) int64 { return ExplorePrice << min(active, 20) }
-
-// Rooms returns the size of every open room. Another one opens once all the others are full,
-// for as long as there is something left to put in it.
-func Rooms(owned, total int) []int {
-	var sizes []int
-	for space := 0; space <= owned && space < total || len(sizes) == 0; {
-		size := min(FirstRoomSize+RoomSizeStep*len(sizes), LargestRoom)
-		sizes = append(sizes, size)
-		space += size
+// SkillCost returns the pearls it takes to make another skill.
+func SkillCost(skills int) int64 {
+	if skills < FreeSkills {
+		return 0
 	}
-	return sizes
+	return SkillPrice
 }
+
+// RoomPrice returns the pearls the next room costs. The first one is free.
+func RoomPrice(owned int) int64 { return FirstRoomPrice + RoomPriceStep*int64(max(owned-1, 0)) }
 
 // Boss names the kind of boss battle a task is. Most tasks aren't one.
 type Boss string

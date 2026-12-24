@@ -2,7 +2,6 @@ package config
 
 import (
 	"reflect"
-	"slices"
 	"testing"
 )
 
@@ -163,21 +162,18 @@ func TestDescriptionBonus(t *testing.T) {
 	}
 }
 
-func TestRoomsOpenWhenTheRestAreFull(t *testing.T) {
-	for owned, want := range map[int][]int{0: {3}, 2: {3}, 3: {3, 5}, 7: {3, 5}, 8: {3, 5, 7}, 24: {3, 5, 7, 9, 9}, 33: {3, 5, 7, 9, 9}} {
-		if got := Rooms(owned, 33); !slices.Equal(got, want) {
-			t.Errorf("Rooms(%d) = %v, want %v", owned, got, want)
+func TestRoomsCostMoreAndMore(t *testing.T) {
+	for owned, want := range map[int]int64{1: 25, 2: 40, 9: 145} {
+		if got := RoomPrice(owned); got != want {
+			t.Errorf("RoomPrice(%d) = %d, want %d", owned, got, want)
 		}
 	}
 }
 
-func TestExploringDoubles(t *testing.T) {
-	for active, want := range map[int]int64{0: 2, 1: 4, 3: 16} {
-		if got := ExploreCost(active); got != want {
-			t.Errorf("ExploreCost(%d) = %d, want %d", active, got, want)
+func TestTheFirstTenSkillsAreFree(t *testing.T) {
+	for skills, want := range map[int]int64{0: 0, 9: 0, 10: 10, 40: 10} {
+		if got := SkillCost(skills); got != want {
+			t.Errorf("SkillCost(%d) = %d, want %d", skills, got, want)
 		}
-	}
-	if ExploreCost(1000) <= 0 {
-		t.Error("the price overflows")
 	}
 }
