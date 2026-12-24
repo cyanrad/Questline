@@ -18,7 +18,9 @@
   const PAGE = 40;
   const pages = $state<Record<string, number>>({});
 
-  const tasks = $derived(projectId === undefined ? game.tasks : game.tasks.filter((t) => t.projectId === projectId));
+  // A burning card keeps its place in the column until it is gone. Only then do the others close the gap.
+  const present = $derived([...game.tasks, ...game.burning]);
+  const tasks = $derived(projectId === undefined ? present : present.filter((t) => t.projectId === projectId));
 
   const columns = $derived(
     STATUSES.map((s) => {
@@ -38,6 +40,21 @@
     );
     observer.observe(node);
     return () => observer.disconnect();
+  };
+
+  const isBurning = (id: number) => game.burning.some((t) => t.id === id);
+
+  const flammable = (id: number) => (node: HTMLElement) => {
+    const lit = $derived(isBurning(id));
+    $effect(() => {
+      if (!lit) return;
+      const putOut = burn(node, () => game.burnt(id));
+      return () => {
+        putOut();
+        // Leaving the board leaves nothing behind that would still be burning on the way back.
+        queueMicrotask(() => game.burnt(id));
+      };
+    });
   };
 
   const THRESHOLD = 5;
@@ -176,7 +193,8 @@
             data-task={task.id}
             data-boss={task.boss || undefined}
             animate:flip={{ duration: 220 }}
-            out:burn={{ lit: () => game.burning === task.id }}
+            inert={isBurning(task.id)}
+            {@attach flammable(task.id)}
             onpointerdown={(e) => onpointerdown(e, task)}
             onclick={() => !wasDragged && (game.editing = task)}
             onkeydown={(e) => {

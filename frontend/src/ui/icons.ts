@@ -3,6 +3,8 @@ export const ICONS = {
   add: 'M8 3v10M3 8h10',
   check: 'M3 8.5 6.5 12 13 4.5',
   trash: 'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
+  /** With its lid up. */
+  trashOpen: 'M2.4 4.3 12 1.7M5.3 3.5 4.9 2 8.7.9l.4 1.5M4.5 5.8l.5 7.2h6l.5-7.2',
   coins: 'M2.5 8a5.5 5.5 0 1 0 11 0 5.5 5.5 0 1 0-11 0M8 5.5v5',
   importance: 'M4 8.5 8 4.5l4 4M4 12.5l4-4 4 4',
   impedance: 'M.5 8h2l1-3.5 2 7 2-7 2 7 2-7 1 3.5h3',

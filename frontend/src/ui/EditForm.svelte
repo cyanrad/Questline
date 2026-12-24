@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { messageOf } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
+  import DeleteButton from './DeleteButton.svelte';
   import Dialog from './Dialog.svelte';
   import IconButton from './IconButton.svelte';
   import type { IconName } from './icons.js';
@@ -40,7 +41,6 @@
   let busy = $state(false);
   /** Set by a first attempt to close with unsaved changes. A second attempt discards them. */
   let discarding = $state(false);
-  let deleting = $state(false);
 
   async function run(action: () => Promise<void>): Promise<void> {
     if (busy) return;
@@ -99,19 +99,7 @@
         }}
       />
       {#if remove}
-        <IconButton
-          icon="trash"
-          label={deleting ? 'Click again to delete' : 'Delete'}
-          tone="var(--danger)"
-          lit={deleting}
-          disabled={busy}
-          onclick={() => {
-            if (askRemove) askRemove();
-            else if (deleting) void run(remove);
-            else deleting = true;
-          }}
-          onblur={() => (deleting = false)}
-        />
+        <DeleteButton disabled={busy} ask={askRemove} remove={() => void run(remove)} />
       {/if}
       <IconButton icon={saveIcon} label="{saveLabel} (Ctrl+Enter)" type="submit" tone="var(--status-done)" disabled={busy} />
     </div>

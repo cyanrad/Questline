@@ -1,9 +1,12 @@
 import { prefersReducedMotion } from 'svelte/motion';
-import type { TransitionConfig } from 'svelte/transition';
 import { hold } from '../reward/hold.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
 const DURATION = 1300;
+/** The popup that asked for this is still closing. */
+const DELAY = 130;
+/** How far embers can fly beyond the card. */
+const MARGIN = 90;
 
 interface Ember {
   x: number;
@@ -42,31 +45,34 @@ export function addFire(): { url: string; cuts: SVGElement[]; remove: () => void
 }
 
 /**
- * Burns a card away like paper: holes with glowing edges eat through it while embers rise.
- * It only happens if the card is lit, so cards that merely move elsewhere leave at once.
+ * Burns a card away like paper: holes with glowing edges eat through it while embers rise. The card stays
+ * where it is until nothing is left of it. Returns a way to put the fire out early.
  */
-export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): TransitionConfig {
-  if (!lit() || prefersReducedMotion.current) return { duration: 0 };
+export function burn(node: HTMLElement, onburnt: () => void): () => void {
+  if (prefersReducedMotion.current) {
+    // Not right away, because the card is only just learning that it burns.
+    const timer = setTimeout(onburnt);
+    return () => clearTimeout(timer);
+  }
 
   const fire = addFire();
   const [paper, char, flame] = fire.cuts;
 
-  const box = node.getBoundingClientRect();
-  const margin = 90;
+  const { offsetWidth, offsetHeight } = node;
   const canvas = document.createElement('canvas');
   const ratio = window.devicePixelRatio;
-  const width = box.width + margin * 2;
-  const height = box.height + margin * 2;
+  const width = offsetWidth + MARGIN * 2;
+  const height = offsetHeight + MARGIN * 2;
   canvas.width = width * ratio;
   canvas.height = height * ratio;
-  canvas.style.cssText = `position:fixed;z-index:30;pointer-events:none;left:${box.x - margin}px;top:${box.y - margin}px;width:${width}px;height:${height}px`;
+  canvas.style.cssText = `position:fixed;z-index:30;pointer-events:none;left:0;top:0;width:${width}px;height:${height}px`;
   document.body.append(canvas);
   const g = canvas.getContext('2d')!;
   g.scale(ratio, ratio);
 
-  const embers: Ember[] = Array.from({ length: Math.round(box.width / 2.2) }, () => ({
-    x: margin + Math.random() * box.width,
-    y: margin + Math.random() * box.height,
+  const embers: Ember[] = Array.from({ length: Math.round(offsetWidth / 2.2) }, () => ({
+    x: MARGIN + Math.random() * offsetWidth,
+    y: MARGIN + Math.random() * offsetHeight,
     vx: (Math.random() - 0.5) * 40,
     vy: -50 - Math.random() * 110,
     size: 1 + Math.random() * 2.4,
@@ -74,44 +80,53 @@ export function burn(node: HTMLElement, { lit }: { lit: () => boolean }): Transi
     life: 0.2 + Math.random() * 0.3,
   }));
 
-  node.style.pointerEvents = 'none';
-  node.style.zIndex = '3';
+  // On a layer of its own, or every flicker would repaint the cards around it.
+  node.style.willChange = 'transform, filter';
   let release: (() => void) | null = null;
+  const start = performance.now() + DELAY;
 
-  return {
-    // The popup that asked for this is still closing.
-    delay: 130,
-    duration: DURATION,
-    tick: (_, u) => {
-      if (u === 1) {
-        fire.remove();
-        canvas.remove();
-        release?.();
-        return;
-      }
-      if (!release) {
-        node.style.filter = fire.url;
-        release = hold(node.closest('main') ?? node);
-      }
-      // Nearly all of the noise lies between 0.75 and 1.2, so sweep the cuts across that.
-      const cut = 0.74 + u * 0.6;
-      const intercept = (at: number) => String(-26 * at);
-      paper.setAttribute('intercept', intercept(cut));
-      char.setAttribute('intercept', intercept(cut - 0.05));
-      flame.setAttribute('intercept', intercept(cut - 0.1));
+  let frame = requestAnimationFrame(function draw(now) {
+    const u = (now - start) / DURATION;
+    if (u >= 1) {
+      onburnt();
+      return;
+    }
+    frame = requestAnimationFrame(draw);
+    if (u < 0) return;
+    if (!release) {
+      node.style.filter = fire.url;
+      release = hold(node.closest('main') ?? node);
+    }
+    // The embers stay with the card if its column is scrolled. This is read before anything is changed, or the
+    // browser would have to work out the whole board again to answer.
+    const box = node.getBoundingClientRect();
+    canvas.style.transform = `translate(${box.x - MARGIN}px, ${box.y - MARGIN}px)`;
 
-      g.clearRect(0, 0, width, height);
-      g.globalCompositeOperation = 'lighter';
-      for (const e of embers) {
-        const age = (u - e.born) / e.life;
-        if (age < 0 || age > 1) continue;
-        const seconds = age * e.life * (DURATION / 1000);
-        const x = e.x + e.vx * seconds + Math.sin(age * 9 + e.x) * 5;
-        const y = e.y + e.vy * seconds;
-        g.globalAlpha = 1 - age;
-        g.fillStyle = age < 0.35 ? '#ffd48a' : '#ff6a1c';
-        g.fillRect(x, y, e.size, e.size);
-      }
-    },
+    // Nearly all of the noise lies between 0.75 and 1.2, so sweep the cuts across that.
+    const cut = 0.74 + u * 0.6;
+    const intercept = (at: number) => String(-26 * at);
+    paper.setAttribute('intercept', intercept(cut));
+    char.setAttribute('intercept', intercept(cut - 0.05));
+    flame.setAttribute('intercept', intercept(cut - 0.1));
+
+    g.clearRect(0, 0, width, height);
+    g.globalCompositeOperation = 'lighter';
+    for (const e of embers) {
+      const age = (u - e.born) / e.life;
+      if (age < 0 || age > 1) continue;
+      const seconds = age * e.life * (DURATION / 1000);
+      const x = e.x + e.vx * seconds + Math.sin(age * 9 + e.x) * 5;
+      const y = e.y + e.vy * seconds;
+      g.globalAlpha = 1 - age;
+      g.fillStyle = age < 0.35 ? '#ffd48a' : '#ff6a1c';
+      g.fillRect(x, y, e.size, e.size);
+    }
+  });
+
+  return () => {
+    cancelAnimationFrame(frame);
+    fire.remove();
+    canvas.remove();
+    release?.();
   };
 }

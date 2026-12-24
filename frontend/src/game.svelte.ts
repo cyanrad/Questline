@@ -55,8 +55,8 @@ class Game {
 
   /** The open popup: a task being edited, or 'new'. */
   editing = $state<Task | 'new' | null>(null);
-  /** The card being deleted, so the board knows to burn it rather than let it vanish. */
-  burning = $state<number | null>(null);
+  /** Deleted tasks whose cards are still burning on the board. They are gone from everything else. */
+  burning = $state.raw<Task[]>([]);
   editingProject = $state<Project | 'new' | null>(null);
   editingReward = $state<Reward | Currency | null>(null);
   editingSkill = $state<number | null>(null);
@@ -161,8 +161,14 @@ class Game {
 
   async remove(id: number): Promise<void> {
     await Tasks.Delete(id);
-    this.burning = id;
+    const task = this.tasks.find((t) => t.id === id);
+    if (task && (this.page === 'tasks' || this.openProject)) this.burning = [...this.burning, task];
     this.tasks = this.tasks.filter((t) => t.id !== id);
+  }
+
+  /** Nothing is left of a card, or nobody is watching it burn any more. */
+  burnt(id: number): void {
+    if (this.burning.some((t) => t.id === id)) this.burning = this.burning.filter((t) => t.id !== id);
   }
 
   /** Adds a project from just a name. With no scale it is Indefinite and earns no gems. */
