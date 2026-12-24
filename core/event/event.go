@@ -7,7 +7,9 @@ const (
 	Balances = "balances"
 	Awarded  = "awarded"
 	Timers   = "timers" // Running timers skipped some time.
-	Ideas    = "ideas"  // The agent started, finished or gave up.
+	Ideas    = "ideas"  // The robot made something.
+	Paint    = "paint"  // The robot wants to see something it drew.
+	Chat     = "chat"   // The robot said more.
 )
 
 // Emitter delivers an event. Implementations must not block.
@@ -31,4 +33,15 @@ type Award struct {
 	Impedance  int         `json:"impedance"`
 	Boss       config.Boss `json:"boss"`
 	LevelUps   []LevelUp   `json:"levelUps"`
+}
+
+// Painting asks the app to paint something, because only it can. The answer comes back with the same ID.
+type Painting struct {
+	ID int64 `json:"id"`
+	// Kind says how the pictures belong together.
+	Kind string   `json:"kind"`
+	Art  []string `json:"art"`
+	// X and Y are where the window of a room is, as shares of its far wall.
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
 }

@@ -1,10 +1,8 @@
 <script lang="ts">
-  import { IdeaKind, game, type Mastery } from '../game.svelte.js';
-  import IdeaTile from '../ideas/IdeaTile.svelte';
+  import { game, type Mastery } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
   import RewardIcon from '../rewards/RewardIcon.svelte';
   import ConfirmButton from '../ui/ConfirmButton.svelte';
-  import ShelfWand from './ShelfWand.svelte';
   import Tile from './Tile.svelte';
 
   // What skills give back. The nearest level comes first.
@@ -13,7 +11,6 @@
   const open = $derived(
     rewards.filter((m) => m.claimedAt === null).sort((a, b) => Number(b.unlocked) - Number(a.unlocked) || a.level - a.reached - (b.level - b.reached)),
   );
-  const ideas = $derived((game.ideas.ideas ?? []).filter((i) => i.mastery));
   const titled = (m: { title: string; minutes: number | null }) => (m.minutes ? `${m.title}, ${formatDuration(m.minutes)}` : m.title);
   const levelOf = (m: { skill: string; level: number }) => `${m.skill} level ${m.level}`;
 </script>
@@ -47,14 +44,7 @@
     {/if}
   </span>
 {/each}
-{#each ideas as idea (idea.id)}
-  {const m = $derived(idea.mastery!)}
-  <IdeaTile {idea} name={titled(m)} note={levelOf(m)} yes="Unlock it at {levelOf(m)}, locked for 7 days" price={m.pearls} gems={m.gems}>
-    {@render face(m)}
-  </IdeaTile>
-{/each}
-{#if !open.length && !ideas.length}<p>What your skills give back at higher levels.</p>{/if}
-<ShelfWand ask={{ kind: IdeaKind.Mastery }} label="Suggest mastery rewards" />
+{#if !open.length}<p>What your skills give back at higher levels.</p>{/if}
 
 <style>
   .held {
@@ -88,7 +78,8 @@
   }
 
   p {
-    margin: auto 0 auto 20px;
+    margin: auto;
+    padding: 0 40px;
     color: var(--text-soft);
   }
 

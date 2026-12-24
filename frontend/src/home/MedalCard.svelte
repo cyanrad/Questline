@@ -18,7 +18,8 @@
     busy,
     buy,
     wear,
-  }: { medal: Medal; worn: boolean; busy: boolean; buy: (card: HTMLElement) => void; wear: () => void } = $props();
+    tell,
+  }: { medal: Medal; worn: boolean; busy: boolean; buy: (card: HTMLElement) => void; wear: () => void; tell: (card: HTMLElement | null) => void } = $props();
 
   const met = $derived(medal.needs?.met ?? true);
   const affordable = $derived(game.balances.pearls >= medal.price);
@@ -47,9 +48,13 @@
     bind:this={card}
     style:--shine={SHINE[medal.tier]}
     style:--hold="{HOLD_MS}ms"
-    aria-label="{medal.owned ? (worn ? 'Take off' : 'Wear') : met ? 'Hold to claim' : 'Locked'}: {medal.name}{medal.owned ? '' : `, ${medal.price} pearls`}{met ? '' : `. ${medal.needs?.text}`}"
+    aria-label="{medal.owned ? (worn ? 'Take off' : 'Wear') : met ? 'Hold to claim' : 'Locked'}: {medal.name}{medal.owned ? '' : `, ${medal.price} pearls`}{met ? '' : `. ${medal.needs?.text}`}. {medal.story}"
     aria-pressed={medal.owned ? worn : undefined}
     onpointermove={medal.owned ? lean : undefined}
+    onpointerenter={() => tell(card)}
+    onpointerleave={() => tell(null)}
+    onfocus={() => card.matches(':focus-visible') && tell(card)}
+    onblur={() => tell(null)}
     {@attach holdable(() => ({ enabled: !medal.owned && met && affordable && !busy, onhold: () => buy(card), ontap: () => (medal.owned ? wear() : hint()) }))}
   >
     <i class="fill"></i>

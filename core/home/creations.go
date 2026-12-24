@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -30,7 +31,7 @@ func (s *Service) Reload(ctx context.Context) error {
 		return err
 	}
 	drawn := map[string]string{}
-	rows, err := s.db.QueryContext(ctx, `SELECT key, kind, entry, art FROM creations ORDER BY created_at, key`)
+	rows, err := s.db.QueryContext(ctx, `SELECT key, kind, entry, art FROM creations ORDER BY kind <> 'room', created_at, key`)
 	if err != nil {
 		return fmt.Errorf("read creations: %w", err)
 	}
@@ -41,12 +42,19 @@ func (s *Service) Reload(ctx context.Context) error {
 		if err := rows.Scan(&key, &kind, &entry, &art); err != nil {
 			return err
 		}
-		grown, name, err := catalog.with(kind, key, []byte(entry))
+		var parts map[string]string
+		if err := json.Unmarshal([]byte(art), &parts); err != nil {
+			return fmt.Errorf("read the drawings of %s: %w", key, err)
+		}
+		grown, err := catalog.with(kind, key, []byte(entry))
 		if err != nil {
 			// A later version may be stricter. One bad piece must not keep the house shut.
 			continue
 		}
-		catalog, drawn[name] = grown, art
+		catalog = grown
+		for part, shapes := range parts {
+			drawn[ArtName(kind, key, part)] = shapes
+		}
 	}
 	if err := rows.Err(); err != nil {
 		return err
@@ -57,48 +65,92 @@ func (s *Service) Reload(ctx context.Context) error {
 	return nil
 }
 
-// with returns the catalog with one more entry in it, and the name of the picture that the entry needs.
-func (c Catalog) with(kind Kind, key string, entry []byte) (Catalog, string, error) {
+// ArtName is what the picture of one part of something is called.
+func ArtName(kind Kind, key, part string) string {
+	switch kind {
+	case KindMedal:
+		return "medal-" + key
+	case KindRoom:
+		return key + "-" + part
+	}
+	return key
+}
+
+// with returns the catalog with one more entry in it.
+func (c Catalog) with(kind Kind, key string, entry []byte) (Catalog, error) {
 	single := Catalog{Rooms: c.Rooms}
-	name := key
 	switch kind {
 	case KindFurniture:
 		var f FurnitureEntry
 		if err := json.Unmarshal(entry, &f); err != nil {
-			return c, "", err
+			return c, err
 		}
 		// What only makes sense for built-in pieces is left out.
 		f.Key, f.Art, f.Sky, f.Until = key, "", "", 0
 		if f.Tier == 0 {
-			return c, "", errors.New("furniture has to cost something")
+			return c, errors.New("furniture has to cost something")
 		}
 		single.Furniture = []FurnitureEntry{f}
 		c.Furniture = append(slices.Clone(c.Furniture), f)
 	case KindMedal:
 		var m MedalEntry
 		if err := json.Unmarshal(entry, &m); err != nil {
-			return c, "", err
+			return c, err
 		}
-		m.Key = key
-		name = "medal-" + key
+		if m.Key = key; m.Story == "" {
+			// Those from before medals had one.
+			m.Story = m.Name
+		}
 		single.Medals = []MedalEntry{m}
 		c.Medals = append(slices.Clone(c.Medals), m)
+	case KindRoom:
+		var r RoomEntry
+		if err := json.Unmarshal(entry, &r); err != nil {
+			return c, err
+		}
+		r.Key = key
+		c.Rooms = append(slices.Clone(c.Rooms), r)
+		single.Rooms = []RoomEntry{r}
+		if window := r.window(); window != nil {
+			single.Furniture = []FurnitureEntry{*window}
+			c.Furniture = append(slices.Clone(c.Furniture), *window)
+		}
+	case KindTheme:
+		var t ThemeEntry
+		if err := json.Unmarshal(entry, &t); err != nil {
+			return c, err
+		}
+		if c.Themes = maps.Clone(c.Themes); c.Themes == nil {
+			c.Themes = map[string]ThemeEntry{}
+		}
+		c.Themes[key] = t
+		c.themeKeys = append(slices.Clone(c.themeKeys), key)
+		return c, t.check()
 	default:
-		return c, "", ErrUnknown
+		return c, ErrUnknown
 	}
-	return c, name, single.check(func(string) bool { return true })
+	return c, single.check(func(string) bool { return true })
+}
+
+// window returns the window of a room that was made up, as the piece of furniture that comes with it.
+func (r RoomEntry) window() *FurnitureEntry {
+	if r.Window == "" || r.Place == nil {
+		return nil
+	}
+	return &FurnitureEntry{Key: r.Key + "-window", Name: "Window", Room: r.Key, Place: Spot{On: OnWall, X: r.Place.X, Y: r.Place.Y, Z: 1}, Sky: r.Window}
 }
 
 // CheckCreation tells whether an entry could join the catalog.
 func (s *Service) CheckCreation(kind Kind, entry []byte) error {
-	_, _, err := s.whole().with(kind, "my-check", entry)
+	_, err := s.whole().with(kind, "my-check", entry)
 	return err
 }
 
 var notInKey = regexp.MustCompile(`[^a-z0-9]+`)
 
-// Create adds an approved piece of furniture or medal to the catalog for good. Reload shows it afterward.
-func (s *Service) Create(ctx context.Context, tx *sql.Tx, kind Kind, name string, entry []byte, art string, now int64) (string, error) {
+// Create adds something approved to the catalog for good. The art goes from the part it shows to its shapes.
+// Reload shows it afterward.
+func (s *Service) Create(ctx context.Context, tx *sql.Tx, kind Kind, name string, entry []byte, art json.RawMessage, now int64) (string, error) {
 	if err := s.CheckCreation(kind, entry); err != nil {
 		return "", err
 	}
@@ -111,37 +163,30 @@ func (s *Service) Create(ctx context.Context, tx *sql.Tx, kind Kind, name string
 	if taken > 0 || slug == "" {
 		key = fmt.Sprintf("%s-%d", key, taken+2)
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO creations (key, kind, entry, art, created_at) VALUES (?, ?, ?, ?, ?)`, key, kind, string(entry), art, now); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO creations (key, kind, entry, art, created_at) VALUES (?, ?, ?, ?, ?)`, key, kind, string(entry), string(art), now); err != nil {
 		return "", fmt.Errorf("add to the catalog: %w", err)
 	}
 	return key, nil
 }
 
-// Names lists what everything of a kind is called, so that nothing is made twice.
-func (s *Service) Names(kind Kind, room string) []string {
-	var names []string
-	c := s.whole()
-	if kind == KindMedal {
-		for _, m := range c.Medals {
-			names = append(names, m.Name)
-		}
-	}
-	for _, f := range c.Furniture {
-		if kind == KindFurniture && f.Room == room && f.Tier > 0 {
-			names = append(names, f.Name)
-		}
-	}
-	return names
+// Contents lists what is in the catalog, for whoever wants to add to it.
+type Contents struct {
+	Rooms     []RoomEntry
+	Furniture []FurnitureEntry
+	Medals    []MedalEntry
+	Themes    []string
 }
 
-// RoomName returns what a room is called, or nothing if there is no such room.
-func (s *Service) RoomName(key string) string {
-	for _, r := range s.whole().Rooms {
-		if r.Key == key {
-			return r.Name
-		}
+func (s *Service) Contents() Contents {
+	c := s.whole()
+	out := Contents{Rooms: c.Rooms, Furniture: c.Furniture, Medals: c.Medals}
+	for _, t := range themes {
+		out.Themes = append(out.Themes, t.name)
 	}
-	return ""
+	for _, key := range c.themeKeys {
+		out.Themes = append(out.Themes, c.Themes[key].Name)
+	}
+	return out
 }
 
 // Winnable is something that the user could buy now, and so could also win.
@@ -221,11 +266,30 @@ func (s State) PreviewFurniture(f FurnitureEntry, key string) Furniture {
 
 // PreviewMedal is PreviewFurniture for a medal.
 func (s State) PreviewMedal(m MedalEntry, key string) Medal {
-	return Medal{Key: key, Name: m.Name, Tier: m.Tier, Price: config.TierPrices[m.Tier], Needs: s.done.goal(m.Needs)}
+	return Medal{Key: key, Name: m.Name, Tier: m.Tier, Price: config.TierPrices[m.Tier], Needs: s.done.goal(m.Needs), Story: m.Story}
 }
 
-// Read is State as part of a larger change.
-func (s *Service) Read(ctx context.Context, q store.Querier) (State, error) { return s.read(ctx, q) }
+// PreviewTheme is PreviewFurniture for a theme.
+func PreviewTheme(t ThemeEntry, key string) Theme {
+	return Theme{Key: key, Name: t.Name, Price: config.TierPrices[t.Tier], Light: t.Look.Light, Tokens: t.tokens(key)}
+}
+
+// PreviewRoom is PreviewFurniture for a room, with the window that comes with it, if it has one.
+func (s State) PreviewRoom(r RoomEntry, key string) (Room, *Furniture) {
+	owned := 0
+	for _, room := range s.Rooms {
+		if room.Owned {
+			owned++
+		}
+	}
+	r.Key = key
+	room := Room{Key: key, Name: r.Name, Price: config.RoomPrice(owned)}
+	window := r.window()
+	if window == nil {
+		return room, nil
+	}
+	return room, &Furniture{Key: window.Key, Name: window.Name, Room: key, Art: window.Key, Place: window.Place, Sky: window.Sky, Fixture: true}
+}
 
 // Target is something that a need can ask for: how far the user is, and how far a goal may go.
 type Target struct {

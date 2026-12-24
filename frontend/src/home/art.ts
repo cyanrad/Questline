@@ -17,11 +17,30 @@ export const urlOf = (name: string): string => `/art/${name}.webp`;
 /** Whether the agent drew it. Those are shapes with a filter over them, which are slow to paint again and again. */
 const isDrawing = (name: string): boolean => /^(medal-)?(my|idea)-/.test(name);
 
-/** Paints a drawing once and for all. */
-async function flatten(image: HTMLImageElement): Promise<string> {
-  const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
-  canvas.getContext('2d')!.drawImage(image, 0, 0);
-  return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }));
+/** Where painted drawings are kept. A new look for all of them needs a new name. */
+const GALLERY = 'drawings-1';
+let painting: Promise<unknown> = Promise.resolve();
+
+/**
+ * Paints a drawing, once and for all. That takes a few tenths of a second, in which the app can do nothing else.
+ * So they are painted one at a time, with a breath in between, and kept for good.
+ */
+async function flatten(name: string, image: HTMLImageElement): Promise<string> {
+  const gallery = await caches.open(GALLERY);
+  const kept = await gallery.match(urlOf(name));
+  if (kept) return URL.createObjectURL(await kept.blob());
+  const turn = painting.then(async () => {
+    await new Promise((done) => setTimeout(done, 40));
+    image.src = urlOf(name);
+    await image.decode();
+    const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    canvas.getContext('2d')!.drawImage(image, 0, 0);
+    return canvas.convertToBlob({ type: 'image/webp', quality: 0.94 });
+  });
+  painting = turn.catch(() => {});
+  const picture = await turn;
+  await gallery.put(urlOf(name), new Response(picture));
+  return URL.createObjectURL(picture);
 }
 
 /** Puts a picture into an image. */
@@ -38,9 +57,9 @@ export function load(name: string): Promise<Picture> {
   if (!picture) {
     picture = (async () => {
       const image = new Image();
-      image.src = urlOf(name);
+      const url = isDrawing(name) ? await flatten(name, image) : urlOf(name);
+      image.src = url;
       await image.decode();
-      const url = isDrawing(name) ? await flatten(image) : image.src;
       return { url, width: image.naturalWidth / DENSITY, height: image.naturalHeight / DENSITY };
     })();
     // One that failed may work the next time.

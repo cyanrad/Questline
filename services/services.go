@@ -3,9 +3,11 @@ package services
 
 import (
 	"context"
+	"encoding/base64"
 
 	"questline/core"
 	"questline/core/agent"
+	"questline/core/chat"
 	"questline/core/chests"
 	"questline/core/event"
 	"questline/core/home"
@@ -25,7 +27,9 @@ func init() {
 	application.RegisterEvent[ledger.Balances](event.Balances)
 	application.RegisterEvent[event.Award](event.Awarded)
 	application.RegisterEvent[int64](event.Timers)
-	application.RegisterEvent[ideas.State](event.Ideas)
+	application.RegisterEvent[[]ideas.Idea](event.Ideas)
+	application.RegisterEvent[event.Painting](event.Paint)
+	application.RegisterEvent[chat.Message](event.Chat)
 }
 
 // All returns every service for application.Options.
@@ -39,6 +43,7 @@ func All(c *core.Core) []application.Service {
 		application.NewService(&Mastery{c}),
 		application.NewService(&Chests{c}),
 		application.NewService(&Ideas{c}),
+		application.NewService(&Robot{c}),
 		application.NewService(&Player{c}),
 	}
 }
@@ -213,43 +218,65 @@ func (s *Chests) State(ctx context.Context) (chests.State, error) { return s.cor
 // Open pays for a chest and returns what is in it.
 func (s *Chests) Open(ctx context.Context) (chests.Prize, error) { return s.core.Chests.Open(ctx) }
 
-// Ideas is the agent that suggests new things.
+// Ideas are what the robot made, until the user decides.
 type Ideas struct{ core *core.Core }
 
-func (s *Ideas) State(ctx context.Context) (ideas.State, error) { return s.core.Ideas.State(ctx) }
+func (s *Ideas) List(ctx context.Context) ([]ideas.Idea, error) { return s.core.Ideas.List(ctx) }
 
-// Ask starts to look for ideas. They arrive with an event.
-func (s *Ideas) Ask(ctx context.Context, ask ideas.Ask) (ideas.State, error) {
-	return s.core.Ideas.Ask(ctx, ask)
-}
-
-func (s *Ideas) Stop() { s.core.Ideas.Stop() }
-
-func (s *Ideas) Approve(ctx context.Context, id int64) (ideas.State, error) {
+func (s *Ideas) Approve(ctx context.Context, id int64) ([]ideas.Idea, error) {
 	return s.core.Ideas.Approve(ctx, id)
 }
 
-func (s *Ideas) Dismiss(ctx context.Context, id int64) (ideas.State, error) {
+func (s *Ideas) Dismiss(ctx context.Context, id int64) ([]ideas.Idea, error) {
 	return s.core.Ideas.Dismiss(ctx, id)
 }
 
-func (s *Ideas) Providers(ctx context.Context) ([]agent.Status, error) {
-	return s.core.Agent.Status(ctx)
+// Painted hands over a picture that the robot asked for, in base64.
+func (s *Ideas) Painted(id int64, picture string) error {
+	raw, err := base64.StdEncoding.DecodeString(picture)
+	if err == nil {
+		s.core.Ideas.Painted(id, raw)
+	}
+	return err
 }
 
-func (s *Ideas) Choose(ctx context.Context, provider agent.Provider) ([]agent.Status, error) {
-	if err := s.core.Agent.Choose(ctx, provider); err != nil {
-		return nil, err
-	}
-	return s.core.Agent.Status(ctx)
+// Robot is who the user talks to about new things.
+type Robot struct{ core *core.Core }
+
+func (s *Robot) Latest(ctx context.Context) (chat.State, error) { return s.core.Chat.Latest(ctx) }
+
+func (s *Robot) Open(ctx context.Context, id int64) (chat.State, error) {
+	return s.core.Chat.Open(ctx, id)
+}
+
+func (s *Robot) Delete(ctx context.Context, id int64) (chat.State, error) {
+	return s.core.Chat.Delete(ctx, id)
+}
+
+// Say sends a message. The answer arrives with events.
+func (s *Robot) Say(ctx context.Context, id int64, text string, images []string) (chat.State, error) {
+	return s.core.Chat.Say(ctx, id, text, images)
+}
+
+func (s *Robot) Stop() { s.core.Chat.Stop() }
+
+// Attach keeps a picture for a message, given as a data URL, and returns its name.
+func (s *Robot) Attach(data string) (string, error) { return s.core.Chat.Attach(data) }
+
+func (s *Robot) Providers() ([]agent.Status, error) { return s.core.Agent.Status() }
+
+func (s *Robot) Choice(ctx context.Context) (agent.Choice, error) { return s.core.Agent.Choice(ctx) }
+
+func (s *Robot) Choose(ctx context.Context, choice agent.Choice) error {
+	return s.core.Agent.Choose(ctx, choice)
 }
 
 // SaveKey puts an API key into the system's keychain. An empty one removes it. It can't be read back.
-func (s *Ideas) SaveKey(ctx context.Context, provider agent.Provider, key string) ([]agent.Status, error) {
+func (s *Robot) SaveKey(provider agent.Provider, key string) ([]agent.Status, error) {
 	if err := s.core.Agent.SaveKey(provider, key); err != nil {
 		return nil, err
 	}
-	return s.core.Agent.Status(ctx)
+	return s.core.Agent.Status()
 }
 
 // Player covers what belongs to the user rather than to any one page.

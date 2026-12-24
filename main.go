@@ -75,7 +75,7 @@ func run() error {
 	})
 
 	c, err = core.Open(ctx, core.Options{
-		Path:    filepath.Join(folder, "questline.db"),
+		Folder:  folder,
 		Emit:    func(name string, data any) { app.Event.Emit(name, data) },
 		Vault:   appName,
 		Command: platform.Command,
@@ -166,29 +166,43 @@ func watchSleep(app *application.App, c *core.Core) (stop func()) {
 	}
 }
 
-// serveArt answers for the pictures of the home. They come from the core, because the agent draws new ones
-// while the app is running. The core isn't open yet when the app is put together.
+// serveArt answers for the pictures of the home and for those attached to a message. They come from the core,
+// because the robot draws new ones while the app is running. The core isn't open yet when the app is put together.
 func serveArt(c func() *core.Core) application.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			file, ok := strings.CutPrefix(r.URL.Path, "/art/")
-			if !ok || c() == nil {
+			if c() == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
-			picture, mime, ok := c().Art(r.Context(), strings.TrimSuffix(file, ".webp"))
-			if !ok {
-				http.NotFound(w, r)
-				return
-			}
-			w.Header().Set("Content-Type", mime)
 			w.Header().Set("Cache-Control", "private, max-age=600")
 			w.Header().Set("X-Content-Type-Options", "nosniff")
 			// A drawing is only ever a picture, even if someone opened it as a page.
 			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
-			if _, err := w.Write(picture); err != nil {
-				return // The page went away.
+			if name, ok := strings.CutPrefix(r.URL.Path, "/attached/"); ok {
+				path, mime, err := c().Chat.Image(name)
+				if err != nil {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", mime)
+				http.ServeFile(w, r, path)
+				return
 			}
+			if name, ok := strings.CutPrefix(r.URL.Path, "/art/"); ok {
+				picture, mime, ok := c().Art(r.Context(), strings.TrimSuffix(name, ".webp"))
+				if !ok {
+					http.NotFound(w, r)
+					return
+				}
+				w.Header().Set("Content-Type", mime)
+				_, _ = w.Write(picture) // The page went away if this fails.
+				return
+			}
+			for _, name := range []string{"Cache-Control", "X-Content-Type-Options", "Content-Security-Policy"} {
+				w.Header().Del(name)
+			}
+			next.ServeHTTP(w, r)
 		})
 	}
 }

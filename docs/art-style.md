@@ -38,7 +38,7 @@ Boards on a floor run up and down.
 ## Asking a model for a picture
 
 Models draw shapes rather than pixels, and the app paints them in this style.
-The words that are used for it are in `core/ideas/furniture.txt` and `core/ideas/medal.txt`, and `docs/agent.md` says how it works.
+The words that are used for it are in `core/ideas/robot.txt` and `core/ideas/tools.go`, and `docs/agent.md` says how it works.
 
 ## The pictures that ship
 

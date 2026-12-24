@@ -91,6 +91,7 @@ type Medal struct {
 	Was   int64  `json:"was"`
 	Needs *Goal  `json:"needs"`
 	Owned bool   `json:"owned"`
+	Story string `json:"story"`
 }
 
 type Theme struct {
@@ -99,6 +100,9 @@ type Theme struct {
 	Price int64  `json:"price"`
 	Was   int64  `json:"was"`
 	Owned bool   `json:"owned"`
+	// Tokens is what makes up the look of a theme that was made up. The built-in ones have a stylesheet instead.
+	Tokens map[string]string `json:"tokens"`
+	Light  bool              `json:"light"`
 }
 
 // Pursuit is a hobby or side project that pearls gave permission to start.
@@ -121,6 +125,8 @@ type State struct {
 	// Offers are what is cheaper today and this week, wherever it is sold.
 	Offers   []offers.Offer `json:"offers"`
 	OffersOn bool           `json:"offersOn"`
+	// MasteryOn is false while mastery rewards are switched off.
+	MasteryOn bool `json:"masteryOn"`
 	// SkillPrice is what another skill in the tree costs right now.
 	SkillPrice int64       `json:"skillPrice"`
 	UI         settings.UI `json:"ui"`
@@ -325,7 +331,7 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	if err != nil {
 		return state, err
 	}
-	state.Offers, state.OffersOn = current, config.OffersOn
+	state.Offers, state.OffersOn, state.MasteryOn = current, config.OffersOn, config.MasteryOn
 	priced := func(kind Kind, key string, full int64) (price, was int64) {
 		if percent := offers.Percent(current, string(kind), key); percent > 0 && full > 0 {
 			return config.Discounted(full, percent), full
@@ -388,13 +394,19 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 		state.Furniture = append(state.Furniture, piece)
 	}
 	for _, m := range catalog.Medals {
-		medal := Medal{Key: m.Key, Name: m.Name, Tier: m.Tier, Needs: done.goal(m.Needs), Owned: owned[unlock{KindMedal, m.Key}]}
+		medal := Medal{Key: m.Key, Name: m.Name, Tier: m.Tier, Story: m.Story, Needs: done.goal(m.Needs), Owned: owned[unlock{KindMedal, m.Key}]}
 		medal.Price, medal.Was = priced(KindMedal, m.Key, config.TierPrices[m.Tier])
 		state.Medals = append(state.Medals, medal)
 	}
 	for _, t := range themes {
 		theme := Theme{Key: t.key, Name: t.name, Owned: t.price == 0 || owned[unlock{KindTheme, t.key}]}
 		theme.Price, theme.Was = priced(KindTheme, t.key, t.price)
+		state.Themes = append(state.Themes, theme)
+	}
+	for _, key := range catalog.themeKeys {
+		t := catalog.Themes[key]
+		theme := Theme{Key: key, Name: t.Name, Owned: owned[unlock{KindTheme, key}], Light: t.Look.Light, Tokens: t.tokens(key)}
+		theme.Price, theme.Was = priced(KindTheme, key, config.TierPrices[t.Tier])
 		state.Themes = append(state.Themes, theme)
 	}
 

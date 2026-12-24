@@ -106,13 +106,17 @@ func set(ctx context.Context, q store.Querier, key string, value any) error {
 	return nil
 }
 
-// Agent returns the name of the provider that the user chose, or nothing.
-func Agent(ctx context.Context, q store.Querier) (string, error) {
-	name := ""
-	err := get(ctx, q, keyAgent, &name)
-	return name, err
+// Agent reads who the user talks to. It leaves the choice as it is if there was none.
+func Agent(ctx context.Context, q store.Querier, choice any) error {
+	var raw json.RawMessage
+	if err := get(ctx, q, keyAgent, &raw); err != nil || raw == nil {
+		return err
+	}
+	// An older version kept only a name here, which is no choice of a model.
+	_ = json.Unmarshal(raw, choice)
+	return nil
 }
 
-func SaveAgent(ctx context.Context, q store.Querier, name string) error {
-	return set(ctx, q, keyAgent, name)
+func SaveAgent(ctx context.Context, q store.Querier, choice any) error {
+	return set(ctx, q, keyAgent, choice)
 }

@@ -114,8 +114,8 @@ func truncate(s string) string {
 }
 
 // Ink gives a clean drawing of some centimeters the rough edges, the wash and the specks of the house style.
-// It is the same filter as in art/ink.mjs, which made the built-in pictures.
-func Ink(width, height int, shapes string, seed int, rough float64, margin int) string {
+// It is the same filter as in art/ink.mjs, which made the built-in pictures. Density is in pixels per centimeter.
+func Ink(width, height int, shapes string, seed int, rough float64, margin, density int) string {
 	w, h := width+margin*2, height+margin*2
 	return fmt.Sprintf(`<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="%d %d %d %d">
 <filter id="ink" x="0" y="0" width="1" height="1" filterUnits="objectBoundingBox" color-interpolation-filters="sRGB">
@@ -133,12 +133,12 @@ func Ink(width, height int, shapes string, seed int, rough float64, margin int) 
 <feMerge><feMergeNode in="cut"/><feMergeNode in="on"/></feMerge>
 </filter>
 <g filter="url(#ink)"><rect x="%d" y="%d" width="%d" height="%d" fill="#000" fill-opacity="0"/>%s</g></svg>`,
-		w*Density, h*Density, -margin, -margin, w, h, seed, strconv.FormatFloat(rough*2, 'f', -1, 64), seed+40, seed+9, seed+17, -margin, -margin, w, h, shapes)
+		w*density, h*density, -margin, -margin, w, h, seed, strconv.FormatFloat(rough*2, 'f', -1, 64), seed+40, seed+9, seed+17, -margin, -margin, w, h, shapes)
 }
 
 // Furniture draws a clean drawing as something that can stand in a room.
 func Furniture(width, height int, shapes string, seed int) string {
-	return Ink(width, height, shapes, seed, 2.1, Margin)
+	return Ink(width, height, shapes, seed, 2.1, Margin, Density)
 }
 
 //go:embed medals.json
@@ -194,16 +194,8 @@ func Medal(form, metal string, ribbon [2]string, emblem string, seed int) (strin
 		}
 		return "#000000"
 	})
-	return Ink(110, 140, strings.ReplaceAll(shapes, "EMBLEM", emblem), seed, 1.7, 14), nil
+	return Ink(110, 140, strings.ReplaceAll(shapes, "EMBLEM", emblem), seed, 1.7, 14, Density), nil
 }
 
 // shade is a color with a bit of the dark plum that all shadows lean toward.
-func shade(color string) string {
-	plum := [3]int64{0x2a, 0x1a, 0x2e}
-	out := "#"
-	for i := range 3 {
-		v, _ := strconv.ParseInt(color[1+i*2:3+i*2], 16, 32)
-		out += fmt.Sprintf("%02x", int(float64(v)+float64(plum[i]-v)*0.26+0.5))
-	}
-	return out
-}
+func shade(color string) string { return dark(color, 0.26) }

@@ -100,8 +100,9 @@ const (
 // Switches for what is finished but put away for now. Turning one on brings back everything about it: the
 // shelf in the Home, and what it does to prices. They are variables only so that tests can turn them on.
 var (
-	ChestsOn = false
-	OffersOn = false
+	ChestsOn  = false
+	OffersOn  = false
+	MasteryOn = false
 )
 
 // TierPrices are what furniture and medals cost in pearls, by how special they are. Tier 0 comes with its room.

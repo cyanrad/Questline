@@ -176,7 +176,7 @@
         {/if}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class={['piece', piece.place.on, { carried: carried?.key === piece.key, idea: !piece.owned }]}
+          class={['piece', piece.place.on, { carried: carried?.key === piece.key, idea: !piece.owned && !piece.fixture }]}
           data-piece={piece.key}
           style:width="{picture.width * unit}px"
           style:height="{picture.height * unit}px"

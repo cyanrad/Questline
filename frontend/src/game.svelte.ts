@@ -2,7 +2,7 @@ import { Events } from '@wailsio/runtime';
 import { SvelteSet } from 'svelte/reactivity';
 import type { Award } from '../bindings/questline/core/event/models.js';
 import { Kind as UnlockKind, PursuitKind, type State as HomeState } from '../bindings/questline/core/home/models.js';
-import { Kind as IdeaKind, type Ask, type Idea, type State as IdeaState } from '../bindings/questline/core/ideas/models.js';
+import type { Idea } from '../bindings/questline/core/ideas/models.js';
 import type { Prize, State as ChestState } from '../bindings/questline/core/chests/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
@@ -15,8 +15,8 @@ import { Chests, Home, Ideas, Mastery as Masteries, Player, Projects, Rewards, T
 import type { SortKey } from './lib/sort.js';
 import { elapsed, timerMinutes } from './lib/timer.js';
 
-export { Currency, IdeaKind, ProjectStatus, Status, UnlockKind, Vertical };
-export type { Ask, Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
+export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
+export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
 export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
 
@@ -44,10 +44,8 @@ class Game {
   /** What skills give back at a level, claimed or not. */
   mastery = $state.raw<Mastery[]>([]);
   chest = $state.raw<ChestState | null>(null);
-  /** What the agent came up with and what it is doing. */
-  ideas = $state.raw<IdeaState>({ ideas: [], busy: null, trouble: '', troubleKind: IdeaKind.$zero });
-  /** When it started, for showing how long it has been at it. */
-  askedAt = $state(0);
+  /** What the robot made, decided or not. */
+  ideas = $state.raw<Idea[]>([]);
   /** Pages on which something new is waiting. */
   fresh = new SvelteSet<Page>();
   ui = $state<UI>({ theme: 'steel', layout: 'default', medal: '', sort: {}, hidden: [] });
@@ -94,14 +92,7 @@ class Game {
       }),
       // The computer slept, and the timers skipped it.
       Events.On('timers', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
-      Events.On('ideas', ({ data }) => {
-        const known = new Set(this.ideas.ideas?.map((i) => i.id));
-        this.ideas = data;
-        for (const idea of data.ideas ?? []) {
-          const page = idea.kind === IdeaKind.Reward ? 'rewards' : 'home';
-          if (!known.has(idea.id) && this.page !== page) this.fresh.add(page);
-        }
-      }),
+      Events.On('ideas', ({ data }) => (this.ideas = data ?? [])),
     ];
     // Offers end at midnight, whether or not anything happens then.
     const midnight = setInterval(() => {
@@ -115,9 +106,9 @@ class Game {
   async #load(): Promise<void> {
     await this.attempt(async () => {
       const [balances, tasks, rewards, purchases, ideas] = await Promise.all([
-        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.State(), this.#refresh(),
+        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.List(), this.#refresh(),
       ]);
-      this.ideas = ideas;
+      this.ideas = ideas ?? [];
       this.rewards = rewards ?? [];
       this.purchases = purchases ?? [];
       this.balances = balances;
@@ -338,24 +329,17 @@ class Game {
     return prize;
   }
 
-  async ask(ask: Ask): Promise<void> {
-    this.askedAt = Date.now();
-    this.ideas = await Ideas.Ask(ask);
-  }
-
-  async stopAsking(): Promise<void> {
-    await Ideas.Stop();
-  }
-
   /** Makes an idea real, and shows it where it belongs. */
   async approve(id: number): Promise<void> {
-    this.ideas = await Ideas.Approve(id);
+    const ideas = await Ideas.Approve(id);
+    // It is in the house before it stops being an idea, so that there is never a moment without it.
     const [rewards] = await Promise.all([Rewards.List(), this.#refresh()]);
     this.rewards = rewards ?? [];
+    this.ideas = ideas ?? [];
   }
 
   async dismiss(id: number): Promise<void> {
-    this.ideas = await Ideas.Dismiss(id);
+    this.ideas = (await Ideas.Dismiss(id)) ?? [];
   }
 
   #settleIn(state: HomeState): void {

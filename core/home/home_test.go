@@ -193,7 +193,7 @@ func TestLoadRefusesBadCatalogs(t *testing.T) {
 		return map[string]any{
 			"rooms":     []any{map[string]any{"key": "den", "name": "Den"}},
 			"furniture": []any{map[string]any{"key": "den-chair", "name": "Chair", "room": "den", "tier": 1, "place": map[string]any{"on": "floor", "x": 0.5, "y": 1, "z": 0.5}}},
-			"medals":    []any{map[string]any{"key": "one", "name": "One", "tier": 1, "needs": map[string]any{"metric": "tasks", "goal": 1}}},
+			"medals":    []any{map[string]any{"key": "one", "name": "One", "story": "It was one.", "tier": 1, "needs": map[string]any{"metric": "tasks", "goal": 1}}},
 		}
 	}
 	files := func(c map[string]any) fstest.MapFS {
@@ -227,6 +227,7 @@ func TestLoadRefusesBadCatalogs(t *testing.T) {
 		"styled glow":      func(c map[string]any) { chair(c)["glow"] = map[string]any{"radius": 9, "color": "red;x:url(//a)"} },
 		"free medal":       func(c map[string]any) { one(c)["tier"] = 0 },
 		"unknown metric":   func(c map[string]any) { one(c)["needs"] = map[string]any{"metric": "luck", "goal": 1} },
+		"no story":         func(c map[string]any) { delete(one(c), "story") },
 		"goal of nothing":  func(c map[string]any) { one(c)["needs"] = map[string]any{"metric": "tasks", "goal": 0} },
 		"skill, no level":  func(c map[string]any) { one(c)["needs"] = map[string]any{"metric": "skills", "goal": 1} },
 		"level, no skill":  func(c map[string]any) { one(c)["needs"] = map[string]any{"metric": "tasks", "goal": 1, "level": 3} },

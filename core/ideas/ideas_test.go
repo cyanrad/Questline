@@ -1,7 +1,6 @@
 package ideas
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,37 +20,14 @@ import (
 	"questline/core/tags"
 )
 
-// model answers with what a test prepared, one after the other.
-type model struct {
-	answers []string
-	err     error
-	hang    bool
-	prompts []string
-	schemas []string
-}
-
-func (m *model) Ask(ctx context.Context, prompt string, schema json.RawMessage) (json.RawMessage, agent.Provider, error) {
-	m.prompts, m.schemas = append(m.prompts, prompt), append(m.schemas, string(schema))
-	if m.hang {
-		<-ctx.Done()
-		return nil, agent.Claude, ctx.Err()
-	}
-	if m.err != nil {
-		return nil, agent.Claude, m.err
-	}
-	answer := m.answers[0]
-	m.answers = m.answers[1:]
-	return json.RawMessage(answer), agent.Claude, nil
-}
-
 type fixture struct {
 	*testing.T
 	*Service
-	model   *model
 	home    *home.Service
 	rewards *rewards.Service
-	skill   int64
-	done    chan State
+	made    []int64
+	// painter answers when the robot wants to see something.
+	painter func(event.Painting)
 }
 
 func setup(t *testing.T) *fixture {
@@ -59,62 +35,267 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { db.Close() })
 	quiet := func(string, any) {}
 	house, err := home.New(t.Context(), db, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{T: t, model: &model{}, home: house, rewards: rewards.New(db, quiet), done: make(chan State, 9)}
-	f.Service = New(db, house, f.model, func(name string, data any) {
-		if name == event.Ideas {
-			f.done <- data.(State)
+	f := &fixture{T: t, home: house, rewards: rewards.New(db, quiet)}
+	f.painter = func(p event.Painting) { go f.Painted(p.ID, []byte("picture of "+p.Art[0])) }
+	f.Service = New(db, house, func(name string, data any) {
+		if name == event.Paint {
+			f.painter(data.(event.Painting))
 		}
 	})
-	t.Cleanup(func() { f.Close(); db.Close() })
 	f.roll = func(int) int { return 0 } // Everything has to be earned.
-	skill, err := tags.New(db, quiet).Create(t.Context(), "Chess", nil, 0, 0)
-	if err != nil {
+	if _, err := tags.New(db, quiet).Create(t.Context(), "Chess", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
-	f.skill = skill.ID
 	return f
 }
 
-// ask waits for what comes of it.
-func (f *fixture) ask(ask Ask, answers ...string) State {
+// use calls a tool the way the robot does.
+func (f *fixture) use(name, input string) agent.Result {
 	f.Helper()
-	f.model.answers = answers
-	state, err := f.Ask(f.Context(), ask)
+	f.made = nil
+	for _, tool := range f.Tools(func(ids []int64) { f.made = append(f.made, ids...) }) {
+		if tool.Name == name {
+			return tool.Call(f.Context(), json.RawMessage(input))
+		}
+	}
+	f.Fatalf("there is no tool %s", name)
+	return agent.Result{}
+}
+
+// must returns the idea that a tool made.
+func (f *fixture) must(name, input string) Idea {
+	f.Helper()
+	if r := f.use(name, input); r.Failed || len(f.made) == 0 {
+		f.Fatalf("%s: %s", name, r.Text)
+	}
+	return f.idea(f.made[0])
+}
+
+func (f *fixture) idea(id int64) Idea {
+	f.Helper()
+	list, err := f.List(f.Context())
 	if err != nil {
 		f.Fatal(err)
 	}
-	if state.Busy == nil {
-		// The goroutine may already be through, but then its event is on the way.
-		f.Log("it was quick")
+	return list[slices.IndexFunc(list, func(i Idea) bool { return i.ID == id })]
+}
+
+// change sets one field of an input, along a path like "wall.color".
+func change(input, path, value string) string {
+	var root map[string]any
+	if err := json.Unmarshal([]byte(input), &root); err != nil {
+		panic(err)
 	}
-	return <-f.done
+	at := root
+	steps := strings.Split(path, ".")
+	for _, step := range steps[:len(steps)-1] {
+		at = at[step].(map[string]any)
+	}
+	at[steps[len(steps)-1]] = json.RawMessage(value)
+	raw, err := json.Marshal(root)
+	if err != nil {
+		panic(err)
+	}
+	return string(raw)
 }
 
-func reward(title string, minutes int, price int64) string {
-	return fmt.Sprintf(`{"title":%q,"icon":"gamepad","minutes":%d,"price":%d}`, title, minutes, price)
+func shapes(n int) string {
+	return strings.Repeat(`<rect x='1' y='1' width='20' height='20' fill='#c0583a'/>`, n)
 }
 
-func list(ideas ...string) string { return `{"ideas":[` + strings.Join(ideas, ",") + `]}` }
+const (
+	tenTasks = `{"metric":"tasks","goal":10,"level":3,"boss":"none"}`
+	medal    = `{"name":"Grandmaster","story":"You beat your old teacher.","tier":4,"need":{"metric":"boss","goal":3,"level":0,"boss":"brute"},"form":"star","metal":"gold","ribbon":"#3f7f7a","stripe":"#e9cf98","emblem":"M100 100L400 100L250 400Z","replaces":0}`
+	cabin    = `{"name":"Cabin","look":"Logs and snow","wall":{"material":"boards","color":"#8a5a3a","second":"#7a4a30","trim":"#e9d6b0","panels":false,"motif":"","step":0,"far":"<circle cx='90' cy='80' r='30' fill='#c0583a'/>","side":""},` +
+		`"floor":{"material":"planks","color":"#b9783f","second":"#8f5b3d","shapes":""},"ceiling":{"color":"#e9d6b0","beams":"#7a4a30","shapes":""},` +
+		`"window":{"shape":"round","x":0.98,"y":0.4,"width":120,"height":120,"frame":"#7a4a30","curtain":"","columns":2,"rows":2,"view":""},"replaces":0}`
+	night = `{"name":"Night Train","tier":4,"light":false,"font":"Jost","titleFont":"Alegreya","radius":12,` +
+		`"colors":{"background":"#10141f","plate":"#1a2030","well":"#0b0e17","edge":"#05070c","groove":"#66708a","text":"#f2f0e6","textSoft":"#aeb6c8","textFaint":"#74809a","accent":"#ffcf6a","accentOff":"#2c3348","ember":"#ff8a4a","coin":"#f0c060","gem":"#6fd0f0","pearl":"#e6d8f4","danger":"#ff7a70","todo":"#aeb6c8","inProgress":"#6fa8ff","done":"#7fe08a","indefinite":"#7fe0d0","life":"#7fe08a","work":"#6fa8ff","tech":"#b090ff"},` +
+		`"importance":["#50586c","#70798f","#949db2","#c0c7d6","#ffffff"],"impedance":["#4b8bff","#8a78f7","#c463d4","#ee5583","#ff3b3b"],"scale":["#35637a","#437f9c","#529bbe","#61b3d8","#6fc7ee"],"top":"#0b0f1a","bottom":"#1a2030","pattern":{"width":64,"height":64,"shapes":"<circle cx='9' cy='9' r='1' fill='#ffffff'/>"},"replaces":0}`
+)
 
-func titles(s State) (names []string) {
-	for _, i := range s.Ideas {
-		switch i.Kind {
-		case Reward:
-			names = append(names, i.Reward.Title)
-		case Mastery:
-			names = append(names, i.Mastery.Title)
-		case Furniture:
-			names = append(names, i.Furniture.Name)
-		case Medal:
-			names = append(names, i.Medal.Name)
+var chair = fmt.Sprintf(`{"name":"Chess Chair","room":"studio","tier":2,"need":%s,"on":"floor","x":0.2,"y":0.3,"z":0.8,"width":60,"height":90,"shapes":%q,"light":{"on":true,"x":0.5,"y":0.1,"radius":60,"color":"#FFCF7A"},"replaces":0}`, tenTasks, shapes(30))
+
+func TestFurniture(t *testing.T) {
+	f := setup(t)
+	idea := f.must("make_furniture", chair)
+	c := idea.Furniture
+	if idea.Name != "Chess Chair" || c.Price != config.TierPrices[2] || c.Needs == nil || c.Needs.Text != "Finish 10 tasks" || c.Place.Y != 1 || c.Glow == nil || idea.Decided {
+		t.Fatalf("got %+v, %+v", idea, c)
+	}
+	art, err := f.Art(t.Context(), idea.ID, "")
+	if err != nil || !strings.HasPrefix(art, "<svg") || !strings.Contains(art, "#c0583a") {
+		t.Fatalf("drawn as %.80s, %v", art, err)
+	}
+
+	// The robot gets to see it, and can do it over.
+	r := f.use("make_furniture", change(change(chair, "replaces", fmt.Sprint(idea.ID)), "name", `"Blue Chair"`))
+	if r.Failed || !strings.Contains(string(r.Picture), "picture of idea-") {
+		t.Fatalf("got %+v", r)
+	}
+	if old := f.idea(idea.ID); !old.Decided || old.Approved {
+		t.Errorf("the old one is still open: %+v", old)
+	}
+
+	id := f.made[0]
+	if _, err := f.Approve(t.Context(), id); err != nil {
+		t.Fatal(err)
+	}
+	house, err := f.home.State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	i := slices.IndexFunc(house.Furniture, func(p home.Furniture) bool { return p.Key == "my-blue-chair" })
+	if i < 0 || house.Furniture[i].Owned || house.Furniture[i].Needs.Met {
+		t.Fatal("the chair isn't for sale")
+	}
+	if picture, mime, ok := f.home.Art(house.Furniture[i].Art); !ok || mime != "image/svg+xml" || !strings.HasPrefix(string(picture), "<svg") {
+		t.Error("the chair has no picture")
+	}
+	if _, err := f.home.Buy(t.Context(), home.KindFurniture, "my-blue-chair"); err == nil {
+		t.Error("bought it without earning it")
+	}
+	if _, err := f.Approve(t.Context(), id); !errors.Is(err, ErrNotFound) {
+		t.Errorf("approved twice: %v", err)
+	}
+	if r := f.use("make_furniture", change(change(chair, "replaces", fmt.Sprint(id)), "name", `"Red Chair"`)); !r.Failed {
+		t.Error("replaced something that was approved")
+	}
+	// It is still there the next time.
+	again, err := home.New(t.Context(), f.db, func(string, any) {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(again.Contents().Furniture, func(e home.FurnitureEntry) bool { return e.Name == "Blue Chair" }) {
+		t.Error("the chair is gone after a restart")
+	}
+}
+
+func TestRoom(t *testing.T) {
+	f := setup(t)
+	idea := f.must("make_room", cabin)
+	if idea.Room.Name != "Cabin" || idea.Room.Price != config.RoomPrice(1) || idea.Window == nil || idea.Window.Sky != "round" || idea.Window.Place.X > 0.9 {
+		t.Fatalf("got %+v, %+v", idea.Room, idea.Window)
+	}
+	for _, part := range []string{"wall", "side", "floor", "ceiling", "window"} {
+		if art, err := f.Art(t.Context(), idea.ID, part); err != nil || !strings.HasPrefix(art, "<svg") {
+			t.Errorf("the %s is %.40q, %v", part, art, err)
 		}
 	}
-	return names
+	if _, err := f.Approve(t.Context(), idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	// It can be bought and lived in like any other, window included.
+	if _, err := f.db.Exec(`INSERT INTO awards (source_type, source_id, granted_at) VALUES ('project', 77, 0)`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.db.Exec(`INSERT INTO ledger (award_id, currency, amount, created_at) SELECT max(id), 'pearl', 500, 0 FROM awards`); err != nil {
+		t.Fatal(err)
+	}
+	house, err := f.home.Buy(t.Context(), home.KindRoom, "my-cabin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if last := house.Rooms[len(house.Rooms)-1]; last.Key != "my-cabin" || !last.Owned {
+		t.Errorf("the last room is %+v", last)
+	}
+	if i := slices.IndexFunc(house.Furniture, func(p home.Furniture) bool { return p.Key == "my-cabin-window" }); i < 0 || !house.Furniture[i].Owned || !house.Furniture[i].Fixture {
+		t.Error("the window is missing")
+	}
+	for _, name := range []string{"my-cabin-wall", "my-cabin-side", "my-cabin-floor", "my-cabin-ceiling", "my-cabin-window"} {
+		if _, _, ok := f.home.Art(name); !ok {
+			t.Errorf("there is no picture %s", name)
+		}
+	}
+	// The robot can furnish it from now on.
+	if piece := f.must("make_furniture", change(chair, "room", `"my-cabin"`)); piece.Furniture.Room != "my-cabin" {
+		t.Errorf("the chair stands in %s", piece.Furniture.Room)
+	}
+}
+
+func TestMedal(t *testing.T) {
+	f := setup(t)
+	idea := f.must("make_medal", medal)
+	if m := idea.Medal; m.Needs.Text != "Defeat 3 golems" || m.Story != "You beat your old teacher." {
+		t.Fatalf("got %+v", m)
+	}
+	if _, err := f.Approve(t.Context(), idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, ok := f.home.Art("medal-my-grandmaster"); !ok {
+		t.Error("the medal has no picture")
+	}
+	// One in five needs nothing, whatever the robot says.
+	f.roll = func(n int) int { return n - 1 }
+	if idea := f.must("make_medal", change(medal, "name", `"Free Spirit"`)); idea.Medal.Needs != nil {
+		t.Errorf("got %+v", idea.Medal)
+	}
+}
+
+func TestTheme(t *testing.T) {
+	f := setup(t)
+	idea := f.must("make_theme", night)
+	theme := idea.Theme
+	key := fmt.Sprintf("idea-%d", idea.ID)
+	if theme.Price != config.TierPrices[4] || theme.Tokens["--bg"] != "#10141f" || !strings.Contains(theme.Tokens["--page"], "/art/"+key+".webp") || theme.Tokens["--impedance-5"] != "#ff3b3b" {
+		t.Fatalf("got %+v", theme)
+	}
+	if _, err := f.Approve(t.Context(), idea.ID); err != nil {
+		t.Fatal(err)
+	}
+	house, err := f.home.State(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	last := house.Themes[len(house.Themes)-1]
+	if last.Key != "my-night-train" || last.Owned || !strings.Contains(last.Tokens["--page"], "/art/my-night-train.webp") {
+		t.Errorf("for sale is %+v", last)
+	}
+	if _, err := f.home.UseTheme(t.Context(), last.Key); !errors.Is(err, home.ErrNotOwned) {
+		t.Errorf("wore a theme without buying it: %v", err)
+	}
+}
+
+func TestWhatIsRefused(t *testing.T) {
+	good := map[string]string{"make_furniture": chair, "make_room": cabin, "make_medal": medal, "make_theme": night}
+	for name, c := range map[string]struct{ tool, path, value string }{
+		"need already met":  {"make_furniture", "need", `{"metric":"skills","goal":1,"level":0,"boss":"none"}`},
+		"need too far":      {"make_furniture", "need", `{"metric":"tasks","goal":10000000,"level":0,"boss":"none"}`},
+		"need invented":     {"make_furniture", "need", `{"metric":"steps","goal":5,"level":0,"boss":"none"}`},
+		"free furniture":    {"make_furniture", "tier", `0`},
+		"too precious":      {"make_furniture", "tier", `7`},
+		"no name":           {"make_furniture", "name", `" "`},
+		"a name twice":      {"make_furniture", "name", `"Rust Sofa"`},
+		"no such room":      {"make_furniture", "room", `"dungeon"`},
+		"a price":           {"make_furniture", "price", `1`},
+		"a script":          {"make_furniture", "shapes", `"<script>alert(1)</script>"`},
+		"a link":            {"make_furniture", "shapes", `"<image href='http://example.com/x.png'/>"`},
+		"hardly a drawing":  {"make_furniture", "shapes", `"<rect x='1' y='1' width='2' height='2'/>"`},
+		"replacing nothing": {"make_furniture", "replaces", `99`},
+		"a room twice":      {"make_room", "name", `"Library"`},
+		"a wall of script":  {"make_room", "wall.far", `"<script/>"`},
+		"a wall of lava":    {"make_room", "wall.material", `"lava"`},
+		"no story":          {"make_medal", "story", `""`},
+		"no emblem":         {"make_medal", "emblem", `"M0 0"`},
+		"a theme twice":     {"make_theme", "name", `"Abyss"`},
+		"a cheap theme":     {"make_theme", "tier", `1`},
+		"unreadable text":   {"make_theme", "colors.text", `"#333333"`},
+		"styles in a color": {"make_theme", "colors.gem", `"red;background:url(//x)"`},
+		"a color missing":   {"make_theme", "importance", `["#111111"]`},
+		"a light lie":       {"make_theme", "light", `true`},
+		"unknown font":      {"make_theme", "font", `"Comic Sans"`},
+	} {
+		f := setup(t)
+		if r := f.use(c.tool, change(good[c.tool], c.path, c.value)); !r.Failed || len(f.made) != 0 {
+			t.Errorf("%s was accepted: %s", name, r.Text)
+		}
+	}
 }
 
 func TestRewards(t *testing.T) {
@@ -122,318 +303,146 @@ func TestRewards(t *testing.T) {
 	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Minecraft", Icon: "mining", Currency: rewards.Coin, Price: 50}, false); err != nil {
 		t.Fatal(err)
 	}
-	state := f.ask(Ask{Kind: Reward, Currency: rewards.Coin, Remark: "something with cats"}, list(
-		reward("Mine-craft", 30, 60), // Exists.
-		reward("Stray", 60, 9999),    // Far too expensive.
-		reward("Cat Cafe", 0, 150),
-		reward("Hades II", 60, 120),
-	))
-	if got := titles(state); !slices.Equal(got, []string{"Cat Cafe", "Hades II"}) || state.Busy != nil || state.Trouble != "" {
-		t.Fatalf("got %v, %+v", got, state)
+	suggest := func(currency, title string, minutes, price int) string {
+		return fmt.Sprintf(`{"currency":%q,"ideas":[{"title":"Cat Cafe","icon":"coffee-cup","minutes":0,"price":150},{"title":%q,"icon":"gamepad","minutes":%d,"price":%d}],"replaces":0}`, currency, title, minutes, price)
 	}
-	if p := f.model.prompts[0]; !strings.Contains(p, "something with cats") || !strings.Contains(p, "Minecraft: 50 coins") || !strings.Contains(p, "Chess") {
-		t.Errorf("the prompt leaves something out: %s", p)
+	for name, input := range map[string]string{
+		"exists already": suggest("coin", "Mine-craft", 30, 60), "too expensive": suggest("coin", "Stray", 60, 9999), "time for gems": suggest("gem", "Stray", 60, 100), "twice the same": suggest("coin", "Cat Café", 0, 100),
+	} {
+		if r := f.use("suggest_rewards", input); !r.Failed || len(f.made) != 0 {
+			t.Errorf("%s was accepted", name)
+		}
 	}
-
-	// Nothing is on the market before it is approved.
+	f.must("suggest_rewards", suggest("coin", "Hades II", 60, 120))
+	ids := f.made
+	if len(ids) != 2 {
+		t.Fatalf("made %v", ids)
+	}
+	// Nothing is on the market before it is approved, and then the usual rules hold.
 	if market, _ := f.rewards.List(t.Context()); len(market) != 1 {
 		t.Fatalf("on the market: %+v", market)
 	}
-	after, err := f.Approve(t.Context(), state.Ideas[1].ID)
-	if err != nil {
+	if _, err := f.Approve(t.Context(), ids[1]); err != nil {
 		t.Fatal(err)
 	}
 	market, _ := f.rewards.List(t.Context())
-	if len(after.Ideas) != 1 || len(market) != 2 || market[1].Title != "Hades II" || *market[1].Minutes != 60 || market[1].Currency != rewards.Coin {
-		t.Fatalf("after approving: %+v, %+v", after, market)
+	if len(market) != 2 || market[1].Title != "Hades II" || *market[1].Minutes != 60 {
+		t.Fatalf("on the market: %+v", market)
 	}
 	if err := f.rewards.Delete(t.Context(), market[1].ID); err == nil {
 		t.Error("an approved reward isn't locked")
 	}
-	if _, err := f.Approve(t.Context(), state.Ideas[1].ID); !errors.Is(err, ErrNotFound) {
-		t.Errorf("approved twice: %v", err)
-	}
-
-	// What was turned down doesn't come back, and new ideas take the place of old ones.
-	if _, err := f.Dismiss(t.Context(), state.Ideas[0].ID); err != nil {
+	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Cat Cafes", Icon: "coffee-cup", Currency: rewards.Coin, Price: 5}, false); err != nil {
 		t.Fatal(err)
 	}
-	state = f.ask(Ask{Kind: Reward, Currency: rewards.Coin}, list(reward("Cat Café", 0, 150), reward("Cat Cafe", 0, 150), reward("Pizza", 0, 200)))
-	state = f.ask(Ask{Kind: Reward, Currency: rewards.Gem}, list(reward("Telescope", 0, 200)))
-	state = f.ask(Ask{Kind: Reward, Currency: rewards.Coin}, list(reward("Sushi", 0, 300)))
-	if got := titles(state); !slices.Equal(got, []string{"Telescope", "Sushi"}) {
-		t.Errorf("open ideas: %v", got)
+	if _, err := f.Approve(t.Context(), ids[0]); err == nil || f.idea(ids[0]).Decided {
+		t.Errorf("approved a duplicate: %v", err)
 	}
-}
-
-// An idea that was fine when it was made may clash with what the user added since.
-func TestApproveFollowsTheRules(t *testing.T) {
-	f := setup(t)
-	state := f.ask(Ask{Kind: Reward, Currency: rewards.Coin}, list(reward("Hades II", 60, 120)))
-	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Hades 2", Icon: "gamepad", Currency: rewards.Coin, Price: 5}, false); err != nil {
+	if _, err := f.Dismiss(t.Context(), ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Approve(t.Context(), state.Ideas[0].ID); err == nil {
-		t.Error("approved a duplicate")
+	decided, err := f.Decided(t.Context(), 0)
+	if err != nil || len(decided) != 2 || !strings.Contains(decided[0], "Hades II) was approved") || !strings.Contains(decided[1], "turned down") {
+		t.Errorf("decided %q, %v", decided, err)
 	}
-	if state, _ := f.State(t.Context()); len(state.Ideas) != 1 {
-		t.Error("the idea is gone although it wasn't approved")
-	}
-}
-
-func TestSecondTry(t *testing.T) {
-	f := setup(t)
-	state := f.ask(Ask{Kind: Reward, Currency: rewards.Coin}, `{"ideas":[],"balance":1000}`, list(reward("Hades II", 60, 120)))
-	if len(state.Ideas) != 1 || state.Ideas[0].Source != "claude" || !strings.Contains(f.model.prompts[1], "refused") {
-		t.Errorf("got %+v", state)
+	if seen := f.use("look_around", `{}`); !strings.Contains(seen.Text, `"turnedDown":["Cat Cafe"]`) || !strings.Contains(seen.Text, "Hades II: 120 coins for 60 minutes") {
+		t.Errorf("it knows %s", seen.Text)
 	}
 }
 
-func TestWithoutAModel(t *testing.T) {
+func TestMasteryIsPutAway(t *testing.T) {
 	f := setup(t)
-	f.model.err = errors.New("Claude: Not logged in")
-	for _, ask := range []Ask{{Kind: Reward, Currency: rewards.Coin}, {Kind: Reward, Currency: rewards.Gem}, {Kind: Mastery}} {
-		state := f.ask(ask)
-		var got []Idea
-		for _, i := range state.Ideas {
-			if i.Kind == ask.Kind && (i.Reward == nil || i.Reward.Currency == ask.Currency) {
-				got = append(got, i)
-			}
-		}
-		if len(got) != config.IdeasAtOnce || got[0].Source != BuiltIn || state.Trouble == "" || state.TroubleKind != ask.Kind {
-			t.Errorf("%+v: got %+v, trouble %q", ask, got, state.Trouble)
-		}
-		for _, i := range got {
-			if _, err := f.Approve(t.Context(), i.ID); err != nil {
-				t.Errorf("%+v: %v", i, err)
-			}
-		}
+	has := func() bool {
+		return slices.ContainsFunc(f.Tools(nil), func(tool agent.Tool) bool { return tool.Name == "suggest_mastery" })
 	}
-	state := f.ask(Ask{Kind: Medal})
-	if len(state.Ideas) != 0 || state.Trouble != "Claude: Not logged in" {
-		t.Errorf("got %+v", state)
+	if has() {
+		t.Error("the robot suggests mastery rewards although they are switched off")
 	}
-}
-
-// Every built-in suggestion has to keep the limits.
-func TestSpares(t *testing.T) {
-	f := setup(t)
-	for currency, found := range map[rewards.Currency][]rewards.Input{rewards.Coin: spares.Coins, rewards.Gem: spares.Gems} {
-		if len(found) < 10 {
-			t.Errorf("only %d for %ss", len(found), currency)
-		}
-		var taken []string
-		for _, in := range found {
-			in.Currency = currency
-			if err := f.checkReward(t.Context(), in, taken); err != nil {
-				t.Errorf("%s: %v", in.Title, err)
-			}
-			taken = append(taken, in.Title)
-		}
+	config.MasteryOn = true
+	t.Cleanup(func() { config.MasteryOn = false })
+	if !has() {
+		t.Fatal("switching them on doesn't bring them back")
 	}
-	for _, spare := range spares.Mastery {
-		in := spare.Input
-		in.TagID, in.Level, in.Title = f.skill, spare.Ahead, strings.ReplaceAll(in.Title, "{skill}", "Chess")
-		if err := errors.Join(mastery.Check(t.Context(), f.db, in, f.now()), checkMastery(in)); err != nil {
-			t.Errorf("%s: %v", in.Title, err)
-		}
+	board := `{"skill":"Chess","level":5,"title":"Walnut Board","icon":"chess-knight","type":"gear","minutes":0,"gems":90,"replaces":0}`
+	if idea := f.must("suggest_mastery", board); idea.Mastery.Pearls != config.MasteryPrice(5) {
+		t.Errorf("got %+v", idea.Mastery)
 	}
-}
-
-func TestMastery(t *testing.T) {
-	f := setup(t)
-	idea := func(title string, level int, kind string, minutes, gems int) string {
-		return fmt.Sprintf(`{"skill":"Chess","level":%d,"title":%q,"icon":"chess-knight","type":%q,"minutes":%d,"gems":%d}`, level, title, kind, minutes, gems)
-	}
-	state := f.ask(Ask{Kind: Mastery}, list(
-		idea("Blitz Marathon", 2, "playtime", 60, 0), idea("Free Board", 2, "gear", 0, 0), idea("Walnut Board", 5, "gear", 0, 90), idea("Someday", 50, "access", 0, 0),
-	))
-	if got := titles(state); !slices.Equal(got, []string{"Blitz Marathon", "Walnut Board"}) {
-		t.Fatalf("got %v, trouble %q", got, state.Trouble)
-	}
-	board := state.Ideas[1].Mastery
-	if board.Skill != "Chess" || board.Pearls != config.MasteryPrice(5) || board.Gems != 90 {
-		t.Errorf("got %+v", board)
-	}
-	if _, err := f.Approve(t.Context(), state.Ideas[1].ID); err != nil {
+	if _, err := f.Approve(t.Context(), f.made[0]); err != nil {
 		t.Fatal(err)
 	}
-	have, err := mastery.List(t.Context(), f.db, f.now())
-	if err != nil || len(have) != 1 || have[0].Title != "Walnut Board" || have[0].Unlocked {
+	if have, err := mastery.List(t.Context(), f.db, f.now()); err != nil || len(have) != 1 {
 		t.Errorf("have %+v, %v", have, err)
 	}
+	if r := f.use("suggest_mastery", change(board, "level", `99`)); !r.Failed {
+		t.Error("suggested something for a level that is out of reach")
+	}
 }
 
-func shapes(n int) string {
-	return strings.Repeat(`<rect x='1' y='1' width='20' height='20' fill='#c0583a'/>`, n)
-}
-
-func chair(name string, tier int, need, drawing string) string {
-	return fmt.Sprintf(`{"name":%q,"tier":%d,"need":%s,"on":"floor","x":0.2,"y":0.3,"z":0.8,"width":60,"height":90,"shapes":%q,"light":{"on":true,"x":0.5,"y":0.1,"radius":60,"color":"#FFCF7A"}}`, name, tier, need, drawing)
-}
-
-const tenTasks = `{"metric":"tasks","goal":10,"level":3,"boss":"none"}`
-
-func TestFurniture(t *testing.T) {
+func TestLookAround(t *testing.T) {
 	f := setup(t)
-	ask := Ask{Kind: Furniture, Room: "studio"}
-	state := f.ask(ask, chair("Chess Chair", 2, tenTasks, shapes(5)), chair("Chess Chair", 2, tenTasks, shapes(30)))
-	if len(state.Ideas) != 1 {
-		t.Fatalf("got %+v", state)
-	}
-	idea := state.Ideas[0]
-	c := idea.Furniture
-	if c.Name != "Chess Chair" || c.Price != config.TierPrices[2] || c.Needs == nil || c.Needs.Goal != 10 || c.Needs.Text != "Finish 10 tasks" || c.Place.Y != 1 || c.Glow == nil {
-		t.Fatalf("got %+v", c)
-	}
-	art, err := f.Art(t.Context(), idea.ID)
-	if err != nil || !strings.HasPrefix(art, "<svg") || !strings.Contains(art, "#c0583a") {
-		t.Fatalf("drawn as %.80s, %v", art, err)
-	}
-
-	// Doing it over sends the drawing back along with what should change.
-	f.model.prompts = nil
-	state = f.ask(Ask{Kind: Furniture, Room: "studio", Remark: "make it teal", Again: idea.ID}, chair("Chess Chair", 2, tenTasks, shapes(31)))
-	if len(state.Ideas) != 1 || state.Ideas[0].ID == idea.ID || !strings.Contains(f.model.prompts[0], "make it teal") || !strings.Contains(f.model.prompts[0], "your last drawing") {
-		t.Fatalf("got %+v", state)
-	}
-
-	if _, err := f.Approve(t.Context(), state.Ideas[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	house, err := f.home.State(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	i := slices.IndexFunc(house.Furniture, func(p home.Furniture) bool { return p.Key == "my-chess-chair" })
-	if i < 0 || house.Furniture[i].Owned || house.Furniture[i].Needs.Met {
-		t.Fatal("the chair isn't for sale")
-	}
-	if picture, mime, ok := f.home.Art(house.Furniture[i].Art); !ok || mime != "image/svg+xml" || !strings.HasPrefix(string(picture), "<svg") {
-		t.Error("the chair has no picture")
-	}
-	if _, err := f.home.Buy(t.Context(), home.KindFurniture, "my-chess-chair"); err == nil {
-		t.Error("bought it without earning it")
-	}
-	// It is still there the next time.
-	again, err := home.New(t.Context(), f.db, func(string, any) {})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !slices.Contains(again.Names(home.KindFurniture, "studio"), "Chess Chair") {
-		t.Error("the chair is gone after a restart")
-	}
-}
-
-func TestBadFurniture(t *testing.T) {
-	good := shapes(30)
-	for name, answer := range map[string]string{
-		"already done":  chair("A", 2, `{"metric":"skills","goal":1,"level":0,"boss":"none"}`, good),
-		"too far":       chair("A", 2, `{"metric":"tasks","goal":10000000,"level":0,"boss":"none"}`, good),
-		"free of needs": chair("A", 2, `{"metric":"none","goal":0,"level":0,"boss":"none"}`, good),
-		"invented":      chair("A", 2, `{"metric":"steps","goal":5,"level":0,"boss":"none"}`, good),
-		"free":          chair("A", 0, tenTasks, good),
-		"priceless":     chair("A", 7, tenTasks, good),
-		"nameless":      chair(" ", 2, tenTasks, good),
-		"script":        chair("A", 2, tenTasks, good+`<script>alert(1)</script>`),
-		"link":          chair("A", 2, tenTasks, good+`<image href='http://example.com/x.png'/>`),
-		"taken":         chair("Rust Sofa", 2, tenTasks, good),
-		"price":         strings.Replace(chair("A", 2, tenTasks, good), `{"name"`, `{"price":1,"name"`, 1),
-	} {
-		f := setup(t)
-		if state := f.ask(Ask{Kind: Furniture, Room: "studio"}, answer, answer); len(state.Ideas) != 0 || state.Trouble == "" || state.TroubleKind != Furniture {
-			t.Errorf("%s: got %+v", name, state)
+	seen := f.use("look_around", `{}`)
+	for _, want := range []string{`"name":"Chess","level":0`, `"key":"studio"`, "Rust Sofa", "Sage green", "Seahorse", "Overworld", `"metric":"tasks"`} {
+		if !strings.Contains(seen.Text, want) {
+			t.Errorf("it doesn't know %s", want)
 		}
 	}
-	f := setup(t)
-	if _, err := f.Ask(t.Context(), Ask{Kind: Furniture, Room: "dungeon"}); !errors.Is(err, ErrAsk) {
-		t.Errorf("a room that doesn't exist: %v", err)
-	}
 }
 
-func TestMedal(t *testing.T) {
+// When nobody is there to paint, the robot goes on without having seen it.
+func TestNobodyPaints(t *testing.T) {
 	f := setup(t)
-	medal := `{"name":"Grandmaster","tier":4,"need":{"metric":"boss","goal":3,"level":0,"boss":"brute"},"form":"star","metal":"gold","ribbon":"#3f7f7a","stripe":"#e9cf98","emblem":"M100 100L400 100L250 400Z"}`
-	state := f.ask(Ask{Kind: Medal}, medal)
-	if len(state.Ideas) != 1 || state.Ideas[0].Medal.Needs.Text != "Defeat 3 golems" {
-		t.Fatalf("got %+v", state)
+	f.painter = func(event.Painting) {}
+	f.patience = 1
+	if r := f.use("make_medal", medal); r.Failed || r.Picture != nil {
+		t.Errorf("got %+v", r)
 	}
-	if _, err := f.Approve(t.Context(), state.Ideas[0].ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, ok := f.home.Art("medal-my-grandmaster"); !ok {
-		t.Error("the medal has no picture")
-	}
-
-	// One in five needs nothing, whatever the model says.
-	f.roll = func(n int) int { return n - 1 }
-	state = f.ask(Ask{Kind: Medal}, strings.Replace(medal, "Grandmaster", "Free Spirit", 1))
-	if len(state.Ideas) != 1 || state.Ideas[0].Medal.Needs != nil {
-		t.Errorf("got %+v", state)
-	}
-}
-
-func TestStop(t *testing.T) {
-	f := setup(t)
-	f.model.hang = true
-	state, err := f.Ask(t.Context(), Ask{Kind: Medal})
-	if err != nil || state.Busy == nil || state.Busy.Kind != Medal {
-		t.Fatalf("got %+v, %v", state, err)
-	}
-	if _, err := f.Ask(t.Context(), Ask{Kind: Medal}); !errors.Is(err, ErrBusy) {
-		t.Errorf("did two things at once: %v", err)
-	}
-	f.Stop()
-	if state := <-f.done; state.Busy != nil || state.Trouble != "" {
-		t.Errorf("after stopping: %+v", state)
-	}
+	f.Painted(1, []byte("too late")) // Must neither block nor panic.
 }
 
 func TestIdeasChangeNothing(t *testing.T) {
 	f := setup(t)
 	before, _ := ledger.ReadBalances(t.Context(), f.db)
-	f.ask(Ask{Kind: Medal}, `{"name":"A Medal","tier":4,"need":`+tenTasks+`,"form":"star","metal":"gold","ribbon":"#3f7f7a","stripe":"#e9cf98","emblem":"M100 100L400 100L250 400Z"}`)
-	if after, _ := ledger.ReadBalances(t.Context(), f.db); after != before {
-		t.Errorf("the balances went from %+v to %+v", before, after)
-	}
-	for _, sql := range []string{`UPDATE creations SET entry = '{}'`, `DELETE FROM creations`} {
-		if _, err := f.db.Exec(`INSERT OR IGNORE INTO creations VALUES ('my-x', 'medal', '{}', '<svg/>', 0)`); err != nil {
-			continue
-		}
-		if _, err := f.db.Exec(sql); err == nil {
-			t.Errorf("raw SQL could run %s", sql)
-		}
+	house, _ := f.home.State(t.Context())
+	f.must("make_medal", medal)
+	f.must("make_room", cabin)
+	f.must("make_theme", night)
+	after, _ := ledger.ReadBalances(t.Context(), f.db)
+	still, _ := f.home.State(t.Context())
+	if after != before || len(still.Rooms) != len(house.Rooms) || len(still.Medals) != len(house.Medals) || len(still.Themes) != len(house.Themes) {
+		t.Error("an idea changed something before it was approved")
 	}
 }
 
 // Both providers want every property of a schema listed as required.
 func TestSchemas(t *testing.T) {
-	f := setup(t)
-	for _, ask := range []Ask{{Kind: Reward, Currency: rewards.Coin}, {Kind: Mastery}, {Kind: Furniture, Room: "studio"}, {Kind: Medal}} {
-		j, err := f.prepare(t.Context(), ask)
+	config.MasteryOn = true
+	t.Cleanup(func() { config.MasteryOn = false })
+	for _, tool := range setup(t).Tools(nil) {
+		raw, err := json.Marshal(tool.Schema)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if strings.Contains(j.prompt, "%!") {
-			t.Errorf("the prompt for a %s has a hole: %s", ask.Kind, j.prompt)
-		}
-		var root map[string]any
-		if err := json.Unmarshal(j.schema, &root); err != nil {
+		var root any
+		if err := json.Unmarshal(raw, &root); err != nil {
 			t.Fatal(err)
 		}
 		var walk func(any)
 		walk = func(node any) {
-			object, ok := node.(map[string]any)
+			if list, ok := node.([]any); ok {
+				for _, child := range list {
+					walk(child)
+				}
+			}
+			o, ok := node.(map[string]any)
 			if !ok {
 				return
 			}
-			if properties, ok := object["properties"].(map[string]any); ok {
-				required, _ := object["required"].([]any)
-				if len(required) != len(properties) || object["additionalProperties"] != false {
-					t.Errorf("loose schema for a %s: %v", ask.Kind, object)
+			if properties, ok := o["properties"].(map[string]any); ok && o["type"] == "object" {
+				if required, _ := o["required"].([]any); len(required) != len(properties) || o["additionalProperties"] != false {
+					t.Errorf("%s has a loose schema: %v", tool.Name, o)
 				}
 			}
-			for _, child := range object {
+			for _, child := range o {
 				walk(child)
 			}
 		}
@@ -441,16 +450,14 @@ func TestSchemas(t *testing.T) {
 	}
 }
 
-// The descriptions have to know every room.
-func TestRoomLooks(t *testing.T) {
-	f := setup(t)
-	house, err := f.home.State(t.Context())
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, r := range house.Rooms {
+// The descriptions have to know every room, and the robot has to know the rules of the house.
+func TestWhatItIsTold(t *testing.T) {
+	for _, r := range setup(t).home.Contents().Rooms {
 		if roomLooks[r.Key] == "" {
 			t.Errorf("nobody described the %s", r.Name)
 		}
+	}
+	if !strings.Contains(System, "replaces") || strings.Contains(System, "—") {
+		t.Error("the robot was told the wrong things")
 	}
 }

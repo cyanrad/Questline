@@ -3,6 +3,9 @@
   import { game, type Page } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
   import { preload } from './home/art.js';
+  import { paintForRobot } from './robot/paint.js';
+  import { robot } from './robot/robot.svelte.js';
+  import { hangUp } from './themes/custom.js';
   import Home from './home/Home.svelte';
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
@@ -22,7 +25,10 @@
     ['h', 'home'],
   ];
 
-  onMount(() => game.start());
+  onMount(() => {
+    const offs = [game.start(), robot.start(), paintForRobot()];
+    return () => offs.forEach((off) => off());
+  });
 
   // The pictures of the first room are ready before anybody opens the door to it.
   $effect(() => {
@@ -41,6 +47,9 @@
 
   // Before anything else reacts to a new theme, so that whoever reads its colors gets the new ones.
   $effect.pre(() => {
+    // Themes that were made up, and those that are only an idea and can be tried on.
+    const made = game.home?.themes?.filter((t) => t.tokens) ?? [];
+    hangUp([...made, ...game.ideas.flatMap((i) => (i.theme && (i.approved || !i.decided) ? [i.theme] : []))]);
     document.documentElement.dataset.theme = game.theme;
     document.documentElement.dataset.layout = game.ui.layout;
   });

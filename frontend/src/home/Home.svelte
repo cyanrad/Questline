@@ -1,17 +1,22 @@
 <script module lang="ts">
-  // Coming back finds the visitor where they left.
+  // Coming back finds the visitor where they left. The first visit starts in the first room.
   let lastRoom = 0;
+  const ROBOT = -1;
 </script>
 
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Furniture, Medal, PursuitKind, Room, State, Theme } from '../../bindings/questline/core/home/models.js';
+  import type { Idea } from '../../bindings/questline/core/ideas/models.js';
   import type { Offer } from '../../bindings/questline/core/offers/models.js';
   import { UnlockKind, game, type Mastery, type Prize, type Vertical } from '../game.svelte.js';
   import RewardIcon from '../rewards/RewardIcon.svelte';
   import { pay, sparks, toss } from '../rewards/flights.js';
+  import Face from '../robot/Face.svelte';
+  import { robot } from '../robot/robot.svelte.js';
+  import RobotRoom from '../robot/RobotRoom.svelte';
   import { dress } from '../themes/dress.js';
   import Currency from '../ui/Currency.svelte';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
@@ -35,10 +40,10 @@
   import ThemeShelf from './ThemeShelf.svelte';
 
   type Shelf = 'furniture' | 'mastery' | 'chest' | 'offers' | 'explore' | 'themes';
-  // The core decides whether there are chests and offers at all.
+  // The core decides which of them there are at all.
   const SHELVES: { shelf: Shelf; icon: IconName; name: string; off?: () => boolean }[] = [
     { shelf: 'furniture', icon: 'furniture', name: 'Furniture' },
-    { shelf: 'mastery', icon: 'mastery', name: 'Mastery rewards' },
+    { shelf: 'mastery', icon: 'mastery', name: 'Mastery rewards', off: () => !shown.masteryOn },
     { shelf: 'chest', icon: 'chest', name: 'Mystery chest', off: () => !shownChest?.on },
     { shelf: 'offers', icon: 'tag', name: 'Offers', off: () => !shown.offersOn },
     { shelf: 'explore', icon: 'explore', name: 'Explore' },
@@ -63,7 +68,7 @@
   let shownMastery = $state.raw(game.mastery);
   let shownChest = $state.raw(game.chest);
   let won = $state.raw<{ prize: Prize; land: (from: DOMRect) => void } | null>(null);
-  /** The idea for a piece of furniture that is being tried in the room. */
+  /** The idea that is being tried: a piece standing in its room, a room to look around in, or a theme to wear. */
   let looking = $state<number | null>(null);
   /** The room whose lights are being switched on for the first time. */
   let opening = $state<string | null>(null);
@@ -84,38 +89,84 @@
     };
   });
 
-  const rooms = $derived(shown.rooms ?? []);
-  const room = $derived(rooms[index]);
-  const ideas = $derived(game.ideas.ideas ?? []);
-  const pieces = $derived(ideas.filter((i) => i.furniture?.room === room.key));
-  const imagined = $derived(pieces.find((i) => i.id === looking)?.furniture);
-  const standing = $derived([...(shown.furniture ?? []).filter((f) => f.room === room.key && f.owned), ...(imagined ? [imagined] : [])]);
-  // A new idea is tried right away if its shelf is open.
-  let known = new Set(untrack(() => ideas.map((i) => i.id)));
-  $effect(() => {
-    const fresh = pieces.find((i) => !known.has(i.id));
-    known = new Set(ideas.map((i) => i.id));
-    if (fresh && shelf === 'furniture') looking = fresh.id;
+  const tried = $derived(game.ideas.find((i) => i.id === looking && !i.decided) ?? null);
+  // A room that is only imagined is at the end of the house.
+  const rooms = $derived([...(shown.rooms ?? []), ...(tried?.room ? [tried.room] : [])]);
+  /** Left of the first room lives the robot, where there is no room to speak of. */
+  const room = $derived<Room | undefined>(rooms[index]);
+  const standing = $derived.by(() => {
+    if (!room) return [];
+    const imagined = [tried?.furniture, tried?.window].filter((f) => f?.room === room.key) as Furniture[];
+    return [...(shown.furniture ?? []).filter((f) => f.room === room.key && f.owned), ...imagined];
   });
-  const wanted = $derived((shown.furniture ?? []).filter((f) => f.room === room.key && !f.owned && !f.fixture));
+  const wanted = $derived((shown.furniture ?? []).filter((f) => f.room === room?.key && !f.owned && !f.fixture));
   // The rooms next door are ready by the time anybody gets there.
   $effect(() => {
     for (const next of [rooms[index - 1], rooms[index + 1]]) if (next) preload(next.key, shown.furniture ?? []);
   });
+  // Trying on a theme ends with the visit.
+  $effect(() => {
+    const key = tried?.theme?.key;
+    if (!key) return;
+    game.trying = key;
+    return () => (game.trying = null);
+  });
+  // An imagined room is gone once it is turned down.
+  $effect(() => {
+    if (index >= rooms.length) walkTo(ROBOT);
+  });
 
   const stageWidth = $derived(Math.max(width, height * NARROWEST));
   /** The room moves up a little for a shelf, so that what stands in it stays in sight. */
-  const lift = $derived(shelf ? Math.max(dock - 60, 0) * 0.72 : 0);
+  const lift = $derived(shelf || (tried && index !== ROBOT) ? Math.max(dock - 60, 0) * 0.72 : 0);
 
   function go(to: number): void {
-    if (!busy && to !== index && to >= 0 && to < rooms.length) walkTo(to);
+    if (busy || to === index || to < ROBOT || to >= rooms.length) return;
+    if (!tried?.theme) looking = null;
+    walkTo(to);
   }
 
   function walkTo(to: number): void {
     way = Math.sign(to - index);
-    index = lastRoom = to;
+    index = to;
+    // Neither the robot nor a room that doesn't exist yet is a place to start from.
+    lastRoom = to >= 0 && to < (shown.rooms ?? []).length ? to : lastRoom;
     label.current = null;
+    if (to === ROBOT) shelf = null;
+  }
+
+  /** Shows an idea where it would be. */
+  function look(idea: Idea): void {
+    if (busy) return;
+    shelf = null;
+    if (idea.theme) {
+      const box = main.getBoundingClientRect();
+      void dress({ x: box.width / 2, y: box.height / 2 }, () => (looking = looking === idea.id ? null : idea.id));
+      return;
+    }
+    looking = idea.id;
+    walkTo(idea.room ? (shown.rooms ?? []).length : rooms.findIndex((r) => r.key === idea.furniture?.room));
+  }
+
+  /** Takes a decision on what is being tried. The robot hears about it. */
+  function decide(yes: boolean): void {
+    const idea = tried!;
+    void game.attempt(() => (yes ? game.approve(idea.id) : game.dismiss(idea.id))).then(() => {
+      if (game.error) return;
+      looking = null;
+      if (!yes) walkTo(ROBOT);
+    });
+  }
+
+  function toggle(s: Shelf): void {
+    if (shelf === s) {
+      shelf = null;
+      return;
+    }
     looking = null;
+    // Shelves belong to the rooms. The robot has none.
+    if (index === ROBOT) walkTo(0);
+    shelf = s;
   }
 
   const walk = (_: Element, { from }: { from: number }) => ({
@@ -127,7 +178,7 @@
   function onkeydown(e: KeyboardEvent): void {
     if (game.popupOpen || reading || e.ctrlKey || e.altKey || e.metaKey) return;
     if (e.key === 'Escape' && shelf) shelf = null;
-    else if (!(e.target instanceof HTMLInputElement)) {
+    else if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
       if (e.key === 'ArrowLeft') go(index - 1);
       if (e.key === 'ArrowRight') go(index + 1);
     }
@@ -303,7 +354,8 @@
 >
   <div class="house" style:transform="translateY({-lift}px)" {onwheel}>
     {#if width && height}
-      {#key room.key}
+      {#key room?.key}
+        {#if room}
         <div class="visit" style:width="{stageWidth}px" style:left="{(width - stageWidth) / 2}px" in:walk={{ from: way }} out:walk={{ from: -way }}>
           <RoomView
             bind:this={view}
@@ -321,7 +373,7 @@
               });
             }}
           />
-          {#if !room.owned || opening === room.key}
+          {#if (!tried || tried.theme) && (!room.owned || opening === room.key)}
             {const affordable = $derived(game.balances.pearls >= room.price)}
             <div class={['unlit', { opening: opening === room.key }]}>
               {#if !room.owned}
@@ -342,24 +394,37 @@
             </div>
           {/if}
         </div>
+        {:else}
+          <div class="visit robot" in:walk={{ from: way }} out:walk={{ from: -way }}>
+            <RobotRoom {pointer} below={dock} onlook={look} />
+          </div>
+        {/if}
       {/key}
     {/if}
     <i class={['foot', { raised: lift }]}></i>
   </div>
 
-  {#if index > 0}
-    <span class="way left"><IconButton icon="left" label={rooms[index - 1].name} onclick={() => go(index - 1)} /></span>
+  {#if index >= 0}
+    <span class="way left"><IconButton icon="left" label={rooms[index - 1]?.name ?? 'Robot'} onclick={() => go(index - 1)} /></span>
   {/if}
   {#if index < rooms.length - 1}
     <span class="way right"><IconButton icon="right" label={rooms[index + 1].name} onclick={() => go(index + 1)} /></span>
   {/if}
 
   <div class={['dock', { busy }]} bind:clientHeight={dock}>
-    {#if shelf}
+    {#if tried}
+      <div class="trial">
+        {#if index !== ROBOT}<button type="button" class="back" title="Back to the robot" aria-label="Back to the robot" onclick={() => go(ROBOT)}><Face size={19} /></button>{/if}
+        <b>{tried.name}</b>
+        <span class="cost"><Currency kind="pearl" size={12} />{(tried.furniture ?? tried.room ?? tried.theme)?.price}</span>
+        <IconButton icon="check" label="Yes" tone="var(--status-done)" onclick={() => decide(true)} />
+        <IconButton icon="close" label="No, thanks" tone="var(--danger)" onclick={() => decide(false)} />
+      </div>
+    {:else if shelf && room}
       {#key shelf}
         <div class="shelf" {@attach sideways}>
           {#if shelf === 'furniture'}
-            <FurnitureShelf room={room.key} furniture={wanted} ideas={pieces} {looking} look={(id) => (looking = id)} open={room.owned} buy={buyFurniture} />
+            <FurnitureShelf furniture={wanted} open={room.owned} buy={buyFurniture} />
           {:else if shelf === 'mastery'}
             <MasteryShelf rewards={shownMastery} {claim} />
           {:else if shelf === 'chest'}
@@ -376,13 +441,21 @@
     {/if}
     <nav>
       {#each SHELVES.filter((s) => !s.off?.()) as s, i (s.shelf)}
-        <IconButton icon={s.icon} label={s.name} lit={shelf === s.shelf} aria-expanded={shelf === s.shelf} onclick={() => (shelf = shelf === s.shelf ? null : s.shelf)} />
+        <IconButton icon={s.icon} label={s.name} lit={shelf === s.shelf} aria-expanded={shelf === s.shelf} onclick={() => toggle(s.shelf)} />
         {#if i === 0}
           <IconButton icon="book" label="Medals" onclick={() => read()} />
         {/if}
       {/each}
       <!-- The front of the house: a window for each room, lit where somebody lives. -->
       <span class="windows">
+        <button
+          type="button"
+          class={['robot-door', { here: index === ROBOT, waiting: robot.waiting }]}
+          aria-label="Robot"
+          aria-current={index === ROBOT ? 'location' : undefined}
+          onclick={() => go(ROBOT)}
+          {@attach label.on(() => ({ text: 'Robot', note: robot.busy ? 'working' : robot.waiting ? 'done' : undefined }))}
+        ><Face size={16} busy={robot.busy !== 0} /></button>
         {#each rooms as r, i (r.key)}
           <button
             type="button"
@@ -417,7 +490,7 @@
   </ChestShow>
 {/if}
 {#if reading}
-  <Book medals={shown.medals ?? []} {ideas} at={bookmark} worn={shown.ui.medal} {busy} buy={buyMedal} wear={(key) => void game.attempt(() => game.wear(key))} onclose={() => (reading = false)} />
+  <Book medals={shown.medals ?? []} at={bookmark} worn={shown.ui.medal} {busy} buy={buyMedal} wear={(key) => void game.attempt(() => game.wear(key))} onclose={() => (reading = false)} />
 {/if}
 
 <style>
@@ -440,6 +513,11 @@
     position: absolute;
     top: 0;
     bottom: 0;
+  }
+
+  .visit.robot {
+    left: 0;
+    right: 0;
   }
 
   /* Hides the front edge of the floor when the room moves up. */
@@ -596,6 +674,78 @@
   .windows .lived::before {
     background: #e2ac5c;
     box-shadow: 0 0 6px #e2ac5c80;
+  }
+
+  .windows .robot-door::before {
+    display: none;
+  }
+
+  .robot-door {
+    --shell: var(--groove);
+    --eyes: var(--text-faint);
+    --lamp: var(--groove);
+    position: relative;
+    margin-right: 5px;
+    transition: transform var(--quick);
+  }
+
+  .robot-door:is(:hover, :focus-visible, .here, .waiting) {
+    --shell: var(--text-soft);
+    --eyes: #8fe3dc;
+    --lamp: #e2ac5c;
+  }
+
+  .robot-door:hover {
+    transform: translateY(-1px);
+  }
+
+  .robot-door.here {
+    --shell: var(--text);
+  }
+
+  .robot-door.waiting::after {
+    content: '';
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ember);
+    box-shadow: 0 0 6px var(--ember);
+  }
+
+  .trial {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    padding: 9px 14px 3px;
+  }
+
+  .trial b {
+    font-family: var(--font-title);
+    font-stretch: var(--title-stretch);
+    font-weight: var(--title-weight);
+    font-size: 15px;
+  }
+
+  .back {
+    --shell: var(--text-soft);
+    padding: 2px 4px;
+  }
+
+  .back:hover {
+    --shell: var(--text);
+  }
+
+  .cost {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin: 0 4px;
+    color: var(--pearl);
+    font-weight: 600;
   }
 
   .windows .here::before {

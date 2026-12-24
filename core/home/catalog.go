@@ -45,9 +45,16 @@ type Glow struct {
 	Color  string  `json:"color"`
 }
 
-type roomEntry struct {
+// RoomEntry is a room as a catalog lists it.
+type RoomEntry struct {
 	Key  string `json:"key"`
 	Name string `json:"name"`
+	// Look describes the room for someone who can't see it, such as whoever draws furniture for it.
+	Look string `json:"look,omitempty"`
+	// Window is what the sky is seen through, in a room that was made up: "square", "round" or nothing.
+	Window string `json:"window,omitempty"`
+	// Place is where that window is.
+	Place *Spot `json:"place,omitempty"`
 }
 
 // FurnitureEntry is a piece of furniture as a catalog lists it.
@@ -73,13 +80,19 @@ type MedalEntry struct {
 	Name  string `json:"name"`
 	Tier  int    `json:"tier"`
 	Needs *Need  `json:"needs"`
+	// Story is the moment that it stands for.
+	Story string `json:"story"`
 }
 
 // Catalog is everything there is to unlock.
 type Catalog struct {
-	Rooms     []roomEntry      `json:"rooms"`
+	Rooms     []RoomEntry      `json:"rooms"`
 	Furniture []FurnitureEntry `json:"furniture"`
 	Medals    []MedalEntry     `json:"medals"`
+	// Themes are only the made-up ones.
+	Themes map[string]ThemeEntry `json:"-"`
+	// themeKeys keeps them in the order they were made.
+	themeKeys []string
 }
 
 var (
@@ -87,7 +100,10 @@ var (
 	colorPattern = regexp.MustCompile(`^#[0-9a-f]{6}$`)
 )
 
-const maxNameLength = 24
+const (
+	maxNameLength  = 24
+	maxStoryLength = 140
+)
 
 // Load reads a catalog and checks that everything in it can be drawn, priced and earned.
 func Load(files fs.FS) (Catalog, error) {
@@ -150,6 +166,9 @@ func (c Catalog) check(hasArt func(name string) bool) error {
 		item(KindMedal, m.Key, m.Name, m.Tier, m.Needs, "medal-"+m.Key)
 		if m.Tier == 0 {
 			problems = append(problems, fmt.Errorf("medal %q can't be free", m.Key))
+		}
+		if m.Story == "" || len([]rune(m.Story)) > maxStoryLength {
+			problems = append(problems, fmt.Errorf("medal %q needs a story of at most %d characters", m.Key, maxStoryLength))
 		}
 	}
 	return errors.Join(problems...)

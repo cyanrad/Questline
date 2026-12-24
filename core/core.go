@@ -5,11 +5,13 @@ package core
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"questline/core/agent"
+	"questline/core/chat"
 	"questline/core/chests"
 	"questline/core/config"
 	"questline/core/event"
@@ -35,6 +37,7 @@ type Core struct {
 	Mastery  *mastery.Service
 	Chests   *chests.Service
 	Ideas    *ideas.Service
+	Chat     *chat.Service
 	Agent    *agent.Agent
 	Settings *settings.Service
 
@@ -43,9 +46,9 @@ type Core struct {
 
 // Options are what the core needs from the outside.
 type Options struct {
-	// Path is where the database is.
-	Path string
-	Emit event.Emitter
+	// Folder is where the database is, and everything else that has to last.
+	Folder string
+	Emit   event.Emitter
 	// Vault is the name under which API keys are kept in the system's keychain.
 	Vault string
 	// Command makes a program ready to run out of sight.
@@ -54,7 +57,7 @@ type Options struct {
 
 // Open opens the database and builds every service on top of it.
 func Open(ctx context.Context, o Options) (*Core, error) {
-	db, err := store.Open(ctx, o.Path)
+	db, err := store.Open(ctx, filepath.Join(o.Folder, "questline.db"))
 	if err != nil {
 		return nil, err
 	}
@@ -63,7 +66,13 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		db.Close()
 		return nil, err
 	}
-	model := agent.New(db, o.Vault, o.Command)
+	model := agent.New(db, o.Vault, filepath.Join(o.Folder, "agent"), o.Command)
+	maker := ideas.New(db, house, o.Emit)
+	talk, err := chat.New(ctx, db, model, maker, ideas.System, filepath.Join(o.Folder, "attachments"), o.Emit)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
 	return &Core{
 		Tasks:    tasks.New(db, o.Emit),
 		Projects: projects.New(db, o.Emit),
@@ -72,7 +81,8 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		Home:     house,
 		Mastery:  mastery.New(db, o.Emit),
 		Chests:   chests.New(db, house, o.Emit),
-		Ideas:    ideas.New(db, house, model, o.Emit),
+		Ideas:    maker,
+		Chat:     talk,
 		Agent:    model,
 		Settings: settings.New(db),
 		db:       db,
@@ -95,9 +105,11 @@ func (c *Core) HomeState(ctx context.Context) (home.State, error) {
 		if err != nil {
 			return err
 		}
-		masteries, err := mastery.Candidates(ctx, tx, now)
-		if err != nil {
-			return err
+		var masteries []offers.Candidate
+		if config.MasteryOn {
+			if masteries, err = mastery.Candidates(ctx, tx, now); err != nil {
+				return err
+			}
 		}
 		chest, err := c.Chests.Candidates(ctx, tx)
 		if err != nil {
@@ -113,18 +125,19 @@ func (c *Core) HomeState(ctx context.Context) (home.State, error) {
 
 // Art returns a picture by its name, and what kind of file it is.
 func (c *Core) Art(ctx context.Context, name string) (picture []byte, mime string, ok bool) {
-	if number, isIdea := strings.CutPrefix(strings.TrimPrefix(name, "medal-"), "idea-"); isIdea {
+	if rest, isIdea := strings.CutPrefix(strings.TrimPrefix(name, "medal-"), "idea-"); isIdea {
+		number, part, _ := strings.Cut(rest, "-")
 		id, err := strconv.ParseInt(number, 10, 64)
 		if err != nil {
 			return nil, "", false
 		}
-		art, err := c.Ideas.Art(ctx, id)
+		art, err := c.Ideas.Art(ctx, id, part)
 		return []byte(art), "image/svg+xml", err == nil
 	}
 	return c.Home.Art(name)
 }
 
 func (c *Core) Close() error {
-	c.Ideas.Close()
+	c.Chat.Close()
 	return c.db.Close()
 }

@@ -1,40 +1,49 @@
-# The agent
+# The robot
 
-It suggests rewards, mastery rewards, furniture and medals.
-Everything it does is an idea until the user approves it.
+It lives left of the first room in the Home, and makes furniture, rooms, medals, themes and rewards on request.
+Everything it makes is an idea until the user approves it.
 
 ## How it works
 
-- `core/agent/` asks a model a question and gets JSON back.
-  It uses the command line program of the provider, Claude Code or Codex, with every tool switched off and in an empty folder.
-  Without an API key the program uses its own login.
+- `core/agent/` talks to a model through the command line program of its maker, Claude Code or Codex.
+  How the programs are found, started and read follows Steel.
+  Pictures go along with a message, answers are read while they are written, and a conversation goes on where it ended.
+- Everything a program could act with is switched off.
+  All it can use are the tools of `core/ideas/tools.go`, which it reaches over a small server that listens only on this computer and only for that one answer.
+  Programs whose own tools can't be switched off, like Cursor and Gemini, are left out for that reason.
+- Without an API key a program uses its own login.
   Keys are kept in the system's keychain and handed over in the environment, never on a command line.
-- `core/ideas/` decides what to ask and what to accept.
-  A model that ignores a rule gets one more try with the reason, and after that the idea is dropped.
-- When no model can be reached, `core/ideas/spares.json` takes its place for rewards and mastery rewards.
-  Drawings have no replacement, so there the reason is shown.
-- Approving goes through the same code as making something by hand, so the 7-day lock and the rules against duplicates apply.
+- `core/chat/` keeps the conversations.
+  When the user changes to another provider in the middle, that one is told what was said before.
+- Before every message the robot hears which of its ideas were approved or turned down.
+- After drawing something it gets to see it.
+  Only the app can paint a drawing, so the core asks for it with an event, and goes on without if nobody answers.
 
 ## What it may decide
 
-| | The model chooses | Go decides |
+| | The robot chooses | Go decides |
 | --- | --- | --- |
-| Rewards | Name, picture, length, price | The currency, and the limits of the price |
-| Mastery rewards | Skill, level, name, picture, type, price in gems for gear | The price in pearls |
-| Furniture and medals | Name, tier, what has to be done for it, the drawing | What a tier costs, and with a chance of 80% that it has to be earned at all |
+| Furniture | Name, room, tier, place, light, what has to be done for it, the drawing | What a tier costs, and with a chance of one in five that nothing has to be done |
+| Medals | Name, story, tier, form, metal, colors, emblem, what has to be done for it | The same |
+| Rooms | Name, materials, colors, window, what is drawn on walls, floor and ceiling | The price, which goes up with every room |
+| Themes | Name, tier, colors, fonts, roundness, a pattern | What a tier costs, and that everything can be read |
+| Rewards | Name, picture, length, price | The limits of the price, and that nothing exists twice |
 
 - The limits are in `core/config/config.go`.
+- A tool that refuses says why, and the robot tries again.
 - A need is a metric and a goal from `core/home/needs.go`.
-  The model can't invent new ones, and the app writes the sentence that describes it.
-  A goal has to be ahead of the user, but not out of reach.
+  The robot can't invent new ones, and the app writes the sentence that describes it.
+- Approving goes through the same code as making something by hand, so locks and the rules against duplicates apply.
 
 ## Drawings
 
-- Models draw with plain SVG shapes, which every model can do, so no image model is needed.
+- Models draw with plain SVG shapes, so no image model is needed.
 - `core/drawing/` takes a drawing apart and puts it together again from the few shapes and attributes that are allowed.
   Then it adds the rough edges, the wash and the specks of the house style, with the same filter as `art/ink.mjs`.
-- For a medal the model only draws the emblem.
+- For a medal the robot only draws the emblem.
   It is struck onto one of the blanks in `core/drawing/medals.json`, which `art/templates.mjs` makes from the built-in medals.
-- Approved ones live in the `creations` table, so they are part of every backup.
+- A room is built from materials in `core/drawing/room.go`, with drawings on top.
+- A theme is a set of tokens on top of a built-in one. See `core/home/themes.go` and `frontend/src/themes/custom.ts`.
+- Approved things live in the `creations` table, so they are part of every backup.
   Their keys start with `my-` and never collide with built-in ones.
-- Rooms can't be generated so far.
+- The app paints a drawing once and keeps the picture in the webview's cache.
