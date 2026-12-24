@@ -92,11 +92,14 @@
     line-height: 1.35;
   }
 
+  /* What doesn't fit beside the ratings goes below them, on the right. */
   .foot {
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: flex-end;
+    gap: 9px 12px;
     margin-top: auto;
     padding-top: 12px;
   }
@@ -125,12 +128,7 @@
     }
 
     .foot {
-      flex-wrap: wrap;
       gap: 8px;
-    }
-
-    .foot .coins {
-      margin-left: auto;
     }
   }
 

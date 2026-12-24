@@ -8,6 +8,7 @@
   import { PointerEffects } from '../ui/pointer.js';
   import StatusGlyph, { STATUSES } from '../ui/StatusGlyph.svelte';
   import Card from './Card.svelte';
+  import FinishingCard from './FinishingCard.svelte';
   import Rehearsal from './Rehearsal.svelte';
   import SortMenu from './SortMenu.svelte';
 
@@ -25,7 +26,9 @@
   const columns = $derived(
     STATUSES.map((s) => {
       const sort = asSortKey(game.ui.sort?.[s.value]);
-      const sorted = sortTasks(tasks.filter((t) => t.status === s.value), sort);
+      // A card that is asking how long it took is already in Done, on top where it can be seen.
+      const asking = tasks.filter((t) => s.value === Status.Done && t.id === game.finishing?.id);
+      const sorted = [...asking, ...sortTasks(tasks.filter((t) => t.status === s.value && t.id !== game.finishing?.id), sort)];
       const shown = (pages[s.value] ?? 1) * PAGE;
       return { ...s, sort, shown, more: sorted.length > shown, tasks: sorted.slice(0, shown) };
     }),
@@ -87,7 +90,10 @@
 
   onMount(() => {
     effects = new PointerEffects(board);
-    return () => effects?.stop();
+    return () => {
+      effects?.stop();
+      game.finishing = null;
+    };
   });
 
   function moveCarried(): void {
@@ -113,6 +119,7 @@
   function onpointerdown(e: PointerEvent, task: Task): void {
     if (e.button !== 0) return;
     wasDragged = false;
+    if (task.id === game.finishing?.id) return;
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect();
     press = { task, x: e.clientX, y: e.clientY, box };
     carry = { gripX: e.clientX - box.x, gripY: e.clientY - box.y, x: e.clientX, y: e.clientY, tilt: 0 };
@@ -197,7 +204,7 @@
             inert={isBurning(task.id)}
             {@attach flammable(task.id)}
             onpointerdown={(e) => onpointerdown(e, task)}
-            onclick={() => !wasDragged && (game.editing = task)}
+            onclick={() => !wasDragged && task.id !== game.finishing?.id && (game.editing = task)}
           >
             <button
               type="button"
@@ -208,7 +215,7 @@
                 if (e.key === 'Enter' || e.key === ' ') wasDragged = false;
               }}
             ></button>
-            <Card {task} />
+            {#if task.id === game.finishing?.id}<FinishingCard {task} />{:else}<Card {task} />{/if}
           </div>
         {/each}
         {#if column.more}

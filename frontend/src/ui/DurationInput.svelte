@@ -8,14 +8,12 @@
     label,
     placeholder = '1h',
     tone = 'var(--text-soft)',
-    large = false,
     autofocus = false,
   }: {
     minutes: number | null;
     label: string;
     placeholder?: string;
     tone?: string;
-    large?: boolean;
     autofocus?: boolean;
   } = $props();
 
@@ -35,12 +33,14 @@
   }
 
   const focus = (node: HTMLInputElement): void => {
-    if (autofocus) node.select();
+    if (!autofocus) return;
+    node.focus();
+    node.select();
   };
 </script>
 
-<label class={['well', { large, invalid: text.trim() !== '' && !minutes }]} title={label} style:--tone={tone}>
-  <Icon name="duration" size={large ? 20 : 15} />
+<label class={['well', { invalid: text.trim() !== '' && !minutes }]} title={label} style:--tone={tone}>
+  <Icon name="duration" size={15} />
   <input
     type="text"
     {placeholder}
@@ -90,18 +90,5 @@
 
   input::placeholder {
     color: var(--text-faint);
-  }
-
-  .large {
-    height: 56px;
-    padding: 0 16px;
-    gap: 12px;
-    border-radius: var(--radius-m);
-  }
-
-  .large input {
-    width: 116px;
-    font-size: 24px;
-    font-weight: 500;
   }
 </style>

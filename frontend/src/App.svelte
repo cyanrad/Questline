@@ -12,7 +12,6 @@
   import Titlebar from './shell/Titlebar.svelte';
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
-  import FinishDialog from './tasks/FinishDialog.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
 
   const PAGE_KEYS: [key: string, page: Page][] = [
@@ -92,9 +91,6 @@
     project={game.editingProject === 'new' ? null : game.editingProject}
     onclose={() => (game.editingProject = null)}
   />
-{/if}
-{#if game.finishing}
-  <FinishDialog task={game.finishing} onclose={() => (game.finishing = null)} />
 {/if}
 {#if game.award}
   {#key game.award}

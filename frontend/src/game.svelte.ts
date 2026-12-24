@@ -64,7 +64,7 @@ class Game {
   editingProject = $state<Project | 'new' | null>(null);
   editingReward = $state<Reward | Currency | null>(null);
   editingSkill = $state<number | null>(null);
-  /** A task waiting for its actual duration before it can be Done. */
+  /** A task that was dropped on Done and whose card is asking how long it took. */
   finishing = $state<Task | null>(null);
 
   start(): () => void {
@@ -106,7 +106,7 @@ class Game {
   }
 
   get popupOpen(): boolean {
-    return !!(this.editing || this.editingProject || this.editingReward || this.editingSkill !== null || this.finishing);
+    return !!(this.editing || this.editingProject || this.editingReward || this.editingSkill !== null);
   }
 
   go(page: Page): void {
@@ -164,6 +164,7 @@ class Game {
 
   async finish(task: Task, minutes: number): Promise<void> {
     this.#put(await Tasks.Move(task.id, Status.Done, minutes));
+    this.finishing = null;
   }
 
   async runTimer(id: number, run: boolean): Promise<void> {
