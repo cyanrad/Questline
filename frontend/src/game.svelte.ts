@@ -9,11 +9,15 @@ import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
 import { Home, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
+import { elapsed, timerMinutes } from './lib/timer.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind };
 export type { Award, Gain, Input, Move, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
 export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
+
+/** A task can take at most a week. Go enforces it; this only decides when to ask. */
+const MAX_MINUTES = 7 * 24 * 60;
 
 /** Go errors are lowercase by convention. Show them as a sentence. */
 export function messageOf(error: unknown): string {
@@ -136,15 +140,18 @@ class Game {
     this.#put(id === null ? await Tasks.Create(input) : await Tasks.Update(id, input));
   }
 
-  /** Moves a card. Done needs an actual duration first, so that asks instead of moving. */
+  /** Moves a card. Done takes its actual duration from the timer, and only asks if there is nothing on it. */
   async move(task: Task, status: Status): Promise<void> {
     if (task.status === status) return;
+    const now = Date.now();
     if (status === Status.Done) {
-      this.finishing = task;
+      const minutes = timerMinutes(task, now);
+      if (minutes < 1 || minutes > MAX_MINUTES) this.finishing = task;
+      else await this.attempt(async () => this.#put(await Tasks.Move(task.id, status, null)));
       return;
     }
     // Show the move at once; the reply replaces this guess.
-    this.#put({ ...task, status });
+    this.#put({ ...task, status, timerMs: elapsed(task, now), runningSince: status === Status.InProgress ? now : null });
     await this.attempt(async () => {
       try {
         this.#put(await Tasks.Move(task.id, status, null));
@@ -157,6 +164,15 @@ class Game {
 
   async finish(task: Task, minutes: number): Promise<void> {
     this.#put(await Tasks.Move(task.id, Status.Done, minutes));
+  }
+
+  async runTimer(id: number, run: boolean): Promise<void> {
+    this.#put(await Tasks.RunTimer(id, run));
+  }
+
+  /** Makes a task's timer show a number of minutes. 0 resets it. */
+  async setTimer(id: number, minutes: number): Promise<void> {
+    this.#put(await Tasks.SetTimer(id, minutes));
   }
 
   async remove(id: number): Promise<void> {

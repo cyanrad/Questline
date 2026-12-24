@@ -11,6 +11,8 @@
   import { preview } from '../ui/preview.svelte.js';
   import { STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusPicker from '../ui/StatusPicker.svelte';
+  import { timerMinutes } from '../lib/timer.js';
+  import TimerField from './TimerField.svelte';
 
   const MAX_TAGS = 3;
 
@@ -18,7 +20,7 @@
 
   function initial(): Input {
     if (task) {
-      const { id: _id, coins: _coins, shine: _shine, boss: _boss, xp: _xp, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
+      const { id: _id, coins: _coins, shine: _shine, boss: _boss, xp: _xp, timerMs: _timer, runningSince: _since, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
@@ -45,6 +47,9 @@
   let projectPicker = $state<ReturnType<typeof Picker>>();
 
   const done = $derived(form.status === Status.Done);
+  /** The task as it is now. Its timer runs on whatever the form says. */
+  const live = $derived(task && game.tasks.find((t) => t.id === task.id));
+  let timer = $state<ReturnType<typeof TimerField>>();
   const project = $derived(game.projects.find((p) => p.id === form.projectId) ?? null);
   const tags = $derived(game.tags.filter((t) => form.tagIds!.includes(t.id)));
   const input = $derived<Input>({
@@ -60,15 +65,17 @@
   );
 
   function setStatus(status: Status): void {
-    // Only one duration is shown at a time. Finishing starts from the estimate, and reopening
-    // turns the time it really took into the new estimate.
-    if (status === Status.Done) actual ??= expected;
-    else if (done) expected = actual ?? expected;
+    // Finishing takes the time from the timer, or else from the estimate. Reopening turns the time it
+    // really took into the new estimate, but changing your mind about finishing changes nothing.
+    if (status === Status.Done) actual ??= (live && timerMinutes(live, Date.now())) || expected;
+    else if (before.status === Status.Done && done) expected = actual ?? expected;
+    else if (done) actual = null;
     form.status = status;
   }
 
   async function save(): Promise<void> {
     await projectPicker?.commit();
+    await timer?.commit();
     await game.save(task?.id ?? null, $state.snapshot(input));
   }
 
@@ -135,13 +142,16 @@
     <Editor bind:value={form.description} label="Description" />
   </div>
 
-  <div class="row">
+  <div class="row measures">
     <LedSlider bind:value={form.importance} rating="importance" label="Importance" />
     <LedSlider bind:value={form.impedance} rating="impedance" label="Impedance" />
     {#if done}
       <DurationInput bind:minutes={actual} label="Actual duration" tone="var(--status-done)" />
     {:else}
       <DurationInput bind:minutes={expected} label="Expected duration" />
+      {#if live && live.status !== Status.Done && (live.status === Status.InProgress || live.timerMs > 0)}
+        <TimerField bind:this={timer} task={live} onerror={(e) => (error = e)} />
+      {/if}
     {/if}
     <Estimate
       kind="coin"
@@ -157,6 +167,12 @@
   .belongs {
     margin-top: -8px;
     align-items: flex-start;
+  }
+
+  /* What it would bring gets a line of its own when there is a lot to say. */
+  .measures {
+    flex-wrap: wrap;
+    row-gap: 12px;
   }
 
   .project {

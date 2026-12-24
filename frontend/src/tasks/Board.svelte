@@ -187,8 +187,9 @@
       </header>
       <div class="cards">
         {#each column.tasks as task (task.id)}
-          <button
-            type="button"
+          <!-- The timer on a card is a button of its own, so the card itself can't be one. The one inside it is for the keyboard. -->
+          <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+          <div
             class={['card tiltable', { lifted: drag?.moving && drag.task.id === task.id, boss: task.boss }]}
             data-task={task.id}
             data-boss={task.boss || undefined}
@@ -197,13 +198,18 @@
             {@attach flammable(task.id)}
             onpointerdown={(e) => onpointerdown(e, task)}
             onclick={() => !wasDragged && (game.editing = task)}
-            onkeydown={(e) => {
-              // A click from the keyboard is never the end of a drag. Escape is not a click.
-              if (e.key === 'Enter' || e.key === ' ') wasDragged = false;
-            }}
           >
+            <button
+              type="button"
+              class="open"
+              aria-label={task.title}
+              onkeydown={(e) => {
+                // A click from the keyboard is never the end of a drag. Escape is not a click.
+                if (e.key === 'Enter' || e.key === ' ') wasDragged = false;
+              }}
+            ></button>
             <Card {task} />
-          </button>
+          </div>
         {/each}
         {#if column.more}
           <!-- Rebuilt for each page, so it reports again even if it never left the view. -->
@@ -298,6 +304,13 @@
     box-shadow: var(--shadow-plate);
     cursor: grab;
     transition: transform 160ms ease-out, border-color var(--quick), opacity var(--quick), box-shadow 160ms ease-out;
+  }
+
+  .open {
+    position: absolute;
+    inset: -1px;
+    border-radius: inherit;
+    cursor: inherit;
   }
 
   .boss {

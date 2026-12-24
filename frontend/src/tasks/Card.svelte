@@ -9,6 +9,7 @@
   import Currency from '../ui/Currency.svelte';
   import Leds from '../ui/Leds.svelte';
   import Sheen from '../ui/Sheen.svelte';
+  import CardTimer from './CardTimer.svelte';
 
   let { task }: { task: Task } = $props();
 
@@ -32,7 +33,10 @@
     </span>
   </span>
 {/if}
-<span class="title">{task.title}</span>
+<span class="top">
+  <span class="title">{task.title}</span>
+  {#if task.status === Status.InProgress}<CardTimer {task} />{/if}
+</span>
 {#if gains.length}
   <span class="gains">
     <Sheen text="{gains.map((g) => `+${g.levels} to ${g.name}`).join(', ')} on completion" sweep={SWEEP} />
@@ -55,7 +59,17 @@
 </span>
 
 <style>
+  .top {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 6px 10px;
+  }
+
   .title {
+    flex: 1 1 90px;
     position: relative;
     display: block;
     font-weight: 500;
@@ -63,7 +77,7 @@
     overflow-wrap: anywhere;
   }
 
-  .arena ~ .title,
+  .arena ~ .top .title,
   .arena ~ .foot {
     text-shadow: 0 1px 3px var(--halo), 0 0 8px var(--halo);
   }
@@ -111,7 +125,12 @@
     }
 
     .foot {
+      flex-wrap: wrap;
       gap: 8px;
+    }
+
+    .foot .coins {
+      margin-left: auto;
     }
   }
 

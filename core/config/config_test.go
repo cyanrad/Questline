@@ -177,3 +177,11 @@ func TestTheFirstTenSkillsAreFree(t *testing.T) {
 		}
 	}
 }
+
+func TestTimerMinutesRoundsToTheNearest(t *testing.T) {
+	for ms, want := range map[int64]int{0: 0, 29_999: 0, 30_000: 1, 89_999: 1, 90_000: 2, 3_600_000: 60} {
+		if got := TimerMinutes(ms); got != want {
+			t.Errorf("TimerMinutes(%d) = %d, want %d", ms, got, want)
+		}
+	}
+}

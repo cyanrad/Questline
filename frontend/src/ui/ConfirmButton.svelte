@@ -1,15 +1,23 @@
 <script lang="ts">
   import IconButton from './IconButton.svelte';
+  import type { IconName } from './icons.js';
 
-  // The first click opens the lid and says what is next. The second one deletes.
+  // For what can't be undone. The first click says what is next, and the second one does it.
   let {
-    remove,
-    ask,
+    icon,
+    openIcon = icon,
+    label,
+    confirm,
+    sure = false,
     disabled = false,
   }: {
-    remove: () => void;
-    /** Takes over from the second click when deleting needs more than a yes. */
-    ask?: () => void;
+    icon: IconName;
+    /** What it looks like while it waits for the second click. */
+    openIcon?: IconName;
+    label: string;
+    confirm: () => void;
+    /** There is nothing to lose, or something else asks. One click is enough. */
+    sure?: boolean;
     disabled?: boolean;
   } = $props();
 
@@ -27,20 +35,19 @@
 />
 
 <!-- It grows to the left, so the second click is right where the first one was. -->
-<span class={['delete', { open }]}>
+<span class={['confirm', { open }]}>
   <span class="words" aria-hidden="true"><span>Click again</span></span>
   <IconButton
-    icon={open ? 'trashOpen' : 'trash'}
-    label={open ? 'Click again to delete' : 'Delete'}
+    icon={open ? openIcon : icon}
+    label={open ? `Click again: ${label.toLowerCase()}` : label}
     tone="var(--danger)"
     lit={open}
     {disabled}
     onclick={() => {
-      if (ask) ask();
-      else if (open) {
+      if (sure || open) {
         // If it is refused, it takes two clicks again.
         open = false;
-        remove();
+        confirm();
       } else open = true;
     }}
     onblur={() => (open = false)}
@@ -48,7 +55,7 @@
 </span>
 
 <style>
-  .delete {
+  .confirm {
     flex: none;
     position: relative;
     display: flex;
@@ -58,7 +65,7 @@
   }
 
   /* A slow glow that waits for an answer. Only its strength changes, so it costs nothing. */
-  .delete::before {
+  .confirm::before {
     content: '';
     position: absolute;
     inset: 0;
@@ -110,7 +117,7 @@
   }
 
   /* The usual nudge of a pressed button would shrink that area to the icon in the middle of a click. */
-  .delete.open :global(button:active:enabled) {
+  .confirm.open :global(button:active:enabled) {
     transform: none;
   }
 

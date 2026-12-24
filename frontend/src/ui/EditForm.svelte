@@ -2,7 +2,7 @@
   import type { Snippet } from 'svelte';
   import { messageOf } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
-  import DeleteButton from './DeleteButton.svelte';
+  import ConfirmButton from './ConfirmButton.svelte';
   import Dialog from './Dialog.svelte';
   import IconButton from './IconButton.svelte';
   import type { IconName } from './icons.js';
@@ -99,7 +99,7 @@
         }}
       />
       {#if remove}
-        <DeleteButton disabled={busy} ask={askRemove} remove={() => void run(remove)} />
+        <ConfirmButton icon="trash" openIcon="trashOpen" label="Delete" disabled={busy} sure={!!askRemove} confirm={() => (askRemove ? askRemove() : void run(remove))} />
       {/if}
       <IconButton icon={saveIcon} label="{saveLabel} (Ctrl+Enter)" type="submit" tone="var(--status-done)" disabled={busy} />
     </div>

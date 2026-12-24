@@ -87,7 +87,7 @@
 }
 
 /* The white frame around whatever is about to be picked. */
-[data-theme='overworld'] .card:not(.boss):is(:hover, :focus-visible) {
+[data-theme='overworld'] .card:not(.boss):is(:hover, :has(> .open:focus-visible)) {
   outline: 2px solid #ffffff;
   outline-offset: -1px;
 }

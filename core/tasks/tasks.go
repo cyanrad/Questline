@@ -55,6 +55,7 @@ type Input struct {
 
 type Task struct {
 	Input
+	Timer
 	ID int64 `json:"id"`
 	// Coins is what a Done task earned, or what an unfinished one is expected to earn.
 	Coins int64 `json:"coins"`
@@ -156,12 +157,13 @@ func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 		if err := in.checkLinks(ctx, tx, 0); err != nil {
 			return 0, err
 		}
+		timer := Timer{}.follow(Todo, in.Status, in.ActualMinutes, now)
 		res, err := tx.ExecContext(ctx, `
 			INSERT INTO tasks (project_id, title, description, importance, impedance, status,
-			                   expected_minutes, actual_minutes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			                   expected_minutes, actual_minutes, timer_ms, timer_since, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			in.ProjectID, in.Title, in.Description, in.Importance, in.Impedance, in.Status,
-			in.ExpectedMinutes, in.ActualMinutes, now, now)
+			in.ExpectedMinutes, in.ActualMinutes, timer.TimerMS, timer.RunningSince, now, now)
 		if err != nil {
 			return 0, fmt.Errorf("create task: %w", err)
 		}
@@ -181,12 +183,17 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 		if err := in.checkLinks(ctx, tx, id); err != nil {
 			return 0, err
 		}
+		status, timer, err := readTimer(ctx, tx, id)
+		if err != nil {
+			return 0, err
+		}
+		timer = timer.follow(status, in.Status, in.ActualMinutes, now)
 		res, err := tx.ExecContext(ctx, `
 			UPDATE tasks SET project_id = ?, title = ?, description = ?, importance = ?, impedance = ?,
-			                 status = ?, expected_minutes = ?, actual_minutes = ?, updated_at = ?
+			                 status = ?, expected_minutes = ?, actual_minutes = ?, timer_ms = ?, timer_since = ?, updated_at = ?
 			WHERE id = ? AND deleted_at IS NULL`,
 			in.ProjectID, in.Title, in.Description, in.Importance, in.Impedance,
-			in.Status, in.ExpectedMinutes, in.ActualMinutes, now, id)
+			in.Status, in.ExpectedMinutes, in.ActualMinutes, timer.TimerMS, timer.RunningSince, now, id)
 		if err := changedOne(res, err); err != nil {
 			return 0, err
 		}
@@ -194,18 +201,27 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 	})
 }
 
-// Move changes a task's status. Moving to Done needs the actual duration, and moving back out
-// keeps what was learned: the task is now expected to take as long as it did.
+// Move changes a task's status. Moving to Done without an actual duration takes it from the timer, and
+// moving back out keeps what was learned: the task is now expected to take as long as it did.
 func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinutes *int) (Task, error) {
-	actual, err := checkStatus(status, actualMinutes)
-	if err != nil {
-		return Task{}, err
-	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
+		from, timer, err := readTimer(ctx, tx, id)
+		if err != nil {
+			return 0, err
+		}
+		if status == Done && actualMinutes == nil {
+			minutes := config.TimerMinutes(timer.read(now))
+			actualMinutes = &minutes
+		}
+		actual, err := checkStatus(status, actualMinutes)
+		if err != nil {
+			return 0, err
+		}
+		timer = timer.follow(from, status, actual, now)
 		res, err := tx.ExecContext(ctx, `
-			UPDATE tasks SET status = ?1, actual_minutes = ?2, updated_at = ?3,
+			UPDATE tasks SET status = ?1, actual_minutes = ?2, updated_at = ?3, timer_ms = ?5, timer_since = ?6,
 			                 expected_minutes = CASE WHEN ?1 <> 'done' THEN coalesce(actual_minutes, expected_minutes) ELSE expected_minutes END
-			WHERE id = ?4 AND deleted_at IS NULL`, status, actual, now, id)
+			WHERE id = ?4 AND deleted_at IS NULL`, status, actual, now, id, timer.TimerMS, timer.RunningSince)
 		return id, changedOne(res, err)
 	})
 }
@@ -214,7 +230,7 @@ func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinut
 func (s *Service) Delete(ctx context.Context, id int64) error {
 	_, err := s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
 		res, err := tx.ExecContext(ctx,
-			`UPDATE tasks SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id)
+			`UPDATE tasks SET deleted_at = ?, timer_since = NULL WHERE id = ? AND deleted_at IS NULL`, now, id)
 		return id, changedOne(res, err)
 	})
 	return err
@@ -356,7 +372,7 @@ func changedOne(res sql.Result, err error) error {
 func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Task, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT t.id, t.project_id, t.title, t.description, t.importance, t.impedance, t.status,
-		       t.expected_minutes, t.actual_minutes, t.created_at, t.updated_at,
+		       t.expected_minutes, t.actual_minutes, t.timer_ms, t.timer_since, t.created_at, t.updated_at,
 		       (SELECT json_group_array(tag_id ORDER BY position) FROM task_tags WHERE task_id = t.id),
 		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
 		        WHERE a.source_type = 'task' AND a.source_id = t.id AND a.reversed_at IS NULL
@@ -373,7 +389,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		var tags string
 		var earned sql.NullInt64
 		err := rows.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Importance, &t.Impedance, &t.Status,
-			&t.ExpectedMinutes, &t.ActualMinutes, &t.CreatedAt, &t.UpdatedAt, &tags, &earned)
+			&t.ExpectedMinutes, &t.ActualMinutes, &t.TimerMS, &t.RunningSince, &t.CreatedAt, &t.UpdatedAt, &tags, &earned)
 		if err != nil {
 			return nil, err
 		}

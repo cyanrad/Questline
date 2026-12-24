@@ -90,7 +90,7 @@
 }
 
 /* Reversed. */
-[data-theme='phosphor'] .card:not(.boss):is(:hover, :focus-visible) {
+[data-theme='phosphor'] .card:not(.boss):is(:hover, :has(> .open:focus-visible)) {
   --text: #061109;
   --text-soft: #0f3a20;
   --plate: #8df5b0;

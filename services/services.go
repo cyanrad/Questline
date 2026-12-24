@@ -50,6 +50,16 @@ func (s *Tasks) Move(ctx context.Context, id int64, status tasks.Status, actualM
 	return s.core.Tasks.Move(ctx, id, status, actualMinutes)
 }
 
+// RunTimer starts or pauses a task's timer.
+func (s *Tasks) RunTimer(ctx context.Context, id int64, run bool) (tasks.Task, error) {
+	return s.core.Tasks.RunTimer(ctx, id, run)
+}
+
+// SetTimer makes a task's timer show a number of minutes. 0 resets it.
+func (s *Tasks) SetTimer(ctx context.Context, id int64, minutes int) (tasks.Task, error) {
+	return s.core.Tasks.SetTimer(ctx, id, minutes)
+}
+
 func (s *Tasks) Delete(ctx context.Context, id int64) error { return s.core.Tasks.Delete(ctx, id) }
 
 // Preview tells what a task would earn while it is being edited.
