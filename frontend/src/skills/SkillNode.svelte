@@ -87,7 +87,7 @@
 </div>
 
 {#if tag}
-  <NodeToolbar isVisible={selected && !naming && tree.linking === null} position={Position.Top} offset={8}>
+  <NodeToolbar isVisible={selected && !naming && tree.linking === null} position={Position.Top} offset={4}>
     <div class="tools" role="toolbar" aria-label={tag.name}>
       <IconButton icon="add" label="Add a branch" onclick={() => tree.startBranch(tag)} />
       <IconButton icon="edit" label="Edit" onclick={() => (game.editingSkill = tag.id)} />
@@ -105,6 +105,7 @@
     position: relative;
     width: 88px;
     height: 88px;
+    margin: 4px;
     transition: opacity var(--quick);
   }
 

@@ -3,14 +3,15 @@
   import { onMount, untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
   import { game } from '../game.svelte.js';
-  import { placeRoot } from '../lib/placement.js';
+  import { DOT, type Point, placeRoot, snap } from '../lib/placement.js';
   import IconButton from '../ui/IconButton.svelte';
   import SkillLink from './SkillLink.svelte';
   import SkillNode, { type SkillNodeType } from './SkillNode.svelte';
   import { tree } from './tree.svelte.js';
 
   const DRAFT = 'draft';
-  const NODE_SIZE = 88;
+  // Its corner snaps to the dots, so half of it has to be a whole number of them for its middle to do the same.
+  const NODE_SIZE = 4 * DOT;
   const nodeTypes = { skill: SkillNode };
   const edgeTypes = { skill: SkillLink };
 
@@ -21,6 +22,7 @@
   let edges = $state.raw<Edge[]>([]);
   let root: HTMLElement;
   let pointer = $state({ x: 0, y: 0 });
+  let dragging = $state(false);
 
   // The flow keeps its own measurements on each node, so update nodes instead of replacing them.
   $effect(() => {
@@ -28,7 +30,7 @@
     const { draft } = tree;
     untrack(() => {
       const known = new Map(nodes.map((n) => [n.id, n]));
-      const node = (id: string, x: number, y: number, tag: SkillNodeType['data']['tag']): SkillNodeType => ({
+      const node = (id: string, { x, y }: Point, tag: SkillNodeType['data']['tag']): SkillNodeType => ({
         ...known.get(id),
         id,
         type: 'skill',
@@ -40,12 +42,12 @@
         draggable: !!tag,
         ariaLabel: tag?.name,
       });
-      nodes = tags.map((t) => node(String(t.id), t.x, t.y, t));
+      nodes = tags.map((t) => node(String(t.id), snap(t), t));
       edges = tags
         .filter((t) => t.parentId !== null)
         .map((t) => ({ id: `${t.id}`, type: 'skill', source: String(t.id), target: String(t.parentId) }));
       if (!draft) return;
-      nodes = [...nodes, node(DRAFT, draft.x, draft.y, null)];
+      nodes = [...nodes, node(DRAFT, draft, null)];
       if (draft.parentId !== null) {
         edges = [...edges, { id: DRAFT, type: 'skill', source: DRAFT, target: String(draft.parentId) }];
       }
@@ -72,7 +74,8 @@
     const tag = game.tags.find((t) => t.id === tree.linking);
     if (!tag) return null;
     const { x, y, zoom } = view.current;
-    return { x: tag.x * zoom + x, y: tag.y * zoom + y, tone: tree.toneOf(tag.id) };
+    const at = snap(tag);
+    return { x: at.x * zoom + x, y: at.y * zoom + y, tone: tree.toneOf(tag.id) };
   });
 
   function track(e: PointerEvent): void {
@@ -82,7 +85,7 @@
 
   function addInView(): void {
     const box = root.getBoundingClientRect();
-    tree.startRoot(placeRoot(flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }), game.tags));
+    tree.startRoot(placeRoot(flow.screenToFlowPosition({ x: box.x + box.width / 2, y: box.y + box.height / 2 }), game.tags.map(snap)));
   }
 
   onMount(() => () => tree.reset());
@@ -98,7 +101,7 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
-  class={['canvas', { linking: tree.linking !== null }]}
+  class={['canvas', { linking: tree.linking !== null, dragging }]}
   bind:this={root}
   onpointermove={track}
   ondblclick={(e) => {
@@ -113,6 +116,7 @@
     {nodeTypes}
     {edgeTypes}
     nodeOrigin={[0.5, 0.5]}
+    snapGrid={[DOT, DOT]}
     fitView={!tree.viewport}
     fitViewOptions={{ padding: 0.25, maxZoom: 1 }}
     initialViewport={tree.viewport}
@@ -136,12 +140,14 @@
       if (tree.linking !== null) void tree.linkTo(null);
       else if (!tree.draft) tree.select(null);
     }}
+    onnodedragstart={() => (dragging = true)}
     onnodedragstop={({ targetNode }) => {
+      dragging = false;
       if (targetNode) void tree.place(Number(targetNode.id), targetNode.position);
     }}
     onmoveend={(_, viewport) => (tree.viewport = viewport)}
   >
-    <Background variant={BackgroundVariant.Dots} gap={24} size={1.4} bgColor="transparent" patternColor="var(--dots)" />
+    <Background variant={BackgroundVariant.Dots} gap={DOT} size={1.4} bgColor="transparent" patternColor="var(--dots)" />
   </SvelteFlow>
 
   {#if loose}
@@ -195,6 +201,15 @@
       stroke: var(--text);
       stroke-width: 2;
     }
+  }
+
+  .canvas :global(.svelte-flow__background circle) {
+    transition: fill var(--quick);
+  }
+
+  /* The dots light up to show where it can go. */
+  .dragging :global(.svelte-flow__background circle) {
+    fill: var(--groove);
   }
 
   .linking :global(.svelte-flow__pane) {

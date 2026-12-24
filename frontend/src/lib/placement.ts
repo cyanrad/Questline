@@ -3,7 +3,13 @@ export interface Point {
   y: number;
 }
 
-const DISTANCE = 170;
+/** How far apart the dots of the canvas are. Every skill sits on one. */
+export const DOT = 24;
+
+/** The dot nearest to a point. */
+export const snap = ({ x, y }: Point): Point => ({ x: Math.round(x / DOT) * DOT || 0, y: Math.round(y / DOT) * DOT || 0 });
+
+const DISTANCE = 7 * DOT;
 const ANGLES = 24;
 /** Closer than this, two skills and their names start to collide. */
 const CROWDED = 140;
@@ -22,10 +28,10 @@ export function placeBranch(parent: Point, grandparent: Point | null, others: Po
   for (const ring of RINGS) {
     for (let i = 0; i < ANGLES; i++) {
       const turn = (i / ANGLES) * Math.PI * 2;
-      const spot = {
-        x: Math.round(parent.x + Math.cos(outward + turn) * DISTANCE * ring),
-        y: Math.round(parent.y + Math.sin(outward + turn) * DISTANCE * ring),
-      };
+      const spot = snap({
+        x: parent.x + Math.cos(outward + turn) * DISTANCE * ring,
+        y: parent.y + Math.sin(outward + turn) * DISTANCE * ring,
+      });
       const room = Math.min(DISTANCE, ...others.map((o) => Math.hypot(o.x - spot.x, o.y - spot.y)));
       const score = room + (Math.cos(turn) * 0.3 - (ring - 1) * 0.6) * DISTANCE - Math.max(CROWDED - room, 0) * 8;
       if (score > bestScore + 1e-6) {
@@ -42,7 +48,7 @@ export function placeRoot(at: Point, others: Point[]): Point {
   // A sunflower's spiral visits every direction evenly while moving outward.
   for (let i = 0; ; i++) {
     const [turn, reach] = [i * 2.39996, Math.sqrt(i) * (CROWDED / 3)];
-    const spot = { x: Math.round(at.x + Math.cos(turn) * reach), y: Math.round(at.y + Math.sin(turn) * reach) };
+    const spot = snap({ x: at.x + Math.cos(turn) * reach, y: at.y + Math.sin(turn) * reach });
     if (others.every((o) => Math.hypot(o.x - spot.x, o.y - spot.y) >= CROWDED)) return spot;
   }
 }

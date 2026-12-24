@@ -1,7 +1,7 @@
 import type { Viewport } from '@xyflow/svelte';
 import { Tags } from '../../bindings/questline/services/index.js';
 import { game, type Tag } from '../game.svelte.js';
-import { placeBranch, type Point } from '../lib/placement.js';
+import { placeBranch, snap, type Point } from '../lib/placement.js';
 import { lineage } from '../lib/tree.js';
 
 const BRANCH_COLORS = 6;
@@ -60,12 +60,12 @@ class Tree {
 
   startRoot(at: Point): void {
     this.reset();
-    this.draft = { x: Math.round(at.x), y: Math.round(at.y), parentId: null };
+    this.draft = { ...snap(at), parentId: null };
   }
 
   startBranch(parent: Tag): void {
     const grandparent = game.tags.find((t) => t.id === parent.parentId) ?? null;
-    const spot = placeBranch(parent, grandparent, game.tags);
+    const spot = placeBranch(snap(parent), grandparent && snap(grandparent), game.tags.map(snap));
     this.reset();
     this.draft = { ...spot, parentId: parent.id };
   }
@@ -95,7 +95,8 @@ class Tree {
   }
 
   place(id: number, at: Point): Promise<void> {
-    return game.attempt(async () => game.putTag(await Tags.Place(id, at.x, at.y)));
+    const { x, y } = snap(at);
+    return game.attempt(async () => game.putTag(await Tags.Place(id, x, y)));
   }
 }
 
