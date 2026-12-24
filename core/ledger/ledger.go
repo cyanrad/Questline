@@ -113,7 +113,7 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 		return nil, fmt.Errorf("read task %d: %w", taskID, err)
 	}
 	want.Minutes = int(actual.Int64)
-	want.Bonus = config.TaskBonus(words.Count(description))
+	want.Bonus = config.LengthBonus(words.Count(description))
 
 	var held taskBasis
 	awardID, err := activeAward(ctx, tx, sourceTask, taskID, &held)
@@ -208,7 +208,7 @@ func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.
 		return nil, fmt.Errorf("read project %d: %w", projectID, err)
 	}
 	want.Scale = int(scale.Int64)
-	want.Bonus = config.ProjectBonus(words.Count(description))
+	want.Bonus = config.LengthBonus(words.Count(description))
 
 	var held projectBasis
 	awardID, err := activeAward(ctx, tx, sourceProject, projectID, &held)

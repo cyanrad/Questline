@@ -137,7 +137,7 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 // Preview tells what a project would earn as it is being edited. A new project has ID 0.
 func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, error) {
 	length := words.Count(in.Description)
-	p := Preview{Bonus: config.ProjectBonus(length), Words: length}
+	p := Preview{Bonus: config.LengthBonus(length), Words: length}
 	if in.Scale == nil {
 		return p, nil
 	}
@@ -231,7 +231,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]P
 		if p.Status == Done {
 			p.Gems = earned.Int64
 		} else if p.Scale != nil {
-			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets, config.ProjectBonus(words.Count(p.Description)))
+			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets, config.LengthBonus(words.Count(p.Description)))
 		}
 		list = append(list, p)
 	}

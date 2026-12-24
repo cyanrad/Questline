@@ -39,13 +39,6 @@ const (
 
 	MaxTagsPerTask = 3
 
-	// Every WordsPerBonus words in a description add a percentage to the award, up to a limit.
-	WordsPerBonus        = 100
-	TaskBonusPercent     = 10
-	TaskBonusMaxWords    = 1000
-	ProjectBonusPercent  = 5
-	ProjectBonusMaxWords = 2000
-
 	// A single task can't claim more than a week of time. Guards against typos.
 	MaxTaskMinutes = 7 * 24 * 60
 
@@ -151,14 +144,20 @@ func stepsReached(amount int64, steps []int64) int {
 	return n
 }
 
-// TaskBonus returns the percentage a task's description adds to its coins.
-func TaskBonus(words int) int {
-	return min(words, TaskBonusMaxWords) / WordsPerBonus * TaskBonusPercent
+// lengthSteps are the lengths at which a description pays more, and by how many percent. They add up.
+var lengthSteps = []struct{ words, percent int }{
+	{25, 10}, {75, 10}, {150, 20}, {300, 10}, {500, 20}, {750, 10}, {900, 10}, {1000, 10},
 }
 
-// ProjectBonus returns the percentage a project's description adds to its gems.
-func ProjectBonus(words int) int {
-	return min(words, ProjectBonusMaxWords) / WordsPerBonus * ProjectBonusPercent
+// LengthBonus returns the percentage a description adds to the coins of a task or the gems of a project.
+func LengthBonus(words int) int {
+	bonus := 0
+	for _, step := range lengthSteps {
+		if words >= step.words {
+			bonus += step.percent
+		}
+	}
+	return bonus
 }
 
 // Coins returns the award for a task, rounded to the nearest whole coin. The bonus is a percentage.

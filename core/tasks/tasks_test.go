@@ -378,11 +378,11 @@ func TestDescriptionBonusFollowsEdits(t *testing.T) {
 	in := input()
 	in.Description = strings.Repeat("word ", 100) + "\n```\n" + strings.Repeat("code ", 500) + "\n```"
 	task := f.create(in)
-	if task.Coins != 59 { // 54 * 1.1 = 59.4
-		t.Errorf("projected %d coins, want 59", task.Coins)
+	if task.Coins != 65 { // 54 * 1.2 = 64.8
+		t.Errorf("projected %d coins, want 65", task.Coins)
 	}
 	f.move(task.ID, Done, minutes(60))
-	f.wantBalance(59, 0)
+	f.wantBalance(65, 0)
 
 	task.Status, task.ActualMinutes, task.Description = Done, minutes(60), strings.Repeat("word ", 5000)
 	f.update(task)

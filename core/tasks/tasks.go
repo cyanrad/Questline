@@ -103,7 +103,7 @@ func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, err
 		}
 	}
 	length := words.Count(in.Description)
-	p := Preview{Bonus: config.TaskBonus(length), Words: length, Gains: []ledger.Gain{}}
+	p := Preview{Bonus: config.LengthBonus(length), Words: length, Gains: []ledger.Gain{}}
 	if minutes <= 0 || minutes > config.MaxTaskMinutes {
 		return p, nil
 	}
@@ -404,7 +404,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		if t.Status == Done {
 			minutes = *t.ActualMinutes
 		} else {
-			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, config.TaskBonus(words.Count(t.Description)))
+			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, config.LengthBonus(words.Count(t.Description)))
 			t.Shine = config.Shine(t.Coins)
 		}
 		t.XP = xp(minutes, t.TagIDs)

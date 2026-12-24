@@ -143,16 +143,17 @@ func TestShineAndTiers(t *testing.T) {
 }
 
 func TestDescriptionBonus(t *testing.T) {
-	for words, want := range map[int][2]int{
-		0: {0, 0}, 99: {0, 0}, 100: {10, 5}, 199: {10, 5}, 250: {20, 10}, 1000: {100, 50}, 1500: {100, 75}, 2000: {100, 100}, 9999: {100, 100},
+	for words, want := range map[int]int{
+		0: 0, 24: 0, 25: 10, 74: 10, 75: 20, 149: 20, 150: 40, 299: 40, 300: 50, 499: 50, 500: 70, 749: 70,
+		750: 80, 899: 80, 900: 90, 999: 90, 1000: 100, 9999: 100,
 	} {
-		if got := [2]int{TaskBonus(words), ProjectBonus(words)}; got != want {
-			t.Errorf("%d words give %v, want %v", words, got, want)
+		if got := LengthBonus(words); got != want {
+			t.Errorf("%d words give %d%%, want %d%%", words, got, want)
 		}
 	}
 	// The bonus applies before rounding.
 	if got := Coins(1, 2, 20, 10); got != 11 {
-		t.Errorf("10 coins with 100 words = %d, want 11", got)
+		t.Errorf("10 coins with 25 words = %d, want 11", got)
 	}
 	if got := Coins(3, 3, 25, 10); got != 25 { // 22.5 * 1.1 = 24.75
 		t.Errorf("got %d, want 25", got)
