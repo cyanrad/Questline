@@ -25,16 +25,17 @@
 
 <main>
   {#each projects as p (p.id)}
-    <button
-      type="button"
+    <!-- The name is the button for the keyboard. With the mouse, all of the card is. -->
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div
       class="card"
       style:--vertical={toneOf(p.vertical)}
       data-project={p.id}
       animate:flip={{ duration: 220 }}
-      onclick={() => (game.openProjectId = p.id)}
+      onclick={() => (game.editingProject = p)}
     >
       <span class="head">
-        <span class="title">{p.title}</span>
+        <button type="button" class="title" aria-label="Edit {p.title}">{p.title}</button>
         <span title={labelOf(p.status)}><StatusGlyph status={p.status} /></span>
       </span>
       <span class="foot">
@@ -42,14 +43,25 @@
           <span title="Importance {p.importance}"><Leds rating="importance" value={p.importance} /></span>
           {#if p.scale}<span title="Scale {p.scale}"><Leds rating="scale" value={p.scale} /></span>{/if}
         </span>
-        <span class="tickets" title="Finished tasks"><Icon name="ticket" size={14} />{p.tickets}</span>
+        <button
+          type="button"
+          class="tickets"
+          title="Finished tasks. Click to see its board"
+          aria-label="Open the board of {p.title}, {p.tickets} finished tasks"
+          onclick={(e) => {
+            e.stopPropagation();
+            game.openProjectId = p.id;
+          }}
+        >
+          <Icon name="ticket" size={14} />{p.tickets}
+        </button>
         {#if p.scale}
           <span class="gems" title={p.status === ProjectStatus.Done ? 'Earned gems' : 'Gems if finished now'}>
             <Currency kind="gem" size={12} />{p.gems}
           </span>
         {/if}
       </span>
-    </button>
+    </div>
   {/each}
   <button
     type="button"
@@ -86,7 +98,7 @@
     flex-direction: column;
     justify-content: space-between;
     padding: 16px 17px;
-    text-align: left;
+    cursor: pointer;
     background: var(--plate);
     border: 1.5px solid color-mix(in srgb, var(--vertical) 62%, transparent);
     box-shadow: var(--shadow-plate);
@@ -127,6 +139,7 @@
     font-weight: var(--title-weight);
     line-height: 1.3;
     overflow-wrap: anywhere;
+    text-align: left;
   }
 
   .foot,
@@ -155,7 +168,18 @@
 
   .tickets {
     gap: 6px;
+    /* Easy to hit, without taking up more room. */
+    margin: -8px;
+    padding: 8px;
+    border-radius: var(--radius-s);
     color: var(--text-soft);
+    font-weight: inherit;
+    transition: color var(--quick), background var(--quick);
+  }
+
+  .tickets:is(:hover, :focus-visible) {
+    color: var(--text);
+    background: var(--tint);
   }
 
   .gems {
