@@ -119,7 +119,8 @@ type State struct {
 	ExplorePrice int64       `json:"explorePrice"`
 	ExploreWas   int64       `json:"exploreWas"`
 	// Offers are what is cheaper today and this week, wherever it is sold.
-	Offers []offers.Offer `json:"offers"`
+	Offers   []offers.Offer `json:"offers"`
+	OffersOn bool           `json:"offersOn"`
 	// SkillPrice is what another skill in the tree costs right now.
 	SkillPrice int64       `json:"skillPrice"`
 	UI         settings.UI `json:"ui"`
@@ -324,7 +325,7 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	if err != nil {
 		return state, err
 	}
-	state.Offers = current
+	state.Offers, state.OffersOn = current, config.OffersOn
 	priced := func(kind Kind, key string, full int64) (price, was int64) {
 		if percent := offers.Percent(current, string(kind), key); percent > 0 && full > 0 {
 			return config.Discounted(full, percent), full

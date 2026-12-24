@@ -25,6 +25,8 @@ func setup(t *testing.T) (*store.Store, func(func(context.Context, *sql.Tx) erro
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	config.OffersOn = true
+	t.Cleanup(func() { config.OffersOn = false })
 	return db, func(change func(context.Context, *sql.Tx) error) {
 		t.Helper()
 		if err := db.Tx(t.Context(), func(tx *sql.Tx) error { return change(t.Context(), tx) }); err != nil {
@@ -126,5 +128,19 @@ func TestDatabaseRejectsBetterOffers(t *testing.T) {
 		if _, err := db.Exec(sql); err == nil {
 			t.Errorf("%s was allowed", name)
 		}
+	}
+}
+
+// Offers that were made before they were switched off don't change a price any more.
+func TestSwitchedOff(t *testing.T) {
+	db, tx := setup(t)
+	now := time.Now()
+	tx(func(ctx context.Context, tx *sql.Tx) error { return Rotate(ctx, tx, now, pool(9), nil) })
+	if list, err := Current(t.Context(), db, now); err != nil || len(list) == 0 {
+		t.Fatalf("there are no offers to begin with: %v", err)
+	}
+	config.OffersOn = false
+	if list, err := Current(t.Context(), db, now); err != nil || len(list) != 0 {
+		t.Errorf("still on offer: %+v, %v", list, err)
 	}
 }

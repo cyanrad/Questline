@@ -52,9 +52,12 @@ func periods(now time.Time) []period {
 	}
 }
 
-// Current lists the offers of today and this week, today's first. Without any it is empty.
+// Current lists the offers of today and this week, today's first. Without any, or with offers switched off, it is empty.
 func Current(ctx context.Context, q store.Querier, now time.Time) ([]Offer, error) {
 	list := []Offer{}
+	if !config.OffersOn {
+		return list, nil
+	}
 	for _, p := range periods(now) {
 		err := func() error {
 			rows, err := q.QueryContext(ctx,

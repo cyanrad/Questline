@@ -35,11 +35,12 @@
   import ThemeShelf from './ThemeShelf.svelte';
 
   type Shelf = 'furniture' | 'mastery' | 'chest' | 'offers' | 'explore' | 'themes';
-  const SHELVES: { shelf: Shelf; icon: IconName; name: string }[] = [
+  // The core decides whether there are chests and offers at all.
+  const SHELVES: { shelf: Shelf; icon: IconName; name: string; off?: () => boolean }[] = [
     { shelf: 'furniture', icon: 'furniture', name: 'Furniture' },
     { shelf: 'mastery', icon: 'mastery', name: 'Mastery rewards' },
-    { shelf: 'chest', icon: 'chest', name: 'Mystery chest' },
-    { shelf: 'offers', icon: 'tag', name: 'Offers' },
+    { shelf: 'chest', icon: 'chest', name: 'Mystery chest', off: () => !shownChest?.on },
+    { shelf: 'offers', icon: 'tag', name: 'Offers', off: () => !shown.offersOn },
     { shelf: 'explore', icon: 'explore', name: 'Explore' },
     { shelf: 'themes', icon: 'theme', name: 'Themes' },
   ];
@@ -374,7 +375,7 @@
       {/key}
     {/if}
     <nav>
-      {#each SHELVES as s, i (s.shelf)}
+      {#each SHELVES.filter((s) => !s.off?.()) as s, i (s.shelf)}
         <IconButton icon={s.icon} label={s.name} lit={shelf === s.shelf} aria-expanded={shelf === s.shelf} onclick={() => (shelf = shelf === s.shelf ? null : s.shelf)} />
         {#if i === 0}
           <IconButton icon="book" label="Medals" onclick={() => read()} />

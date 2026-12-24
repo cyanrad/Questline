@@ -211,6 +211,8 @@ func TestLock(t *testing.T) {
 
 func TestOffers(t *testing.T) {
 	f := setup(t)
+	config.OffersOn = true
+	t.Cleanup(func() { config.OffersOn = false })
 	f.give("pearl", 50)
 	f.add(Input{TagID: f.skill, Level: 15, Title: "Far Away", Type: Access})
 	near := f.add(Input{TagID: f.skill, Level: 10, Title: "Club Pass", Type: Access})

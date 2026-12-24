@@ -97,6 +97,13 @@ const (
 	DawnEnds  = 8
 )
 
+// Switches for what is finished but put away for now. Turning one on brings back everything about it: the
+// shelf in the Home, and what it does to prices. They are variables only so that tests can turn them on.
+var (
+	ChestsOn = false
+	OffersOn = false
+)
+
 // TierPrices are what furniture and medals cost in pearls, by how special they are. Tier 0 comes with its room.
 // A pearl takes roughly five hours of work.
 var TierPrices = [...]int64{0, 5, 10, 15, 25, 40, 60}

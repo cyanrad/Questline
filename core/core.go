@@ -11,6 +11,7 @@ import (
 
 	"questline/core/agent"
 	"questline/core/chests"
+	"questline/core/config"
 	"questline/core/event"
 	"questline/core/home"
 	"questline/core/ideas"
@@ -85,7 +86,7 @@ func (c *Core) Balances(ctx context.Context) (ledger.Balances, error) {
 // HomeState is Home.State, with the offers of today and this week drawn if they weren't yet.
 func (c *Core) HomeState(ctx context.Context) (home.State, error) {
 	state, err := c.Home.State(ctx)
-	if err != nil || !offers.Missing(state.Offers) {
+	if err != nil || !config.OffersOn || !offers.Missing(state.Offers) {
 		return state, err
 	}
 	now := time.Now()

@@ -25,6 +25,8 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
+	config.ChestsOn = true
+	t.Cleanup(func() { config.ChestsOn = false })
 	emit := func(string, any) {}
 	house, err := home.New(t.Context(), db, emit)
 	if err != nil {
@@ -196,5 +198,17 @@ func TestPermanent(t *testing.T) {
 		if _, err := f.db.Exec(sql); err == nil {
 			t.Errorf("raw SQL could run %s", sql)
 		}
+	}
+}
+
+func TestSwitchedOff(t *testing.T) {
+	f := setup(t)
+	f.give(100)
+	config.ChestsOn = false
+	if state, err := f.State(t.Context()); err != nil || state.On {
+		t.Errorf("chests are on sale: %+v, %v", state, err)
+	}
+	if _, err := f.Open(t.Context()); !errors.Is(err, ErrOff) || f.pearls() != 100 {
+		t.Errorf("opened a chest: %v", err)
 	}
 }

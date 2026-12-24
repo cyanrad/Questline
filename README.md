@@ -44,6 +44,7 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
   `catalog.json` lists every room, piece of furniture and medal, and what has to be done to earn it.
   `needs.go` holds everything that can be counted toward that.
 - `core/chests/`, `core/offers/` and `core/mastery/` hold mystery chests, limited-time offers and what skills give back.
+  Chests and offers are switched off for now, with `ChestsOn` and `OffersOn` in the config.
 - `core/ideas/` and `core/agent/` hold the agent that suggests new things, and `core/drawing/` turns what it draws into pictures. See `docs/agent.md`.
 - `services/` exposes the core to the frontend.
 - `platform/` holds OS-specific code.

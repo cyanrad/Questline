@@ -27,10 +27,15 @@ const (
 	kindReward = "reward"
 )
 
-var ErrEmpty = errors.New("there is nothing left to put into a chest")
+var (
+	ErrEmpty = errors.New("there is nothing left to put into a chest")
+	ErrOff   = errors.New("there are no chests for now")
+)
 
 // State is what the user sees of the next chest.
 type State struct {
+	// On is false while chests are switched off.
+	On    bool  `json:"on"`
 	Price int64 `json:"price"`
 	Was   int64 `json:"was"`
 	// Filled is false when there is nothing that a chest could hold.
@@ -80,6 +85,9 @@ type content struct {
 // Open pays for a chest and decides what is in it. By the time the user sees the lid move, it is theirs.
 func (s *Service) Open(ctx context.Context) (Prize, error) {
 	var prize Prize
+	if !config.ChestsOn {
+		return prize, ErrOff
+	}
 	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {
 		pool, err := s.pool(ctx, tx)
 		if err != nil {
@@ -192,7 +200,7 @@ func (s *Service) pool(ctx context.Context, q store.Querier) ([]content, error) 
 }
 
 func (s *Service) read(ctx context.Context, q store.Querier, filled bool) (State, error) {
-	state := State{Price: config.ChestPrice, Filled: filled, Pity: config.ChestPity}
+	state := State{On: config.ChestsOn, Price: config.ChestPrice, Filled: filled, Pity: config.ChestPity}
 	current, err := offers.Current(ctx, q, s.now())
 	if err != nil {
 		return state, err
@@ -211,7 +219,7 @@ func (s *Service) read(ctx context.Context, q store.Querier, filled bool) (State
 // Candidates lists the chest as something that could be on offer, unless there is nothing to put into it.
 func (s *Service) Candidates(ctx context.Context, q store.Querier) ([]offers.Candidate, error) {
 	pool, err := s.pool(ctx, q)
-	if err != nil || len(pool) == 0 {
+	if err != nil || len(pool) == 0 || !config.ChestsOn {
 		return nil, err
 	}
 	return []offers.Candidate{{Thing: offers.Thing{Kind: OfferKind}, Price: config.ChestPrice}}, nil
