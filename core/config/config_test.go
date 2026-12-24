@@ -186,3 +186,15 @@ func TestTimerMinutesRoundsToTheNearest(t *testing.T) {
 		}
 	}
 }
+
+func TestTicketWeight(t *testing.T) {
+	for _, c := range []struct {
+		coins int64
+		boss  Boss
+		want  int
+	}{{0, NoBoss, 1}, {500, NoBoss, 1}, {501, NoBoss, 2}, {9000, NoBoss, 2}, {10, Bomb, 3}, {9000, King, 3}} {
+		if got := TicketWeight(c.coins, c.boss); got != c.want {
+			t.Errorf("a ticket of %d coins (boss %q) weighs %d, want %d", c.coins, c.boss, got, c.want)
+		}
+	}
+}

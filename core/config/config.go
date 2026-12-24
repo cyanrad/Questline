@@ -33,9 +33,14 @@ const (
 	ParentSharePercent      = 25
 	GrandparentSharePercent = 5
 
-	// Gems = (importance + scale) * done tickets * GemRatePercent / 100.
+	// Gems = (importance + scale) * ticket weights * GemRatePercent / 100.
 	// At 25, a 20-ticket project rated 4 and 4 pays 40 gems, or $40.
 	GemRatePercent = 25
+
+	// A finished ticket weighs 1. One that earned more than BigTicketCoins weighs more, and a boss the most.
+	BigTicketCoins   = 500
+	BigTicketWeight  = 2
+	BossTicketWeight = 3
 
 	MaxTagsPerTask = 3
 
@@ -169,9 +174,21 @@ func Coins(importance, impedance, minutes, bonus int) int64 {
 	return divRound(int64(importance+impedance*m)*int64(minutes)*int64(100+bonus), CoinMinutesPerUnit*100)
 }
 
-// Gems returns the award for a finished project, rounded to the nearest whole gem. The bonus is a percentage.
-func Gems(importance, scale, doneTickets, bonus int) int64 {
-	return divRound(int64(importance+scale)*int64(doneTickets)*GemRatePercent*int64(100+bonus), 100*100)
+// TicketWeight returns how many ordinary tickets a finished task counts for when its project is paid.
+func TicketWeight(coins int64, boss Boss) int {
+	switch {
+	case boss != NoBoss:
+		return BossTicketWeight
+	case coins > BigTicketCoins:
+		return BigTicketWeight
+	}
+	return 1
+}
+
+// Gems returns the award for a finished project, rounded to the nearest whole gem. The tickets are the sum
+// of their weights, and the bonus is a percentage.
+func Gems(importance, scale, tickets, bonus int) int64 {
+	return divRound(int64(importance+scale)*int64(tickets)*GemRatePercent*int64(100+bonus), 100*100)
 }
 
 // LevelCost returns the XP, in thousandths, needed to go from level n-1 to level n.

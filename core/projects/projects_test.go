@@ -227,3 +227,47 @@ func TestVerticals(t *testing.T) {
 		t.Error("raw SQL could make up a vertical")
 	}
 }
+
+func TestBigTicketsAndBossesCountForMore(t *testing.T) {
+	f := setup(t)
+	p := f.create(n(4)) // Each ordinary ticket is worth 2 gems.
+	add := func(importance, impedance, minutes int) tasks.Task {
+		t.Helper()
+		task, err := f.tasks.Create(t.Context(), tasks.Input{
+			ProjectID: p.ID, Title: "T", Importance: importance, Impedance: impedance, Status: tasks.Done, ActualMinutes: &minutes,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return task
+	}
+	add(3, 3, 60)         // 54 coins.
+	add(4, 4, 420)        // 504 coins.
+	bomb := add(5, 1, 10) // 7 coins, but a bomb.
+	if p = f.read(p.ID); p.Tickets != 3 || p.Gems != 2+4+6 {
+		t.Errorf("%d tickets are worth %d gems, want 3 worth 12", p.Tickets, p.Gems)
+	}
+	if preview, err := f.Preview(t.Context(), p.ID, p.Input); err != nil || preview.Gems != 12 {
+		t.Errorf("preview is %+v (%v), want 12", preview, err)
+	}
+	// It is the finished task that counts, as it is now.
+	minutes := 10
+	bomb.Importance, bomb.ActualMinutes = 4, &minutes
+	if _, err := f.tasks.Update(t.Context(), bomb.ID, bomb.Input); err != nil {
+		t.Fatal(err)
+	}
+	if p = f.read(p.ID); p.Gems != 2+4+2 {
+		t.Errorf("without the bomb it is worth %d gems, want 8", p.Gems)
+	}
+	bomb.Importance = 5
+	if _, err := f.tasks.Update(t.Context(), bomb.ID, bomb.Input); err != nil {
+		t.Fatal(err)
+	}
+	p.Status = Done
+	p = f.update(p)
+	f.wantGems(12)
+	// Correcting it later uses the same weights.
+	p.Scale = n(2)
+	f.update(p)
+	f.wantGems(9)
+}

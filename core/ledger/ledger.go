@@ -188,13 +188,14 @@ func tagsIn(lineages []config.Lineage) []int64 {
 type projectBasis struct {
 	Importance int `json:"importance"`
 	Scale      int `json:"scale"`
-	Tickets    int `json:"tickets"`
-	Bonus      int `json:"bonus,omitempty"`
+	// Tickets is the sum of their weights. For projects paid before there were any, it is how many there were.
+	Tickets int `json:"tickets"`
+	Bonus   int `json:"bonus,omitempty"`
 }
 
 // SyncProject makes the ledger agree with a project's current state, like SyncTask.
 //
-// The ticket count is fixed when the project is marked Done. Tasks added, reopened or deleted later
+// What the tickets count for is fixed when the project is marked Done. Tasks added, reopened or deleted later
 // stand on their own, so correcting a Done project never picks up extra gems.
 func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.Award, error) {
 	var done bool
@@ -223,8 +224,12 @@ func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.
 		if err := reverse(ctx, tx, awardID, now); err != nil {
 			return nil, err
 		}
-	} else if want.Tickets, err = DoneTickets(ctx, tx, projectID); err != nil {
-		return nil, err
+	} else {
+		weights, err := TicketWeights(ctx, tx)
+		if err != nil {
+			return nil, err
+		}
+		want.Tickets = weights[projectID]
 	}
 	if !done {
 		return nil, nil
@@ -240,18 +245,34 @@ func SyncProject(ctx context.Context, tx *sql.Tx, projectID, now int64) (*event.
 	return &event.Award{Gems: gems, Tier: config.GemTier(gems), Importance: want.Importance, Impedance: config.MinRating}, nil
 }
 
-// DoneTickets counts the finished tasks a project would be paid for if it were marked Done now.
-func DoneTickets(ctx context.Context, q store.Querier, projectID int64) (int, error) {
-	var n int
-	err := q.QueryRowContext(ctx,
-		`SELECT count(*) FROM tasks WHERE project_id = ? AND status = 'done' AND deleted_at IS NULL`, projectID).Scan(&n)
+// TicketWeights adds up what the finished tasks of each project count for if it were paid now.
+func TicketWeights(ctx context.Context, q store.Querier) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT t.project_id, a.basis FROM tasks t
+		JOIN awards a ON a.source_type = 'task' AND a.source_id = t.id AND a.reversed_at IS NULL
+		WHERE t.status = 'done' AND t.deleted_at IS NULL`)
 	if err != nil {
-		return 0, fmt.Errorf("count tickets: %w", err)
+		return nil, fmt.Errorf("read tickets: %w", err)
 	}
-	return n, nil
+	defer rows.Close()
+	weights := map[int64]int{}
+	for rows.Next() {
+		var projectID int64
+		var raw string
+		if err := rows.Scan(&projectID, &raw); err != nil {
+			return nil, err
+		}
+		var t taskBasis
+		if err := json.Unmarshal([]byte(raw), &t); err != nil {
+			return nil, fmt.Errorf("read award basis: %w", err)
+		}
+		weights[projectID] += config.TicketWeight(
+			config.Coins(t.Importance, t.Impedance, t.Minutes, t.Bonus), config.BossFor(t.Importance, t.Impedance, t.Minutes))
+	}
+	return weights, rows.Err()
 }
 
-// PaidTickets returns the ticket count a project was or would be paid for.
+// PaidTickets returns the ticket weight a project was or would be paid for.
 func PaidTickets(ctx context.Context, q store.Querier, projectID int64) (int, error) {
 	var held projectBasis
 	id, err := activeAward(ctx, q, sourceProject, projectID, &held)
@@ -261,7 +282,8 @@ func PaidTickets(ctx context.Context, q store.Querier, projectID int64) (int, er
 	if id != 0 {
 		return held.Tickets, nil
 	}
-	return DoneTickets(ctx, q, projectID)
+	weights, err := TicketWeights(ctx, q)
+	return weights[projectID], err
 }
 
 // activeAward finds the award a source currently holds and reads its basis. The ID is 0 if there is none.

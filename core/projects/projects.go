@@ -57,7 +57,7 @@ type Input struct {
 type Project struct {
 	Input
 	ID int64 `json:"id"`
-	// Tickets counts finished tasks.
+	// Tickets counts finished tasks. Big ones and bosses still count once here, but more toward the gems.
 	Tickets int `json:"tickets"`
 	// Gems is what a Done project earned, or what it would earn if it were finished now.
 	Gems      int64 `json:"gems"`
@@ -208,6 +208,10 @@ func changedOne(res sql.Result, err error) error {
 }
 
 func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Project, error) {
+	weights, err := ledger.TicketWeights(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `
 		SELECT p.id, p.title, p.description, p.importance, p.scale, p.status, p.vertical, p.created_at, p.updated_at,
 		       (SELECT count(*) FROM tasks WHERE project_id = p.id AND status = 'done' AND deleted_at IS NULL),
@@ -231,7 +235,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]P
 		if p.Status == Done {
 			p.Gems = earned.Int64
 		} else if p.Scale != nil {
-			p.Gems = config.Gems(p.Importance, *p.Scale, p.Tickets, config.LengthBonus(words.Count(p.Description)))
+			p.Gems = config.Gems(p.Importance, *p.Scale, weights[p.ID], config.LengthBonus(words.Count(p.Description)))
 		}
 		list = append(list, p)
 	}
