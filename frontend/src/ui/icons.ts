@@ -42,6 +42,7 @@ export const ICONS = {
   ticket: 'M2 4.5h12V7a1.2 1.2 0 0 0 0 2v2.5H2V9a1.2 1.2 0 0 0 0-2ZM10 4.5v7',
   project: 'M2.5 2.5h4.5v4.5H2.5ZM9 2.5h4.5v4.5H9ZM2.5 9h4.5v4.5H2.5ZM9 9h4.5v4.5H9Z',
   tag: 'M2.5 2.5h5.5l5.5 5.5-5.5 5.5L2.5 8ZM5.5 5.5v.01',
+  server: 'M2.5 3h11v4h-11ZM2.5 9h11v4h-11ZM5 5v.01M5 11v.01M8.4 5h2.8M8.4 11h2.8',
   minimise: 'M3 8.5h10',
   maximise: 'M3 3h10v10H3Z',
   restore: 'M5.5 5.5V3H13v7.5h-2.5M3 5.5h7.5V13H3Z',

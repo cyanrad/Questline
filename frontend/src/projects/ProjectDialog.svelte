@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { Projects } from '../../bindings/questline/services/index.js';
+  import { Projects } from '../../bindings/questline/api/index.js';
   import { game, ProjectStatus, type Project, type ProjectInput } from '../game.svelte.js';
   import EditForm from '../ui/EditForm.svelte';
   import Editor from '../ui/Editor.svelte';

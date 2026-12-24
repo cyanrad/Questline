@@ -1,7 +1,7 @@
 import { Events } from '@wailsio/runtime';
 import type { Choice, Status } from '../../bindings/questline/core/agent/models.js';
 import type { Chat, Message, State } from '../../bindings/questline/core/chat/models.js';
-import { Robot as Core } from '../../bindings/questline/services/index.js';
+import { Robot as Core } from '../../bindings/questline/api/index.js';
 import { game } from '../game.svelte.js';
 
 /** The conversations with the robot. Go owns them; this holds the latest copy of the open one. */
@@ -37,10 +37,20 @@ class Robot {
     });
   }
 
+  /** Reads the open conversation again, after the server was gone for a while. */
+  async refresh(): Promise<void> {
+    if (!this.#loaded) return;
+    this.#loaded = false;
+    await this.load();
+  }
+
   async load(): Promise<void> {
     if (this.#loaded) return;
     this.#loaded = true;
-    const [state, choice, providers] = await Promise.all([Core.Latest(), Core.Choice(), Core.Providers()]);
+    const [state, choice, providers] = await Promise.all([Core.Latest(), Core.Choice(), Core.Providers()]).catch((e: unknown) => {
+      this.#loaded = false;
+      throw e;
+    });
     this.#show(state);
     this.choice = choice;
     this.providers = providers ?? [];

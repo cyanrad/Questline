@@ -66,7 +66,7 @@ func (a *Agent) Run(ctx context.Context, t Turn, on func(Event)) error {
 		}
 		return fmt.Errorf("%s isn't installed", m.name)
 	}
-	key, err := a.key(m.provider)
+	key, err := a.key(m)
 	if err != nil {
 		return err
 	}

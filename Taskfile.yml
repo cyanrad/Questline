@@ -8,7 +8,7 @@ vars:
 
 tasks:
   build:
-    summary: Builds the Windows app. DEV=true builds the dev version with its own data folder.
+    summary: Builds the desktop app for Windows. DEV=true builds the dev version with its own settings.
     deps:
       - generate:icons
       - task: build:frontend
@@ -28,6 +28,27 @@ tasks:
       GOOS: windows
       CGO_ENABLED: "0"
       GOARCH: '{{ARCH}}'
+
+  server:
+    summary: Runs the server here, with its data in build/bin/data
+    deps:
+      - generate:art
+    env:
+      QUESTLINE_DATA: '{{.QUESTLINE_DATA | default "build/bin/data"}}'
+      QUESTLINE_LISTEN: '{{.QUESTLINE_LISTEN | default "127.0.0.1:8080"}}'
+    cmds:
+      - go run ./cmd/server
+
+  build:server:
+    summary: Builds the server for Linux
+    deps:
+      - generate:art
+    env:
+      GOOS: linux
+      GOARCH: '{{.GOARCH | default "amd64"}}'
+      CGO_ENABLED: "0"
+    cmds:
+      - go build -trimpath -buildvcs=false -ldflags="-w -s" -o build/release/questline-server ./cmd/server
 
   run:
     summary: Runs the dev build
@@ -51,6 +72,7 @@ tasks:
     deps:
       - install:frontend
       - generate:bindings
+      - generate:art
     cmds:
       - go vet ./...
       - go test ./...
@@ -70,10 +92,27 @@ tasks:
       - npm install
 
   generate:bindings:
-    internal: true
+    summary: Writes the TypeScript that calls the server, from the server's own code
     run: once
+    deps:
+      - generate:art
     cmds:
-      - wails3 generate bindings -clean=true -ts -i
+      - wails3 generate bindings -clean=true -ts -i -names -f "-tags=bindings" . ./api/bindings
+
+  generate:art:
+    summary: Paints every picture of the home. Slow the first time, and after that only when the scripts change.
+    run: once
+    dir: art
+    sources:
+      - "*.mjs"
+      - rooms/*.mjs
+      - package-lock.json
+    generates:
+      - ../core/home/art/*.webp
+      - ../core/drawing/medals.json
+    cmds:
+      - npm ci
+      - npm run build
 
   build:frontend:
     internal: true

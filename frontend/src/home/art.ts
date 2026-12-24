@@ -43,6 +43,12 @@ async function flatten(name: string, image: HTMLImageElement): Promise<string> {
   return URL.createObjectURL(picture);
 }
 
+/** Another server may have drawn something else under the same name. */
+export async function forgetPictures(): Promise<void> {
+  pictures.clear();
+  await caches.delete(GALLERY);
+}
+
 /** Puts a picture into an image. */
 export const depict =
   (name: string) =>

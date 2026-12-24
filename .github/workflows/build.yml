@@ -1,0 +1,174 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  IMAGE: ghcr.io/${{ github.repository_owner }}/questline-server
+
+jobs:
+  test-server:
+    name: Test the server (Linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+
+      # Painting takes minutes, so it is only done again when the scripts change.
+      - name: Look for painted pictures
+        id: art
+        uses: actions/cache@v6
+        with:
+          path: |
+            core/home/art
+            core/drawing/medals.json
+          key: art-${{ runner.os }}-${{ hashFiles('art/**') }}
+
+      - name: Paint the pictures
+        if: steps.art.outputs.cache-hit != 'true'
+        working-directory: art
+        run: npm ci && npm run build
+
+      # The desktop app needs libraries that a server doesn't have, so it is left to the Windows job.
+      - name: Vet and test
+        run: |
+          go vet ./api ./client ./cmd/... ./core/... ./platform
+          go test ./api ./client ./cmd/... ./core/... ./platform
+
+  server:
+    name: Server image (Podman)
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Build the image
+        run: podman build --tag "$IMAGE:latest" .
+
+      # With the same restrictions as in deploy/questline.container.
+      - name: Try it out
+        run: |
+          podman run --detach --name questline --publish 127.0.0.1:8080:8080 --volume questline-data:/data \
+            --cap-drop all --security-opt no-new-privileges --read-only --tmpfs /tmp --tz Asia/Dubai "$IMAGE:latest"
+          for _ in $(seq 30); do podman exec questline questline-server health && break; sleep 1; done
+          podman logs questline
+          curl --fail --silent -H 'X-Questline: 1' http://127.0.0.1:8080/questline/api/hello | grep '"app":"questline"'
+          curl --fail --silent -H 'X-Questline: 1' --output sofa.webp http://127.0.0.1:8080/art/studio-sofa.webp && test -s sofa.webp
+          make='{"method":"Projects.Create","args":[{"title":"Kept","importance":3,"scale":2,"status":"todo","vertical":"work"}]}'
+          curl --fail --silent -H 'X-Questline: 1' --data "$make" http://127.0.0.1:8080/api/call | grep Kept
+          echo "Without the mark of the app: $(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:8080/api/hello)" | grep 403
+          echo "Through Cloudflare, but not set up: $(curl --silent --output /dev/null --write-out '%{http_code}' -H 'X-Questline: 1' -H 'Cf-Ray: 1' http://127.0.0.1:8080/api/hello)" | grep 403
+          podman logs questline 2>&1 | grep 'zone='
+          podman exec questline claude --version
+          podman exec questline codex --version
+          # What was made is still there after the container was replaced.
+          podman rm --force --time 10 questline
+          podman run --detach --name questline --publish 127.0.0.1:8080:8080 --volume questline-data:/data \
+            --cap-drop all --security-opt no-new-privileges --read-only --tmpfs /tmp "$IMAGE:latest"
+          for _ in $(seq 30); do podman exec questline questline-server health && break; sleep 1; done
+          curl --fail --silent -H 'X-Questline: 1' --data '{"method":"Projects.List","args":[]}' http://127.0.0.1:8080/api/call | grep Kept
+
+      - name: Publish the image
+        if: github.event_name == 'push'
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          tags=("sha-${GITHUB_SHA::7}")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags+=("$GITHUB_REF_NAME"); else tags+=(latest); fi
+          for tag in "${tags[@]}"; do
+            podman tag "$IMAGE:latest" "$IMAGE:$tag"
+            podman push "$IMAGE:$tag"
+          done
+
+  client:
+    name: Desktop app (Windows)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            art/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install Wails
+        run: |
+          $version = (Select-String -Path go.mod -Pattern 'github\.com/wailsapp/wails/v3\s+(v\S+)').Matches[0].Groups[1].Value
+          go install "github.com/wailsapp/wails/v3/cmd/wails3@$version"
+          Add-Content -Path $env:GITHUB_PATH -Value (Join-Path (go env GOPATH) 'bin')
+
+      - name: Look for painted pictures
+        uses: actions/cache@v6
+        with:
+          path: |
+            core/home/art
+            core/drawing/medals.json
+            .task/checksum
+          key: art-${{ runner.os }}-${{ hashFiles('art/**') }}
+
+      - name: Check
+        run: wails3 task check
+
+      - name: Build
+        run: |
+          wails3 build
+          if (-not (Test-Path build/release/questline.exe)) { throw 'There is no build/release/questline.exe' }
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: questline-windows-amd64
+          path: build/release/questline.exe
+          if-no-files-found: error
+          retention-days: 30
+
+  release:
+    name: Release
+    needs: [test-server, server, client]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: questline-windows-amd64
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha256sum questline.exe > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" questline.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes \
+            --notes "The app for Windows. Its server is \`$IMAGE:$GITHUB_REF_NAME\`."

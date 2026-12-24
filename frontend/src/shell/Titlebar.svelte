@@ -3,6 +3,7 @@
   import { onMount } from 'svelte';
   import { game, type Page } from '../game.svelte.js';
   import { depict } from '../home/art.js';
+  import { connection } from './connection.svelte.js';
   import Currency from '../ui/Currency.svelte';
   import VerticalFilter from '../projects/VerticalFilter.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
@@ -41,7 +42,8 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
-  <nav>
+  <!-- Until the server has answered, there is nowhere to go and nothing to show. -->
+  <nav class={{ unknown: !game.ready }} inert={!game.ready}>
     {#each PAGES as { page, label } (page)}
       <span class={{ fresh: game.fresh.has(page) }} data-tab={page}><IconButton
         icon={page === 'projects' ? 'project' : page}
@@ -55,7 +57,7 @@
       <span class="filter"><VerticalFilter /></span>
     {/if}
   </nav>
-  <div class="counters">
+  <div class={['counters', { unknown: !game.ready }]}>
     {#each counters as c (c.kind)}
       <span class="counter" title={c.label} data-counter={c.kind}>
         <Currency kind={c.kind} size={13} />
@@ -67,6 +69,7 @@
     {#if game.medal}
       <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
+    <IconButton icon="server" label="Server" lit={connection.settings} onclick={() => (connection.settings = true)} />
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
       icon={maximised ? 'restore' : 'maximise'}
@@ -90,6 +93,10 @@
     padding: 4px 12px 0;
     user-select: none;
     --wails-draggable: drag;
+  }
+
+  .unknown {
+    visibility: hidden;
   }
 
   .counters {

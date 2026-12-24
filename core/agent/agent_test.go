@@ -17,8 +17,6 @@ import (
 	"time"
 
 	"questline/core/store"
-
-	"github.com/zalando/go-keyring"
 )
 
 // The test binary plays the part of the command line programs when this is set.
@@ -29,7 +27,6 @@ func TestMain(m *testing.M) {
 		perform(act, os.Args[1:])
 		return
 	}
-	keyring.MockInit()
 	os.Exit(m.Run())
 }
 
@@ -107,7 +104,7 @@ func setup(t *testing.T, act string) *Agent {
 	}
 	t.Cleanup(func() { db.Close() })
 	t.Setenv(actEnv, act)
-	a := New(db, "questline-test-"+t.Name(), filepath.Join(t.TempDir(), "agent"), exec.CommandContext)
+	a := New(db, &FileVault{Path: filepath.Join(t.TempDir(), "keys.json")}, filepath.Join(t.TempDir(), "agent"), exec.CommandContext)
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)

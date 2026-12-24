@@ -49,8 +49,6 @@ type Options struct {
 	// Folder is where the database is, and everything else that has to last.
 	Folder string
 	Emit   event.Emitter
-	// Vault is the name under which API keys are kept in the system's keychain.
-	Vault string
 	// Command makes a program ready to run out of sight.
 	Command agent.Command
 }
@@ -66,7 +64,7 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		db.Close()
 		return nil, err
 	}
-	model := agent.New(db, o.Vault, filepath.Join(o.Folder, "agent"), o.Command)
+	model := agent.New(db, &agent.FileVault{Path: filepath.Join(o.Folder, "keys.json")}, filepath.Join(o.Folder, "agent"), o.Command)
 	maker := ideas.New(db, house, o.Emit)
 	talk, err := chat.New(ctx, db, model, maker, ideas.System, filepath.Join(o.Folder, "attachments"), o.Emit)
 	if err != nil {

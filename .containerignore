@@ -1,0 +1,13 @@
+# Only what the server is made of goes into the image, and nothing that was made on this computer.
+*
+!go.mod
+!go.sum
+!api
+!cmd
+!core
+!platform
+!art
+art/node_modules
+core/home/art
+core/drawing/medals.json
+**/*_test.go

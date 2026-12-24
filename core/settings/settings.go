@@ -12,11 +12,10 @@ import (
 )
 
 const (
-	keyUI        = "ui"
-	keyAutostart = "autostart"
-	keyAgent     = "agent"
-	// KeyBeat is when the app last looked at the clock.
-	KeyBeat = "beat"
+	keyUI    = "ui"
+	keyAgent = "agent"
+	// KeySeen is when somebody was last there.
+	KeySeen = "beat"
 )
 
 // DefaultTheme is the one everybody starts with.
@@ -67,17 +66,6 @@ func (s *Service) SaveHidden(ctx context.Context, verticals []string) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		return EditUI(ctx, tx, func(ui *UI) { ui.Hidden = verticals })
 	})
-}
-
-// Autostart reports whether Questline should start at login. It defaults to on.
-func (s *Service) Autostart(ctx context.Context) (bool, error) {
-	on := true
-	err := get(ctx, s.db, keyAutostart, &on)
-	return on, err
-}
-
-func (s *Service) SetAutostart(ctx context.Context, on bool) error {
-	return set(ctx, s.db, keyAutostart, on)
 }
 
 func get(ctx context.Context, q store.Querier, key string, into any) error {

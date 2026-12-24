@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
-  import { game, type Page } from './game.svelte.js';
+  import { onMount, untrack } from 'svelte';
+  import { game, messageOf, type Page } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
   import { preload } from './home/art.js';
   import { paintForRobot } from './robot/paint.js';
@@ -12,10 +12,14 @@
   import Projects from './projects/Projects.svelte';
   import Rewards from './rewards/Rewards.svelte';
   import Reward from './reward/Reward.svelte';
+  import { Status, connection } from './shell/connection.svelte.js';
   import Titlebar from './shell/Titlebar.svelte';
+  import Welcome from './shell/Welcome.svelte';
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
+  import Dialog from './ui/Dialog.svelte';
+  import ServerForm from './shell/ServerForm.svelte';
 
   const PAGE_KEYS: [key: string, page: Page][] = [
     ['t', 'tasks'],
@@ -26,8 +30,17 @@
   ];
 
   onMount(() => {
-    const offs = [game.start(), robot.start(), paintForRobot()];
+    const offs = [game.start(), robot.start(), paintForRobot(), connection.start()];
     return () => offs.forEach((off) => off());
+  });
+
+  // Everything comes from the server, and is read again whenever it was out of reach.
+  $effect(() => {
+    if (!connection.round) return;
+    untrack(() => {
+      void game.load();
+      void game.attempt(() => robot.refresh());
+    });
   });
 
   // The pictures of the first room are ready before anybody opens the door to it.
@@ -84,12 +97,20 @@
     {:else}
       <Projects />
     {/if}
+  {:else if connection.state.status !== Status.Online}
+    <Welcome />
+  {/if}
+  {#if game.ready && connection.state.status !== Status.Online}
+    <button type="button" class="lost" title={messageOf(connection.state.message)} onclick={() => (connection.settings = true)}>{connection.state.status === Status.Login ? 'Log in again' : 'Reconnecting'}</button>
   {/if}
   {#if game.error}
     <div class="error" role="alert"><button title="Dismiss" onclick={() => (game.error = '')}>{game.error}</button></div>
   {/if}
 </div>
 
+{#if connection.settings}
+  <Dialog label="Server" width="440px" onclose={() => (connection.settings = false)}><div class="settings"><ServerForm /></div></Dialog>
+{/if}
 {#if game.editing}
   {#key game.editing}
     <TaskDialog task={game.editing === 'new' ? null : game.editing} onclose={() => (game.editing = null)} />
@@ -117,6 +138,27 @@
   /* While a reward plays, the app is one flat picture that can be shaken without being redrawn. */
   .behind {
     will-change: transform;
+  }
+
+  .settings {
+    padding: 20px;
+  }
+
+  /* Whatever is on the screen can still be read, so it only says so quietly. */
+  .lost {
+    position: fixed;
+    z-index: 10;
+    left: 50%;
+    top: 50px;
+    transform: translateX(-50%);
+    padding: 6px 14px;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-m);
+    background: var(--plate);
+    box-shadow: var(--shadow-lifted);
+    color: var(--ember);
+    font-size: 13px;
+    font-weight: 500;
   }
 
   .error {

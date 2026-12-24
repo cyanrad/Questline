@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { Rewards } from '../../bindings/questline/services/index.js';
+  import { Rewards } from '../../bindings/questline/api/index.js';
   import { Currency as Kind, game, type Reward, type RewardInput } from '../game.svelte.js';
   import Currency from '../ui/Currency.svelte';
   import DurationInput from '../ui/DurationInput.svelte';

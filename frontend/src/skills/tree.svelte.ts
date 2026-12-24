@@ -1,5 +1,5 @@
 import type { Viewport } from '@xyflow/svelte';
-import { Tags } from '../../bindings/questline/services/index.js';
+import { Tags } from '../../bindings/questline/api/index.js';
 import { game, type Tag } from '../game.svelte.js';
 import { placeBranch, snap, type Point } from '../lib/placement.js';
 import { lineage } from '../lib/tree.js';

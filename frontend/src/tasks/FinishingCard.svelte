@@ -2,7 +2,7 @@
   import { untrack } from 'svelte';
   import { slide } from 'svelte/transition';
   import { prefersReducedMotion } from 'svelte/motion';
-  import { Tasks } from '../../bindings/questline/services/index.js';
+  import { Tasks } from '../../bindings/questline/api/index.js';
   import { game, Status, type Gain, type Task } from '../game.svelte.js';
   import DurationInput from '../ui/DurationInput.svelte';
   import IconButton from '../ui/IconButton.svelte';

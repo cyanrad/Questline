@@ -1,7 +1,7 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import type { Detail } from '../../bindings/questline/core/tags/models.js';
-  import { Tags } from '../../bindings/questline/services/index.js';
+  import { Tags } from '../../bindings/questline/api/index.js';
   import { game, messageOf, type Tag } from '../game.svelte.js';
   import { lineage } from '../lib/tree.js';
   import EditForm from '../ui/EditForm.svelte';

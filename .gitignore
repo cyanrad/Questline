@@ -31,3 +31,15 @@ restrictions/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Painted by the scripts in art/. Every build does that by itself.
+core/home/art/
+core/drawing/medals.json
+
+# What a server or a client keeps
+keys.json
+client.json
+attachments/
+backups/
+*.pem
+*.key

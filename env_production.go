@@ -8,6 +8,8 @@ const (
 	production = true
 )
 
-func dataFolderOverride() string { return "" }
+func settingsFolderOverride() string { return "" }
+
+func openBrowser(open func(url string) error) func(url string) error { return open }
 
 func browserArgs() []string { return nil }

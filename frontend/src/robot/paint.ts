@@ -1,6 +1,6 @@
 import { Events } from '@wailsio/runtime';
 import type { Painting } from '../../bindings/questline/core/event/models.js';
-import { Ideas } from '../../bindings/questline/services/index.js';
+import { Ideas } from '../../bindings/questline/api/index.js';
 import { load } from '../home/art.js';
 
 /** How wide the robot sees a room, and how large anything else. */

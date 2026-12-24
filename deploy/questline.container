@@ -1,0 +1,44 @@
+# Runs the server with Podman and systemd. Put this file into ~/.config/containers/systemd/, then:
+#   systemctl --user daemon-reload
+#   systemctl --user start questline
+#   loginctl enable-linger   # So that it runs without anybody being logged in.
+
+[Unit]
+Description=Questline server
+Wants=network-online.target
+After=network-online.target
+
+[Container]
+Image=ghcr.io/cyanrad/questline-server:latest
+ContainerName=questline
+AutoUpdate=registry
+
+# Only for programs on this computer, such as the web server and cloudflared that pass requests on.
+# Without one in front, use 8080:8080 to open it to the whole network.
+PublishPort=127.0.0.1:8080:8080
+
+# The database, its backups, attached pictures and the logins of the robot.
+Volume=questline-data:/data
+
+# Days end when they do where this computer is.
+Timezone=local
+
+# For use through Cloudflare: the team, and the audience tag of the application.
+#Environment=QUESTLINE_ACCESS_TEAM=your-team
+#Environment=QUESTLINE_ACCESS_AUD=0123456789abcdef
+
+# It needs no rights, and writes nowhere else.
+DropCapability=all
+NoNewPrivileges=true
+ReadOnly=true
+Tmpfs=/tmp
+
+HealthCmd=questline-server health
+HealthInterval=1m
+HealthStartPeriod=30s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

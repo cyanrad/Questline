@@ -11,7 +11,7 @@ import { Currency, type Input as RewardInput, type Purchase, type Reward } from 
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
-import { Chests, Home, Ideas, Mastery as Masteries, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
+import { Chests, Home, Ideas, Mastery as Masteries, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/api/index.js';
 import type { SortKey } from './lib/sort.js';
 import { elapsed, timerMinutes } from './lib/timer.js';
 
@@ -99,11 +99,11 @@ class Game {
       if (this.home?.offers?.some((o) => o.endsAt <= Date.now())) void this.attempt(() => this.#refresh());
     }, 20_000);
     offs.push(() => clearInterval(midnight));
-    void this.#load();
     return () => offs.forEach((off) => off());
   }
 
-  async #load(): Promise<void> {
+  /** Reads everything, at the start and whenever the server was gone for a while. */
+  async load(): Promise<void> {
     await this.attempt(async () => {
       const [balances, tasks, rewards, purchases, ideas] = await Promise.all([
         Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.List(), this.#refresh(),

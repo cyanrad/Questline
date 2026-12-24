@@ -1,0 +1,40 @@
+//go:build bindings
+
+package bindings
+
+import (
+	"questline/api"
+	"questline/core/chat"
+	"questline/core/event"
+	"questline/core/ideas"
+	"questline/core/ledger"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+func init() {
+	// Registering the payload types gives the frontend typed events.
+	application.RegisterEvent[ledger.Balances](event.Balances)
+	application.RegisterEvent[event.Award](event.Awarded)
+	application.RegisterEvent[int64](event.Timers)
+	application.RegisterEvent[[]ideas.Idea](event.Ideas)
+	application.RegisterEvent[event.Painting](event.Paint)
+	application.RegisterEvent[chat.Message](event.Chat)
+}
+
+// All lists what a client can call.
+func All() []application.Service {
+	return []application.Service{
+		application.NewService(&api.Tasks{}),
+		application.NewService(&api.Projects{}),
+		application.NewService(&api.Tags{}),
+		application.NewService(&api.Rewards{}),
+		application.NewService(&api.Home{}),
+		application.NewService(&api.Mastery{}),
+		application.NewService(&api.Chests{}),
+		application.NewService(&api.Ideas{}),
+		application.NewService(&api.Robot{}),
+		application.NewService(&api.Player{}),
+		application.NewService(&api.Computer{}),
+	}
+}

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Questline</title>
+<style>
+  body { display: grid; place-content: center; justify-items: center; gap: 22px; height: 100vh; margin: 0; background: #18181b; color: #f4f4f5; font: 500 16px/1.5 system-ui, sans-serif; }
+  button { padding: 12px 26px; border: 1px solid #ffffff38; border-radius: 10px; background: #1d1d21; color: inherit; font: inherit; cursor: pointer; }
+  button:hover { border-color: #f4f4f5; }
+</style>
+{{if .Token}}
+<form method="post" action="http://127.0.0.1:{{.Port}}/">
+  <input type="hidden" name="state" value="{{.State}}">
+  <input type="hidden" name="token" value="{{.Token}}">
+  <button autofocus>Connect the Questline app on this computer</button>
+</form>
+{{else}}
+<p>This address needs no login. The app can use it as it is.</p>
+{{end}}
+</html>

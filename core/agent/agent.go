@@ -8,7 +8,6 @@ package agent
 import (
 	"context"
 	"errors"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -18,8 +17,6 @@ import (
 
 	"questline/core/settings"
 	"questline/core/store"
-
-	"github.com/zalando/go-keyring"
 )
 
 type Provider string
@@ -92,15 +89,14 @@ type Status struct {
 	Provider  Provider `json:"provider"`
 	Name      string   `json:"name"`
 	Installed bool     `json:"installed"`
-	// HasKey tells whether an API key is in the keychain. Without one, the program's own login is used.
+	// HasKey tells whether there is an API key. Without one, the program's own login is used.
 	HasKey bool    `json:"hasKey"`
 	Models []Model `json:"models"`
 }
 
 type Agent struct {
-	db *store.Store
-	// vault is the name under which keys are kept in the keychain.
-	vault string
+	db    *store.Store
+	vault Vault
 	// folder is where the programs work. It stays empty, so that there is nothing around them to pick up. It has
 	// to stay the same one, because Claude Code keeps its conversations by folder.
 	folder  string
@@ -112,7 +108,7 @@ type Agent struct {
 	paths map[string]string
 }
 
-func New(db *store.Store, vault, folder string, command Command) *Agent {
+func New(db *store.Store, vault Vault, folder string, command Command) *Agent {
 	return &Agent{db: db, vault: vault, folder: folder, command: command, find: find, paths: map[string]string{}}
 }
 
@@ -148,7 +144,7 @@ func (c Choice) ModelName() string {
 func (a *Agent) Status() ([]Status, error) {
 	list := []Status{}
 	for _, m := range makers {
-		key, err := a.key(m.provider)
+		key, err := a.key(m)
 		if err != nil {
 			return nil, err
 		}
@@ -184,36 +180,25 @@ func (a *Agent) Choose(ctx context.Context, c Choice) error {
 	return settings.SaveAgent(ctx, a.db, c)
 }
 
-// SaveKey puts an API key into the keychain. An empty one removes it.
+// SaveKey keeps an API key. An empty one removes it.
 func (a *Agent) SaveKey(p Provider, key string) error {
 	if _, ok := makerOf(p); !ok {
 		return ErrChoice
 	}
 	key = strings.TrimSpace(key)
-	if key == "" {
-		if err := keyring.Delete(a.vault, string(p)); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-			return fmt.Errorf("remove the key from the keychain: %w", err)
-		}
-		return nil
-	}
 	if strings.ContainsFunc(key, func(r rune) bool { return r <= ' ' || r > '~' }) {
 		return errors.New("this isn't an API key")
 	}
-	if err := keyring.Set(a.vault, string(p), key); err != nil {
-		return fmt.Errorf("put the key into the keychain: %w", err)
-	}
-	return nil
+	return a.vault.Set(string(p), key)
 }
 
-func (a *Agent) key(p Provider) (string, error) {
-	key, err := keyring.Get(a.vault, string(p))
-	if errors.Is(err, keyring.ErrNotFound) {
-		return "", nil
+// key returns the one that the user gave, or else the one that the server was started with.
+func (a *Agent) key(m maker) (string, error) {
+	key, err := a.vault.Get(string(m.provider))
+	if key == "" && err == nil {
+		key = os.Getenv(m.keyEnv)
 	}
-	if err != nil {
-		return "", fmt.Errorf("read the keychain: %w", err)
-	}
-	return key, nil
+	return key, err
 }
 
 func (a *Agent) path(m maker) string {
