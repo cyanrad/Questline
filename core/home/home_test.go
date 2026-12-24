@@ -13,6 +13,7 @@ import (
 
 	"questline/core/config"
 	"questline/core/ledger"
+	"questline/core/projects"
 	"questline/core/settings"
 	"questline/core/store"
 	"questline/core/tags"
@@ -440,10 +441,13 @@ func TestWearingAndThemes(t *testing.T) {
 	f.must(f.Buy(t.Context(), KindTheme, "ember"))
 	f.must(f.Wear(t.Context(), "lucky"))
 	f.must(f.UseTheme(t.Context(), "ember"))
+	if err := settings.New(f.db).SaveHidden(t.Context(), []string{"work"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := settings.New(f.db).SaveSort(t.Context(), map[string]string{"todo": "coins"}); err != nil {
 		t.Fatal(err)
 	}
-	if ui := f.must(f.State(t.Context())).UI; ui.Medal != "lucky" || ui.Theme != "ember" || ui.Sort["todo"] != "coins" {
+	if ui := f.must(f.State(t.Context())).UI; ui.Medal != "lucky" || ui.Theme != "ember" || ui.Sort["todo"] != "coins" || !slices.Equal(ui.Hidden, []string{"work"}) {
 		t.Errorf("settings are %+v", ui)
 	}
 	if s := f.must(f.Wear(t.Context(), "")); s.UI.Medal != "" {
@@ -454,26 +458,29 @@ func TestWearingAndThemes(t *testing.T) {
 func TestExploring(t *testing.T) {
 	f := setup(t)
 	f.give(25)
-	f.must(f.Explore(t.Context(), Hobby, " Chess "))
-	s := f.must(f.Explore(t.Context(), SideProject, "Game engine"))
+	f.must(f.Explore(t.Context(), Hobby, " Chess ", ""))
+	s := f.must(f.Explore(t.Context(), SideProject, "Game engine", projects.Tech))
 	if s.ExplorePrice != 10 || f.pearls() != 5 || len(s.Pursuits) != 2 || s.Pursuits[0].Name != "Chess" {
 		t.Errorf("%d pearls are left, the next costs %d, pursuits are %+v", f.pearls(), s.ExplorePrice, s.Pursuits)
 	}
 	var made int
 	if err := f.db.QueryRow(`SELECT (SELECT count(*) FROM tags WHERE name = 'Chess' AND parent_id IS NULL) +
-		(SELECT count(*) FROM projects WHERE title = 'Game engine' AND status = 'indefinite')`).Scan(&made); err != nil || made != 2 {
+		(SELECT count(*) FROM projects WHERE title = 'Game engine' AND status = 'indefinite' AND vertical = 'tech')`).Scan(&made); err != nil || made != 2 {
 		t.Errorf("they made %d of 2 things (%v)", made, err)
 	}
 	// Something that can't be started costs nothing, and leaves nothing behind.
 	f.give(20)
 	for name, err := range map[string]error{"Chess": tags.ErrTaken, "": tags.ErrName} {
-		if _, got := f.Explore(t.Context(), Hobby, name); !errors.Is(got, err) {
+		if _, got := f.Explore(t.Context(), Hobby, name, ""); !errors.Is(got, err) {
 			t.Errorf("starting %q gave %v", name, got)
 		}
 	}
-	f.must(f.Explore(t.Context(), Hobby, "Go"))
-	f.must(f.Explore(t.Context(), Hobby, "Piano"))
-	if _, err := f.Explore(t.Context(), Hobby, "Judo"); !errors.Is(err, ledger.ErrPearls) || f.pearls() != 5 {
+	if _, err := f.Explore(t.Context(), SideProject, "Nowhere", ""); !errors.Is(err, projects.ErrVertical) {
+		t.Errorf("a side project without a vertical gave %v", err)
+	}
+	f.must(f.Explore(t.Context(), Hobby, "Go", ""))
+	f.must(f.Explore(t.Context(), Hobby, "Piano", ""))
+	if _, err := f.Explore(t.Context(), Hobby, "Judo", ""); !errors.Is(err, ledger.ErrPearls) || f.pearls() != 5 {
 		t.Errorf("starting without pearls gave %v and left %d", err, f.pearls())
 	}
 	if list, err := f.tags.List(t.Context()); err != nil || len(list) != 3 {
@@ -500,7 +507,7 @@ func TestDatabaseRejectsRewrittenHistory(t *testing.T) {
 	f.give(60)
 	f.must(f.Buy(t.Context(), KindFurniture, "studio-rug"))
 	f.must(f.Buy(t.Context(), KindRoom, "kitchen"))
-	f.must(f.Explore(t.Context(), Hobby, "Chess"))
+	f.must(f.Explore(t.Context(), Hobby, "Chess", ""))
 	before := f.pearls()
 	for name, sql := range map[string]string{
 		"refund an unlock":  `UPDATE awards SET reversed_at = 1 WHERE source_type = 'unlock'`,

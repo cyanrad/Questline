@@ -24,9 +24,10 @@
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
-    const latest = game.tasks.reduce<Task | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
+    const onShow = new Set(game.shownProjects.map((p) => p.id));
+    const latest = game.tasks.filter((t) => onShow.has(t.projectId)).reduce<Task | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
     return {
-      projectId: game.openProject?.id ?? latest?.projectId ?? game.projects[0]?.id ?? 0,
+      projectId: game.openProject?.id ?? latest?.projectId ?? game.shownProjects[0]?.id ?? game.projects[0]?.id ?? 0,
       title: '',
       description: '',
       importance: 3,

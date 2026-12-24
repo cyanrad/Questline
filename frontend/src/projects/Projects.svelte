@@ -6,13 +6,14 @@
   import Leds from '../ui/Leds.svelte';
   import { PROJECT_STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusGlyph from '../ui/StatusGlyph.svelte';
+  import { toneOf } from './verticals.js';
 
   // What is being worked on comes first, and what is finished last.
   const ORDER: string[] = [
     ProjectStatus.InProgress, ProjectStatus.Todo, ProjectStatus.Blocked, ProjectStatus.Indefinite, ProjectStatus.Done,
   ];
   const projects = $derived(
-    game.projects.toSorted(
+    game.shownProjects.toSorted(
       (a, b) =>
         ORDER.indexOf(a.status) - ORDER.indexOf(b.status) ||
         b.importance - a.importance ||
@@ -27,6 +28,7 @@
     <button
       type="button"
       class="card"
+      style:--vertical={toneOf(p.vertical)}
       data-project={p.id}
       animate:flip={{ duration: 220 }}
       onclick={() => (game.openProjectId = p.id)}
@@ -86,12 +88,12 @@
     padding: 16px 17px;
     text-align: left;
     background: var(--plate);
-    border: 1px solid var(--line);
+    border: 1.5px solid color-mix(in srgb, var(--vertical) 62%, transparent);
     box-shadow: var(--shadow-plate);
   }
 
   .card:hover {
-    border-color: var(--line-strong);
+    border-color: var(--vertical);
   }
 
   .new {

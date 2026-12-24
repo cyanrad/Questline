@@ -4,6 +4,7 @@
   import { game, type Page } from '../game.svelte.js';
   import { urlOf } from '../home/art.js';
   import Currency from '../ui/Currency.svelte';
+  import VerticalFilter from '../projects/VerticalFilter.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
   import IconButton from '../ui/IconButton.svelte';
 
@@ -50,6 +51,9 @@
         onclick={() => game.go(page)}
       />
     {/each}
+    {#if game.page === 'tasks' || (game.page === 'projects' && !game.openProject)}
+      <span class="filter"><VerticalFilter /></span>
+    {/if}
   </nav>
   <div class="counters">
     {#each counters as c (c.kind)}
@@ -109,6 +113,26 @@
   nav {
     justify-self: start;
     margin-left: 4px;
+  }
+
+  .filter {
+    margin-left: 8px;
+  }
+
+  /* Small windows need every pixel between the pages and the balances. */
+  @media (max-width: 760px) {
+    nav {
+      gap: 0;
+      margin-left: 0;
+    }
+
+    .filter {
+      margin-left: 4px;
+    }
+
+    .counters {
+      gap: 18px;
+    }
   }
 
   .controls {

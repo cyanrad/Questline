@@ -1,8 +1,8 @@
 import { Events } from '@wailsio/runtime';
 import type { Award } from '../bindings/questline/core/event/models.js';
-import { Kind as UnlockKind, type PursuitKind, type State as HomeState } from '../bindings/questline/core/home/models.js';
+import { Kind as UnlockKind, PursuitKind, type State as HomeState } from '../bindings/questline/core/home/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
-import { Status as ProjectStatus, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
+import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Move, Tag } from '../bindings/questline/core/tags/models.js';
@@ -11,7 +11,7 @@ import { Home, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questl
 import type { SortKey } from './lib/sort.js';
 import { elapsed, timerMinutes } from './lib/timer.js';
 
-export { Currency, ProjectStatus, Status, UnlockKind };
+export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, Gain, Input, Move, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
 export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
@@ -37,7 +37,7 @@ class Game {
   /** The levels each unfinished task would bring if it were finished next. */
   gains = $state<Record<string, Gain[] | null | undefined>>({});
   home = $state.raw<HomeState | null>(null);
-  ui = $state<UI>({ theme: 'steel', layout: 'default', medal: '', sort: {} });
+  ui = $state<UI>({ theme: 'steel', layout: 'default', medal: '', sort: {}, hidden: [] });
   /** A theme being tried on before it is bought. */
   trying = $state<string | null>(null);
   theme = $derived(this.trying ?? this.ui.theme);
@@ -138,6 +138,7 @@ class Game {
 
   async save(id: number | null, input: Input): Promise<void> {
     this.#put(id === null ? await Tasks.Create(input) : await Tasks.Update(id, input));
+    this.#reveal(this.projects.find((p) => p.id === input.projectId)?.vertical);
   }
 
   /** Moves a card. Done takes its actual duration from the timer, and only asks if there is nothing on it. */
@@ -188,16 +189,46 @@ class Game {
     if (this.burning.some((t) => t.id === id)) this.burning = this.burning.filter((t) => t.id !== id);
   }
 
+  shows(vertical: Vertical): boolean {
+    return !this.ui.hidden?.includes(vertical);
+  }
+
+  /** The projects of the verticals that are switched on. */
+  shownProjects = $derived(this.projects.filter((p) => this.shows(p.vertical)));
+
+  toggleVertical(vertical: Vertical): void {
+    const hidden = this.ui.hidden ?? [];
+    this.#hide(this.shows(vertical) ? [...hidden, vertical] : hidden.filter((v) => v !== vertical));
+  }
+
+  /** Switches a vertical on, so that nothing disappears by being saved into it. */
+  #reveal(vertical: Vertical | undefined): void {
+    if (vertical && !this.shows(vertical)) this.toggleVertical(vertical);
+  }
+
+  #hide(verticals: string[]): void {
+    this.ui.hidden = verticals;
+    void this.attempt(() => Player.SaveHidden(verticals));
+  }
+
+  /** The best guess for a new project: the only vertical on show, or else that of the latest project. */
+  get likelyVertical(): Vertical {
+    const on = [Vertical.Life, Vertical.Work, Vertical.Tech].filter((v) => this.shows(v));
+    if (on.length === 1) return on[0];
+    return this.projects.reduce<Project | null>((a, b) => (a && a.id > b.id ? a : b), null)?.vertical ?? Vertical.Work;
+  }
+
   /** Adds a project from just a name. With no scale it is Indefinite and earns no gems. */
   createProject(title: string): Promise<Project> {
     return this.saveProject(null, {
-      title, description: '', importance: 3, scale: null, status: ProjectStatus.Indefinite,
+      title, description: '', importance: 3, scale: null, status: ProjectStatus.Indefinite, vertical: this.likelyVertical,
     });
   }
 
   async saveProject(id: number | null, input: ProjectInput): Promise<Project> {
     const project = id === null ? await Projects.Create(input) : await Projects.Update(id, input);
     this.projects = [...this.projects.filter((p) => p.id !== project.id), project];
+    this.#reveal(project.vertical);
     return project;
   }
 
@@ -233,7 +264,10 @@ class Game {
 
   #settleIn(state: HomeState): void {
     this.home = state;
-    this.ui = state.ui;
+    // How things are sorted and filtered is only ever decided here. A reply that was on its way while the user
+    // changed one of them would bring the old choice back.
+    const { sort, hidden } = this.ui;
+    this.ui = this.ready ? { ...state.ui, sort, hidden } : state.ui;
   }
 
   async unlock(kind: UnlockKind, key: string): Promise<void> {
@@ -252,8 +286,9 @@ class Game {
     this.#settleIn(await Home.UseTheme(theme));
   }
 
-  async explore(kind: PursuitKind, name: string): Promise<void> {
-    this.#settleIn(await Home.Explore(kind, name));
+  async explore(kind: PursuitKind, name: string, vertical: Vertical): Promise<void> {
+    this.#settleIn(await Home.Explore(kind, name, vertical));
+    if (kind === PursuitKind.SideProject) this.#reveal(vertical);
   }
 
   putTag(tag: Tag): void {

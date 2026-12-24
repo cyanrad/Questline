@@ -9,6 +9,7 @@
   import { preview } from '../ui/preview.svelte.js';
   import { INDEFINITE, PROJECT_STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusPicker from '../ui/StatusPicker.svelte';
+  import VerticalPicker from './VerticalPicker.svelte';
 
   let { project, onclose }: { project: Project | null; onclose: () => void } = $props();
 
@@ -18,6 +19,7 @@
     importance: project?.importance ?? 3,
     scale: project ? project.scale : 3,
     status: project?.status ?? ProjectStatus.Todo,
+    vertical: project?.vertical ?? game.likelyVertical,
   }));
   let form = $state<ProjectInput>({ ...before });
   let error = $state('');
@@ -50,6 +52,8 @@
   remove={project ? () => game.removeProject(project.id) : undefined}
   {onclose}
 >
+  <VerticalPicker value={form.vertical} onpick={(v) => (form.vertical = v)} />
+
   <div class="description">
     <Editor bind:value={form.description} label="Description" />
   </div>

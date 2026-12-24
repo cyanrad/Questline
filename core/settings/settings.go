@@ -23,8 +23,9 @@ const DefaultTheme = "steel"
 type UI struct {
 	Theme  string            `json:"theme"`
 	Layout string            `json:"layout"`
-	Medal  string            `json:"medal"` // The medal being worn, or none.
-	Sort   map[string]string `json:"sort"`  // Task status to sort key.
+	Medal  string            `json:"medal"`  // The medal being worn, or none.
+	Sort   map[string]string `json:"sort"`   // Task status to sort key.
+	Hidden []string          `json:"hidden"` // Verticals left out of the task and project pages.
 }
 
 type Service struct{ db *store.Store }
@@ -36,6 +37,9 @@ func ReadUI(ctx context.Context, q store.Querier) (UI, error) {
 	err := get(ctx, q, keyUI, &ui)
 	if ui.Sort == nil {
 		ui.Sort = map[string]string{}
+	}
+	if ui.Hidden == nil {
+		ui.Hidden = []string{}
 	}
 	return ui, err
 }
@@ -53,6 +57,12 @@ func EditUI(ctx context.Context, tx *sql.Tx, edit func(*UI)) error {
 func (s *Service) SaveSort(ctx context.Context, sort map[string]string) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		return EditUI(ctx, tx, func(ui *UI) { ui.Sort = sort })
+	})
+}
+
+func (s *Service) SaveHidden(ctx context.Context, verticals []string) error {
+	return s.db.Tx(ctx, func(tx *sql.Tx) error {
+		return EditUI(ctx, tx, func(ui *UI) { ui.Hidden = verticals })
 	})
 }
 

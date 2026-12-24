@@ -180,14 +180,19 @@ func (s *Home) UseTheme(ctx context.Context, theme string) (home.State, error) {
 }
 
 // Explore pays to start a hobby or a side project.
-func (s *Home) Explore(ctx context.Context, kind home.PursuitKind, name string) (home.State, error) {
-	return s.core.Home.Explore(ctx, kind, name)
+func (s *Home) Explore(ctx context.Context, kind home.PursuitKind, name string, vertical projects.Vertical) (home.State, error) {
+	return s.core.Home.Explore(ctx, kind, name, vertical)
 }
 
 // Player covers what belongs to the user rather than to any one page.
 type Player struct{ core *core.Core }
 
 func (s *Player) Balances(ctx context.Context) (ledger.Balances, error) { return s.core.Balances(ctx) }
+
+// SaveHidden remembers which verticals are left out of the task and project pages.
+func (s *Player) SaveHidden(ctx context.Context, verticals []string) error {
+	return s.core.Settings.SaveHidden(ctx, verticals)
+}
 
 func (s *Player) SaveSort(ctx context.Context, sort map[string]string) error {
 	return s.core.Settings.SaveSort(ctx, sort)

@@ -38,7 +38,7 @@ func n(i int) *int { return &i }
 
 func (f *fixture) create(scale *int) Project {
 	f.Helper()
-	p, err := f.Create(f.Context(), Input{Title: "P", Importance: 4, Scale: scale, Status: InProgress})
+	p, err := f.Create(f.Context(), Input{Title: "P", Importance: 4, Scale: scale, Status: InProgress, Vertical: Work})
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -199,10 +199,31 @@ func TestValidation(t *testing.T) {
 	for want, in := range map[error]Input{
 		ErrTitle:  {Title: " ", Importance: 3},
 		ErrRating: {Title: "P", Importance: 3, Scale: n(6)},
-		ErrStatus: {Title: "P", Importance: 3, Scale: n(1), Status: "nope"},
+		ErrStatus: {Title: "P", Importance: 3, Scale: n(1), Status: "nope", Vertical: Work},
 	} {
 		if _, err := f.Create(t.Context(), in); !errors.Is(err, want) {
 			t.Errorf("got %v, want %v", err, want)
 		}
+	}
+}
+
+func TestVerticals(t *testing.T) {
+	f := setup(t)
+	p := f.create(n(3))
+	for _, v := range []Vertical{Life, Tech, Work} {
+		p.Vertical = v
+		if p = f.update(p); p.Vertical != v {
+			t.Errorf("it belongs to %q, want %q", p.Vertical, v)
+		}
+	}
+	for _, v := range []Vertical{"", "play"} {
+		in := p.Input
+		in.Vertical = v
+		if _, err := f.Update(t.Context(), p.ID, in); !errors.Is(err, ErrVertical) {
+			t.Errorf("vertical %q gave %v", v, err)
+		}
+	}
+	if _, err := f.db.Exec(`UPDATE projects SET vertical = 'play'`); err == nil {
+		t.Error("raw SQL could make up a vertical")
 	}
 }

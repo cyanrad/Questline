@@ -196,8 +196,9 @@ func (s *Service) UseTheme(ctx context.Context, key string) (State, error) {
 	})
 }
 
-// Explore pays to start something new. A hobby takes root in the skill tree, and a side project joins the projects.
-func (s *Service) Explore(ctx context.Context, kind PursuitKind, name string) (State, error) {
+// Explore pays to start something new. A hobby takes root in the skill tree, and a side project joins the projects
+// of a vertical, which means nothing for a hobby.
+func (s *Service) Explore(ctx context.Context, kind PursuitKind, name string, vertical projects.Vertical) (State, error) {
 	return s.write(ctx, func(tx *sql.Tx, state State, now int64) error {
 		name = strings.TrimSpace(name)
 		var tagID, projectID *int64
@@ -209,7 +210,9 @@ func (s *Service) Explore(ctx context.Context, kind PursuitKind, name string) (S
 			made, err = tags.Plant(ctx, tx, name, now)
 		case SideProject:
 			projectID = &made
-			made, err = projects.Add(ctx, tx, projects.Input{Title: name, Importance: config.SideProjectImportance, Status: projects.Indefinite}, now)
+			made, err = projects.Add(ctx, tx, projects.Input{
+				Title: name, Importance: config.SideProjectImportance, Status: projects.Indefinite, Vertical: vertical,
+			}, now)
 		default:
 			err = ErrUnknown
 		}

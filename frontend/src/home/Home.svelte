@@ -8,7 +8,7 @@
   import { cubicInOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Furniture, Medal, PursuitKind, Room, State, Theme } from '../../bindings/questline/core/home/models.js';
-  import { UnlockKind, game } from '../game.svelte.js';
+  import { UnlockKind, game, type Vertical } from '../game.svelte.js';
   import { pay, sparks } from '../rewards/flights.js';
   import { dress } from '../themes/dress.js';
   import Currency from '../ui/Currency.svelte';
@@ -170,8 +170,8 @@
   const buyMedal = (m: Medal, card: HTMLElement, show: () => Promise<void>) =>
     unlock(m.price, card, () => game.unlock(UnlockKind.KindMedal, m.key), show);
 
-  const start = (kind: PursuitKind, name: string, tile: HTMLElement) =>
-    unlock(shown.explorePrice, tile, () => game.explore(kind, name), async () => {});
+  const start = (kind: PursuitKind, name: string, vertical: Vertical, tile: HTMLElement) =>
+    unlock(shown.explorePrice, tile, () => game.explore(kind, name, vertical), async () => {});
 
   let hintTimer = 0;
   function hint(): void {

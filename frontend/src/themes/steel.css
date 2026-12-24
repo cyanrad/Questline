@@ -85,6 +85,11 @@
   --status-done: #4ade80;
   --status-indefinite: #5eead4;
 
+  /* The verticals: green, blue and purple in every theme. */
+  --vertical-life: #4ade80;
+  --vertical-work: #60a5fa;
+  --vertical-tech: #a78bfa;
+
   /* Each root of the skill tree colors its whole branch, in this order. */
   --branch-1: #58cfc4;
   --branch-2: #f2a65a;

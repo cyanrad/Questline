@@ -26,21 +26,32 @@ const (
 	Indefinite Status = "indefinite"
 )
 
+// Vertical is the part of life a project belongs to.
+type Vertical string
+
+const (
+	Life Vertical = "life"
+	Work Vertical = "work"
+	Tech Vertical = "tech"
+)
+
 var (
 	ErrNotFound = errors.New("this project no longer exists")
 	ErrTitle    = errors.New("a project needs a title")
 	ErrRating   = fmt.Errorf("importance and scale go from %d to %d", config.MinRating, config.MaxRating)
 	ErrStatus   = errors.New("unknown status")
+	ErrVertical = errors.New("a project belongs to Life, Work or Tech")
 	ErrHasTasks = errors.New("move or delete this project's tasks first")
 )
 
 // Input is everything the user can set on a project.
 type Input struct {
-	Title       string `json:"title"`
-	Description string `json:"description"`
-	Importance  int    `json:"importance"`
-	Scale       *int   `json:"scale"`
-	Status      Status `json:"status"`
+	Title       string   `json:"title"`
+	Description string   `json:"description"`
+	Importance  int      `json:"importance"`
+	Scale       *int     `json:"scale"`
+	Status      Status   `json:"status"`
+	Vertical    Vertical `json:"vertical"`
 }
 
 type Project struct {
@@ -84,9 +95,9 @@ func Add(ctx context.Context, tx *sql.Tx, in Input, now int64) (id int64, err er
 		return 0, err
 	}
 	err = tx.QueryRowContext(ctx, `
-		INSERT INTO projects (title, description, importance, scale, status, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-		in.Title, in.Description, in.Importance, in.Scale, in.Status, now, now).Scan(&id)
+		INSERT INTO projects (title, description, importance, scale, status, vertical, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		in.Title, in.Description, in.Importance, in.Scale, in.Status, in.Vertical, now, now).Scan(&id)
 	return id, err
 }
 
@@ -96,9 +107,9 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Project, erro
 	}
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
 		res, err := tx.ExecContext(ctx, `
-			UPDATE projects SET title = ?, description = ?, importance = ?, scale = ?, status = ?, updated_at = ?
+			UPDATE projects SET title = ?, description = ?, importance = ?, scale = ?, status = ?, vertical = ?, updated_at = ?
 			WHERE id = ? AND deleted_at IS NULL`,
-			in.Title, in.Description, in.Importance, in.Scale, in.Status, now, id)
+			in.Title, in.Description, in.Importance, in.Scale, in.Status, in.Vertical, now, id)
 		return id, changedOne(res, err)
 	})
 }
@@ -166,6 +177,11 @@ func (in *Input) normalize() error {
 	if !rated(in.Importance) || in.Scale != nil && !rated(*in.Scale) {
 		return ErrRating
 	}
+	switch in.Vertical {
+	case Life, Work, Tech:
+	default:
+		return ErrVertical
+	}
 	// Without a scale there is no finish line, so a project can't be anything but Indefinite.
 	if in.Scale == nil {
 		in.Status = Indefinite
@@ -190,7 +206,7 @@ func changedOne(res sql.Result, err error) error {
 
 func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Project, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT p.id, p.title, p.description, p.importance, p.scale, p.status, p.created_at, p.updated_at,
+		SELECT p.id, p.title, p.description, p.importance, p.scale, p.status, p.vertical, p.created_at, p.updated_at,
 		       (SELECT count(*) FROM tasks WHERE project_id = p.id AND status = 'done' AND deleted_at IS NULL),
 		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
 		        WHERE a.source_type = 'project' AND a.source_id = p.id AND a.reversed_at IS NULL)
@@ -204,7 +220,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]P
 	for rows.Next() {
 		var p Project
 		var earned sql.NullInt64
-		err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.Importance, &p.Scale, &p.Status,
+		err := rows.Scan(&p.ID, &p.Title, &p.Description, &p.Importance, &p.Scale, &p.Status, &p.Vertical,
 			&p.CreatedAt, &p.UpdatedAt, &p.Tickets, &earned)
 		if err != nil {
 			return nil, err

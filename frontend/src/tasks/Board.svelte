@@ -21,7 +21,8 @@
 
   // A burning card keeps its place in the column until it is gone. Only then do the others close the gap.
   const present = $derived([...game.tasks, ...game.burning]);
-  const tasks = $derived(projectId === undefined ? present : present.filter((t) => t.projectId === projectId));
+  const onShow = $derived(new Set(projectId === undefined ? game.shownProjects.map((p) => p.id) : [projectId]));
+  const tasks = $derived(present.filter((t) => onShow.has(t.projectId)));
 
   const columns = $derived(
     STATUSES.map((s) => {
