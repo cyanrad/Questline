@@ -274,6 +274,8 @@ class Game {
   async saveReward(id: number | null, input: RewardInput, sure: boolean): Promise<void> {
     const reward = id === null ? await Rewards.Create(input, sure) : await Rewards.Update(id, input, sure);
     this.rewards = [...this.rewards.filter((r) => r.id !== reward.id), reward].sort((a, b) => a.price - b.price || a.id - b.id);
+    // Whatever was bought from it wears the same picture.
+    this.purchases = this.purchases.map((p) => (p.rewardId === reward.id && p.title === reward.title ? { ...p, icon: reward.icon } : p));
   }
 
   async removeReward(id: number): Promise<void> {

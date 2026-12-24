@@ -114,10 +114,20 @@ func Add(ctx context.Context, tx *sql.Tx, in Input, sure bool, now int64) (Rewar
 	})
 }
 
-// Update changes an unlocked reward and locks it again.
+// Update changes an unlocked reward and locks it again. A new picture alone is always fine, and changes nothing
+// about the lock.
 func (s *Service) Update(ctx context.Context, id int64, in Input, sure bool) (Reward, error) {
 	var changed Reward
 	err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		if now, err := one(ctx, tx, id); err != nil {
+			return err
+		} else if now.sameButPicture(in) {
+			if _, err := tx.ExecContext(ctx, `UPDATE rewards SET icon = ? WHERE id = ?`, in.Icon, id); err != nil {
+				return fmt.Errorf("change the picture: %w", err)
+			}
+			changed, err = one(ctx, tx, id)
+			return err
+		}
 		changed, err = save(ctx, tx, id, in, sure, func(in Input) (int64, error) {
 			if err := s.checkUnlocked(ctx, tx, id); err != nil {
 				return 0, err
@@ -259,6 +269,12 @@ func (in Input) Check() error {
 	return nil
 }
 
+// sameButPicture reports whether at most the picture is different.
+func (in Input) sameButPicture(other Input) bool {
+	minutes := in.Minutes == other.Minutes || in.Minutes != nil && other.Minutes != nil && *in.Minutes == *other.Minutes
+	return minutes && in.Title == strings.TrimSpace(other.Title) && in.Currency == other.Currency && in.Price == other.Price
+}
+
 // kind returns a reward's type and, if it buys time, what that time is for.
 func (in Input) kind() (string, *string) {
 	if in.Minutes == nil {
@@ -366,9 +382,12 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]R
 	return list, rows.Err()
 }
 
+// purchases shows what was bought as it was, except that it wears the picture its reward has now,
+// unless the reward has become something else.
 func purchases(ctx context.Context, q store.Querier, where string, args ...any) ([]Purchase, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, origin, reward_id, title, icon, minutes, currency, price, bought_at, redeemed_at FROM purchases `+where, args...)
+		`SELECT id, origin, reward_id, title, coalesce((SELECT r.icon FROM rewards r WHERE r.id = reward_id AND r.title = purchases.title), icon),
+			minutes, currency, price, bought_at, redeemed_at FROM purchases `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read purchases: %w", err)
 	}

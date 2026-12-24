@@ -6,8 +6,8 @@
   import DurationInput from '../ui/DurationInput.svelte';
   import EditForm from '../ui/EditForm.svelte';
   import { preview } from '../ui/preview.svelte.js';
-  import { DEFAULT_ICON, REWARD_ICONS } from './icons.js';
-  import RewardIcon from './RewardIcon.svelte';
+  import { DEFAULT_ICON } from './icons.js';
+  import PicturePicker from './PicturePicker.svelte';
 
   /** Either a reward to edit, or the currency that a new one starts with. */
   let { subject, onclose }: { subject: Reward | Kind; onclose: () => void } = $props();
@@ -28,6 +28,8 @@
 
   const input = $derived<RewardInput>({ ...form, price: Number(price) || 0 });
   const dirty = $derived(JSON.stringify(input) !== JSON.stringify(before));
+  /** A new picture alone doesn't lock it. */
+  const onlyPicture = $derived(!!reward && JSON.stringify({ ...input, icon: '' }) === JSON.stringify({ ...before, icon: '' }));
   const kinds = [
     { kind: Kind.Coin, name: 'coin' as const, label: 'Costs coins' },
     { kind: Kind.Gem, name: 'gem' as const, label: 'Costs gems' },
@@ -38,7 +40,7 @@
   const twin = $derived(form.title.trim() ? similar.value?.[0] : undefined);
 
   async function save(): Promise<void> {
-    if (twin && sureOf !== form.title) {
+    if (twin && !onlyPicture && sureOf !== form.title) {
       sureOf = form.title;
       throw new Error(`This looks a lot like “${twin.title}”. Save again if it really is something else.`);
     }
@@ -49,8 +51,8 @@
 <EditForm
   label={reward ? 'Edit reward' : 'New reward'}
   placeholder="Name"
-  saveIcon="lock"
-  saveLabel="Save and lock for 7 days"
+  saveIcon={onlyPicture ? 'check' : 'lock'}
+  saveLabel={onlyPicture ? 'Save' : 'Save and lock for 7 days'}
   bind:title={form.title}
   bind:error
   {dirty}
@@ -58,20 +60,7 @@
   remove={reward ? () => game.removeReward(reward.id) : undefined}
   {onclose}
 >
-  <div class="icons well" role="radiogroup" aria-label="Picture" style:--tone="var(--{tone})">
-    {#each Object.keys(REWARD_ICONS) as icon (icon)}
-      <button
-        type="button"
-        role="radio"
-        aria-checked={form.icon === icon}
-        aria-label={icon.replaceAll('-', ' ')}
-        title={icon.replaceAll('-', ' ')}
-        onclick={() => (form.icon = icon)}
-      >
-        <RewardIcon name={icon} size={30} />
-      </button>
-    {/each}
-  </div>
+  <PicturePicker bind:icon={form.icon} tone="var(--{tone})" />
 
   <div class="row">
     <div class="kinds" role="radiogroup" aria-label="Currency">
@@ -104,36 +93,6 @@
 </EditForm>
 
 <style>
-  .icons {
-    flex: 0 1 auto;
-    min-height: 96px;
-    max-height: 262px;
-    overflow-y: auto;
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(50px, 1fr));
-    gap: 4px;
-    padding: 8px;
-    border-radius: var(--radius-m);
-  }
-
-  .icons button {
-    display: grid;
-    place-items: center;
-    height: 50px;
-    border-radius: var(--radius-s);
-    color: var(--groove);
-    transition: color var(--quick), background var(--quick);
-  }
-
-  .icons button:hover {
-    color: var(--text);
-  }
-
-  .icons button[aria-checked='true'] {
-    color: var(--tone);
-    background: color-mix(in srgb, var(--tone) 16%, transparent);
-  }
-
   .kinds {
     display: flex;
     gap: 2px;

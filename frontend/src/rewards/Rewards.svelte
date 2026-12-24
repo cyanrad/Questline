@@ -11,6 +11,8 @@
   import History from './History.svelte';
   import Hotbar from './Hotbar.svelte';
   import IdeaCard from './IdeaCard.svelte';
+  import { lockedFor } from './lock.js';
+  import PictureDialog from './PictureDialog.svelte';
   import RewardCard from './RewardCard.svelte';
   import RewardDialog from './RewardDialog.svelte';
 
@@ -94,7 +96,9 @@
 {#if history}
   <History onclose={() => (history = false)} />
 {/if}
-{#if game.editingReward}
+{#if typeof game.editingReward === 'object' && game.editingReward && lockedFor(game.editingReward.lockedUntil)}
+  <PictureDialog reward={game.editingReward} onclose={() => (game.editingReward = null)} />
+{:else if game.editingReward}
   <RewardDialog subject={game.editingReward} onclose={() => (game.editingReward = null)} />
 {/if}
 

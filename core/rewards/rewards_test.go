@@ -163,6 +163,45 @@ func TestLockLastsExactlySevenDaysAndRestarts(t *testing.T) {
 	}
 }
 
+func TestThePictureIsNeverLocked(t *testing.T) {
+	f := setup(t)
+	f.earn(1)
+	r := f.create(minecraft())
+	if _, err := f.Buy(t.Context(), r.ID); err != nil {
+		t.Fatal(err)
+	}
+	in := minecraft()
+	in.Icon = "gamepad"
+	got, err := f.Update(t.Context(), r.ID, in, false)
+	if err != nil || got.Icon != "gamepad" {
+		t.Fatalf("a new picture gave %+v, %v", got, err)
+	}
+	if got.LockedUntil != r.LockedUntil {
+		t.Errorf("a new picture moved the lock from %d to %d", r.LockedUntil, got.LockedUntil)
+	}
+	if bought, err := f.Purchases(t.Context()); err != nil || bought[0].Icon != "gamepad" {
+		t.Errorf("what was bought still looks like %+v, %v", bought, err)
+	}
+	// It is no way to sneak anything else past the lock.
+	in.Icon, in.Price = "joystick", 1
+	if _, err := f.Update(t.Context(), r.ID, in, false); err == nil {
+		t.Error("the price changed along with the picture")
+	}
+	for _, sql := range []string{
+		`UPDATE rewards SET icon = 'x', price = 1`, `UPDATE rewards SET icon = 'x', changed_at = 0`, `UPDATE rewards SET icon = 'x', archived_at = 1`,
+		`UPDATE rewards SET icon = 'x', minutes = 999`, `UPDATE rewards SET icon = 'x', title = 'y'`,
+	} {
+		if _, err := f.db.Exec(sql); err == nil {
+			t.Errorf("raw SQL could run %s", sql)
+		}
+	}
+	// Once it is unlocked, a new picture doesn't lock it again.
+	f.age(r.ID, config.RewardLock+time.Minute)
+	if got, err := f.Update(t.Context(), r.ID, Input{Title: r.Title, Icon: "tv", Minutes: r.Minutes, Currency: r.Currency, Price: r.Price}, false); err != nil || got.LockedUntil > time.Now().UnixMilli() {
+		t.Errorf("a picture for an unlocked reward gave %+v, %v", got, err)
+	}
+}
+
 func TestOneRewardPerTarget(t *testing.T) {
 	f := setup(t)
 	f.create(minecraft())
@@ -250,7 +289,7 @@ func TestPurchasesRememberWhatWasBought(t *testing.T) {
 		t.Fatal(err)
 	}
 	list, err := f.Purchases(t.Context())
-	if err != nil || len(list) != 1 || list[0].Title != "Minecraft" || list[0].Price != 50 || *list[0].Minutes != 30 {
+	if err != nil || len(list) != 1 || list[0].Title != "Minecraft" || list[0].Icon != "mining" || list[0].Price != 50 || *list[0].Minutes != 30 {
 		t.Errorf("history is %+v (%v)", list, err)
 	}
 }

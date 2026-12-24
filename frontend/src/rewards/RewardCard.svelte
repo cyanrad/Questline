@@ -67,9 +67,8 @@
   <span class="corner">
     {#if locked}
       <span class="lock" title="Locked for {locked}"><IconButton icon="lock" label="Locked for {locked}" disabled /></span>
-    {:else}
-      <IconButton icon="edit" label="Edit" onclick={() => (game.editingReward = reward)} />
     {/if}
+    <IconButton icon="edit" label={locked ? 'Change the picture' : 'Edit'} onclick={() => (game.editingReward = reward)} />
   </span>
 </article>
 
@@ -233,6 +232,8 @@
     position: absolute;
     top: 6px;
     right: 5px;
+    display: flex;
+    flex-direction: column;
   }
 
   .corner :global(button) {
