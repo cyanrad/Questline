@@ -7,7 +7,16 @@
   import { untrack } from 'svelte';
   import { livePreview } from './livePreview.js';
 
-  let { value = $bindable(), label }: { value: string; label: string } = $props();
+  let {
+    value = $bindable(),
+    label,
+    words,
+  }: {
+    value: string;
+    label: string;
+    /** Shown in the corner once there are any. Go counts them, because the length of a description pays. */
+    words: number;
+  } = $props();
 
   /** Wraps the selection in a mark, or unwraps it if it already is. */
   const toggle =
@@ -79,19 +88,39 @@
   }
 </script>
 
-<div class="editor well" {@attach mount}></div>
+<div class="editor well">
+  <div class="text" {@attach mount}></div>
+  {#if words}<span class="words" aria-label="{words} words">{words}</span>{/if}
+</div>
 
 <style>
   .editor {
+    position: relative;
     min-height: 0;
     overflow: hidden;
     display: flex;
     border-radius: var(--radius-m);
-    transition: border-color var(--quick);
   }
 
-  .editor:focus-within {
-    border-color: var(--line-strong);
+  .text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+  }
+
+  /* On a patch of the background, so that text scrolling by underneath doesn't run through it. */
+  .words {
+    position: absolute;
+    right: 9px;
+    bottom: 5px;
+    padding: 2px 5px;
+    border-radius: var(--radius-s);
+    background: var(--well);
+    color: var(--text-faint);
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.2;
+    pointer-events: none;
   }
 
   .editor :global {
@@ -107,7 +136,8 @@
     }
 
     .cm-content {
-      padding: 12px 14px;
+      /* The last line stays clear of the word count. */
+      padding: 12px 14px 26px;
       caret-color: var(--text);
     }
 

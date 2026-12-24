@@ -69,6 +69,8 @@ type Project struct {
 type Preview struct {
 	Gems  int64 `json:"gems"`
 	Bonus int   `json:"bonus"`
+	// Words is the length of the description, as the bonus counts it.
+	Words int `json:"words"`
 }
 
 type Service struct {
@@ -134,7 +136,8 @@ func (s *Service) Delete(ctx context.Context, id int64) error {
 
 // Preview tells what a project would earn as it is being edited. A new project has ID 0.
 func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, error) {
-	p := Preview{Bonus: config.ProjectBonus(words.Count(in.Description))}
+	length := words.Count(in.Description)
+	p := Preview{Bonus: config.ProjectBonus(length), Words: length}
 	if in.Scale == nil {
 		return p, nil
 	}

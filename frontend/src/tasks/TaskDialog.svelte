@@ -61,7 +61,7 @@
   const dirty = $derived(JSON.stringify(input) !== JSON.stringify(before));
 
   const estimate = preview(
-    untrack(() => ({ coins: task?.coins ?? 0, bonus: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
+    untrack(() => ({ coins: task?.coins ?? 0, bonus: 0, words: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
     () => Tasks.Preview(task?.id ?? 0, $state.snapshot(input)),
   );
 
@@ -140,7 +140,7 @@
   </div>
 
   <div class="description">
-    <Editor bind:value={form.description} label="Description" />
+    <Editor bind:value={form.description} label="Description" words={estimate.value.words} />
   </div>
 
   <div class="row measures">

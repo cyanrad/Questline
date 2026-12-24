@@ -72,7 +72,9 @@ type Task struct {
 type Preview struct {
 	Coins int64 `json:"coins"`
 	// Bonus is the percentage the description adds.
-	Bonus int           `json:"bonus"`
+	Bonus int `json:"bonus"`
+	// Words is the length of the description, as the bonus counts it.
+	Words int           `json:"words"`
 	XP    int           `json:"xp"`
 	Gains []ledger.Gain `json:"gains"`
 }
@@ -100,7 +102,8 @@ func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, err
 			minutes = *in.ActualMinutes
 		}
 	}
-	p := Preview{Bonus: config.TaskBonus(words.Count(in.Description)), Gains: []ledger.Gain{}}
+	length := words.Count(in.Description)
+	p := Preview{Bonus: config.TaskBonus(length), Words: length, Gains: []ledger.Gain{}}
 	if minutes <= 0 || minutes > config.MaxTaskMinutes {
 		return p, nil
 	}

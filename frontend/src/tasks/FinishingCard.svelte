@@ -17,7 +17,7 @@
   let form: HTMLElement;
 
   const estimate = preview(
-    untrack(() => ({ coins: task.coins, bonus: 0, xp: task.xp, gains: [] as Gain[] | null })),
+    untrack(() => ({ coins: task.coins, bonus: 0, words: 0, xp: task.xp, gains: [] as Gain[] | null })),
     () => Tasks.Preview(task.id, { ...$state.snapshot(task), status: Status.Done, actualMinutes: minutes }),
   );
   /** The card as it is, but worth what the duration makes it worth. */

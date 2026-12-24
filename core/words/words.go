@@ -2,9 +2,13 @@
 package words
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
+
+// listNumber is the marker of a numbered list item, which may be inside quotes.
+var listNumber = regexp.MustCompile(`^[>\s]*\d{1,9}[.)](\s|$)`)
 
 // Count returns the number of words outside fenced code blocks. Markdown syntax isn't a word.
 func Count(markdown string) int {
@@ -25,7 +29,7 @@ func Count(markdown string) int {
 		if fence != "" {
 			continue
 		}
-		for word := range strings.FieldsSeq(trimmed) {
+		for word := range strings.FieldsSeq(listNumber.ReplaceAllString(trimmed, "")) {
 			if strings.ContainsFunc(word, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
 				n++
 			}

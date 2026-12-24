@@ -27,7 +27,7 @@
   const dirty = $derived(JSON.stringify(form) !== JSON.stringify(before));
 
   const estimate = preview(
-    untrack(() => ({ gems: project?.gems ?? 0, bonus: 0 })),
+    untrack(() => ({ gems: project?.gems ?? 0, bonus: 0, words: 0 })),
     () => Projects.Preview(project?.id ?? 0, $state.snapshot(form)),
   );
 
@@ -55,7 +55,7 @@
   <VerticalPicker value={form.vertical} onpick={(v) => (form.vertical = v)} />
 
   <div class="description">
-    <Editor bind:value={form.description} label="Description" />
+    <Editor bind:value={form.description} label="Description" words={estimate.value.words} />
   </div>
 
   <div class="row">
