@@ -9,8 +9,10 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"questline/core"
+	"questline/core/tasks"
 	"questline/platform"
 	"questline/services"
 
@@ -72,13 +74,18 @@ func run() error {
 		},
 	})
 
-	c, err = core.Open(ctx, filepath.Join(folder, "questline.db"), func(name string, data any) {
-		app.Event.Emit(name, data)
+	c, err = core.Open(ctx, core.Options{
+		Path:    filepath.Join(folder, "questline.db"),
+		Emit:    func(name string, data any) { app.Event.Emit(name, data) },
+		Vault:   appName,
+		Command: platform.Command,
 	})
 	if err != nil {
 		return err
 	}
 	defer c.Close()
+	stopWatching := watchSleep(app, c)
+	defer stopWatching()
 	for _, s := range services.All(c) {
 		app.RegisterService(s)
 	}
@@ -127,19 +134,61 @@ func run() error {
 	return app.Run()
 }
 
-// serveArt answers for the pictures of the home. They come from the core, because what is in the catalog may
-// one day be made while the app is running. The core isn't open yet when the app is put together.
+// watchSleep keeps the timers from counting the time that the computer sleeps, until it is told to stop.
+func watchSleep(app *application.App, c *core.Core) (stop func()) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	beat := func() {
+		total, slept := platform.Uptime()
+		err := c.Tasks.Beat(ctx, tasks.Beat{At: time.Now().UnixMilli(), Uptime: total.Milliseconds(), Slept: slept.Milliseconds()})
+		if err != nil && ctx.Err() == nil {
+			app.Logger.Error("watch for sleep", "error", err)
+		}
+	}
+	// The first one looks back at the time the app was closed, before anything shows a timer.
+	beat()
+	go func() {
+		defer close(done)
+		tick := time.NewTicker(tasks.BeatEvery)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				beat()
+			}
+		}
+	}()
+	return func() {
+		cancel()
+		<-done
+	}
+}
+
+// serveArt answers for the pictures of the home. They come from the core, because the agent draws new ones
+// while the app is running. The core isn't open yet when the app is put together.
 func serveArt(c func() *core.Core) application.Middleware {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			name, ok := strings.CutPrefix(r.URL.Path, "/art/")
+			file, ok := strings.CutPrefix(r.URL.Path, "/art/")
 			if !ok || c() == nil {
 				next.ServeHTTP(w, r)
 				return
 			}
-			w.Header().Set("Content-Type", "image/webp")
+			picture, mime, ok := c().Art(r.Context(), strings.TrimSuffix(file, ".webp"))
+			if !ok {
+				http.NotFound(w, r)
+				return
+			}
+			w.Header().Set("Content-Type", mime)
 			w.Header().Set("Cache-Control", "private, max-age=600")
-			http.ServeFileFS(w, r, c().Home.Art(), name)
+			w.Header().Set("X-Content-Type-Options", "nosniff")
+			// A drawing is only ever a picture, even if someone opened it as a page.
+			w.Header().Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+			if _, err := w.Write(picture); err != nil {
+				return // The page went away.
+			}
 		})
 	}
 }

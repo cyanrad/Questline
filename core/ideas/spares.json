@@ -1,0 +1,46 @@
+{
+  "coins": [
+    { "title": "Favorite Video Game", "icon": "gamepad", "minutes": 60, "price": 120 },
+    { "title": "Retro Game Session", "icon": "retro-controller", "minutes": 30, "price": 60 },
+    { "title": "Next Episode of a Series", "icon": "tv", "minutes": 45, "price": 90 },
+    { "title": "Movie Night", "icon": "clapperboard", "minutes": 120, "price": 240 },
+    { "title": "Album, Front to Back", "icon": "headphones", "minutes": 45, "price": 60 },
+    { "title": "Novel in Bed", "icon": "open-book", "minutes": 60, "price": 70 },
+    { "title": "Fancy Coffee", "icon": "coffee-cup", "price": 40 },
+    { "title": "Pizza, Extra Cheese", "icon": "pizza-slice", "price": 180 },
+    { "title": "Popcorn and Trailers", "icon": "popcorn", "minutes": 20, "price": 30 },
+    { "title": "Sketchbook and Tea", "icon": "palette", "minutes": 30, "price": 35 },
+    { "title": "Burger Run", "icon": "hamburger", "price": 160 },
+    { "title": "Online Chess", "icon": "chess-knight", "minutes": 30, "price": 50 },
+    { "title": "Guitar Noodling", "icon": "guitar", "minutes": 30, "price": 40 },
+    { "title": "Photo Walk", "icon": "photo-camera", "minutes": 60, "price": 60 },
+    { "title": "Sushi Takeout", "icon": "sushis", "price": 350 },
+    { "title": "Whole Evening Off", "icon": "present", "minutes": 240, "price": 700 }
+  ],
+  "gems": [
+    { "title": "Game off the Wishlist", "icon": "gamepad", "price": 40 },
+    { "title": "Paperback Bestseller", "icon": "open-book", "price": 15 },
+    { "title": "Dinner Somewhere Nice", "icon": "steak", "price": 70 },
+    { "title": "Cinema Ticket", "icon": "popcorn", "price": 18 },
+    { "title": "Good Headphones", "icon": "headphones", "price": 150 },
+    { "title": "Concert Ticket", "icon": "musical-notes", "price": 90 },
+    { "title": "Board Game Box", "icon": "dice-six-faces-five", "price": 45 },
+    { "title": "Theater Seat", "icon": "theater", "price": 60 },
+    { "title": "Sushi Feast", "icon": "sushis", "price": 50 },
+    { "title": "New Controller", "icon": "retro-controller", "price": 65 },
+    { "title": "VR Headset", "icon": "vr-headset", "price": 400 },
+    { "title": "Vintage Camera", "icon": "photo-camera", "price": 220 }
+  ],
+  "mastery": [
+    { "title": "{skill}, Just for Fun", "icon": "gamepad", "type": "playtime", "minutes": 90, "ahead": 1 },
+    { "title": "A {skill} Documentary", "icon": "clapperboard", "type": "playtime", "minutes": 60, "ahead": 2 },
+    { "title": "{skill} Legends on Video", "icon": "tv", "type": "playtime", "minutes": 45, "ahead": 1 },
+    { "title": "Beautiful Book on {skill}", "icon": "open-book", "type": "gear", "gems": 35, "ahead": 3 },
+    { "title": "Dream Gear for {skill}", "icon": "present", "type": "gear", "gems": 120, "ahead": 6 },
+    { "title": "Tee for {skill} Fans", "icon": "present", "type": "gear", "gems": 25, "ahead": 2 },
+    { "title": "{skill} Meetup", "icon": "theater", "type": "access", "ahead": 4 },
+    { "title": "Exhibition on {skill}", "icon": "photo-camera", "type": "access", "ahead": 3 },
+    { "title": "{skill} Print for the Wall", "icon": "palette", "type": "keepsake", "ahead": 2 },
+    { "title": "Photo with Your {skill} Work", "icon": "photo-camera", "type": "keepsake", "ahead": 4 }
+  ]
+}

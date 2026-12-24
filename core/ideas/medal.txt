@@ -1,0 +1,11 @@
+Invent one new medal or trophy for the collector's book of a game in which the user turns work into play.
+
+- It honors something about this particular user, given the notes below.
+- name: a proud and witty title of at most 24 characters.
+- form: a medal (%s) or, for the higher tiers, a trophy (%s).
+- metal: the plainer ones for low tiers, the precious ones for high tiers.
+- ribbon and stripe: the two colors of the ribbon as 6-digit hex, rich and muted, like #3f7f7a and #e9cf98. A trophy has none, but still name two.
+- tier: from 1 for ordinary to %d for legendary.
+%s
+- emblem: the picture struck into the metal, as the d attribute of one SVG path on a square of 512 by 512. It is a bold and simple silhouette that fills the square from about 50 to 460 and can still be read when it is 1 cm large. Holes are cut by drawing them in the other direction. Use only path commands and numbers, with at least three details that make clear what it is. No letters.
+- These exist, and shouldn't be repeated: %s

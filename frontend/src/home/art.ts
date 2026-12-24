@@ -14,6 +14,24 @@ const pictures = new Map<string, Promise<Picture>>();
 
 export const urlOf = (name: string): string => `/art/${name}.webp`;
 
+/** Whether the agent drew it. Those are shapes with a filter over them, which are slow to paint again and again. */
+const isDrawing = (name: string): boolean => /^(medal-)?(my|idea)-/.test(name);
+
+/** Paints a drawing once and for all. */
+async function flatten(image: HTMLImageElement): Promise<string> {
+  const canvas = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+  canvas.getContext('2d')!.drawImage(image, 0, 0);
+  return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/png' }));
+}
+
+/** Puts a picture into an image. */
+export const depict =
+  (name: string) =>
+  (node: HTMLImageElement): void => {
+    if (!isDrawing(name)) node.src = urlOf(name);
+    else load(name).then(({ url }) => (node.src = url), () => {});
+  };
+
 /** Loads a picture and prepares it for the screen, once. */
 export function load(name: string): Promise<Picture> {
   let picture = pictures.get(name);
@@ -22,7 +40,8 @@ export function load(name: string): Promise<Picture> {
       const image = new Image();
       image.src = urlOf(name);
       await image.decode();
-      return { url: image.src, width: image.naturalWidth / DENSITY, height: image.naturalHeight / DENSITY };
+      const url = isDrawing(name) ? await flatten(image) : image.src;
+      return { url, width: image.naturalWidth / DENSITY, height: image.naturalHeight / DENSITY };
     })();
     // One that failed may work the next time.
     picture.catch(() => pictures.delete(name));

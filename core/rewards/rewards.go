@@ -26,6 +26,8 @@ type Currency string
 const (
 	Coin Currency = "coin"
 	Gem  Currency = "gem"
+	// Pearl only ever shows up on what mastering a skill gave.
+	Pearl Currency = "pearl"
 )
 
 var (
@@ -56,11 +58,22 @@ type Reward struct {
 	CreatedAt   int64 `json:"createdAt"`
 }
 
-// Purchase is one thing bought, as it was at the time.
+// Origin is where something to redeem came from.
+type Origin string
+
+const (
+	FromMarket  Origin = "market"
+	FromChest   Origin = "chest"
+	FromMastery Origin = "mastery"
+)
+
+// Purchase is one thing bought, or won, as it was at the time.
 type Purchase struct {
 	Input
-	ID         int64  `json:"id"`
-	RewardID   int64  `json:"rewardId"`
+	ID     int64  `json:"id"`
+	Origin Origin `json:"origin"`
+	// RewardID is the reward on the market that it came from, if there was one.
+	RewardID   *int64 `json:"rewardId"`
 	BoughtAt   int64  `json:"boughtAt"`
 	RedeemedAt *int64 `json:"redeemedAt"`
 }
@@ -76,12 +89,22 @@ func New(db *store.Store, emit event.Emitter) *Service {
 }
 
 func (s *Service) List(ctx context.Context) ([]Reward, error) {
-	return query(ctx, s.db, `WHERE archived_at IS NULL ORDER BY price, id`)
+	return Market(ctx, s.db)
 }
 
 // Create adds a reward and locks it. If it looks like one that exists, it is refused unless the user is sure.
 func (s *Service) Create(ctx context.Context, in Input, sure bool) (Reward, error) {
-	return s.save(ctx, 0, in, sure, func(tx *sql.Tx, now int64) (id int64, err error) {
+	var made Reward
+	err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		made, err = Add(ctx, tx, in, sure, s.now().UnixMilli())
+		return err
+	})
+	return made, err
+}
+
+// Add is Create as part of a larger change.
+func Add(ctx context.Context, tx *sql.Tx, in Input, sure bool, now int64) (Reward, error) {
+	return save(ctx, tx, 0, in, sure, func(in Input) (id int64, err error) {
 		kind, target := in.kind()
 		err = tx.QueryRowContext(ctx, `
 			INSERT INTO rewards (title, icon, type, target, minutes, currency, price, created_at, changed_at)
@@ -93,16 +116,21 @@ func (s *Service) Create(ctx context.Context, in Input, sure bool) (Reward, erro
 
 // Update changes an unlocked reward and locks it again.
 func (s *Service) Update(ctx context.Context, id int64, in Input, sure bool) (Reward, error) {
-	return s.save(ctx, id, in, sure, func(tx *sql.Tx, now int64) (int64, error) {
-		if err := s.checkUnlocked(ctx, tx, id); err != nil {
-			return 0, err
-		}
-		kind, target := in.kind()
-		_, err := tx.ExecContext(ctx, `
-			UPDATE rewards SET title = ?, icon = ?, type = ?, target = ?, minutes = ?, currency = ?, price = ?, changed_at = ?
-			WHERE id = ?`, in.Title, in.Icon, kind, target, in.Minutes, in.Currency, in.Price, now, id)
-		return id, err
+	var changed Reward
+	err := s.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		changed, err = save(ctx, tx, id, in, sure, func(in Input) (int64, error) {
+			if err := s.checkUnlocked(ctx, tx, id); err != nil {
+				return 0, err
+			}
+			kind, target := in.kind()
+			_, err := tx.ExecContext(ctx, `
+				UPDATE rewards SET title = ?, icon = ?, type = ?, target = ?, minutes = ?, currency = ?, price = ?, changed_at = ?
+				WHERE id = ?`, in.Title, in.Icon, kind, target, in.Minutes, in.Currency, in.Price, s.now().UnixMilli(), id)
+			return id, err
+		})
+		return err
 	})
+	return changed, err
 }
 
 // Delete takes an unlocked reward off the market. What was bought from it stays bought.
@@ -140,18 +168,26 @@ func (s *Service) Buy(ctx context.Context, id int64) (Purchase, error) {
 			return nil, ErrFunds
 		}
 		now := s.now().UnixMilli()
-		bought = Purchase{Input: r.Input, RewardID: id, BoughtAt: now}
-		kind, target := r.kind()
-		err = tx.QueryRowContext(ctx, `
-			INSERT INTO purchases (reward_id, title, icon, type, target, minutes, currency, price, bought_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
-			id, r.Title, r.Icon, kind, target, r.Minutes, r.Currency, r.Price, now).Scan(&bought.ID)
-		if err != nil {
-			return nil, fmt.Errorf("record purchase: %w", err)
+		if bought, err = Hand(ctx, tx, FromMarket, &id, r.Input, now); err != nil {
+			return nil, err
 		}
 		return nil, ledger.Spend(ctx, tx, ledger.ForPurchase, bought.ID, string(r.Currency), r.Price, now)
 	})
 	return bought, err
+}
+
+// Hand gives the user something to redeem, as part of a larger change that sees to paying for it.
+func Hand(ctx context.Context, tx *sql.Tx, origin Origin, rewardID *int64, in Input, now int64) (Purchase, error) {
+	p := Purchase{Input: in, Origin: origin, RewardID: rewardID, BoughtAt: now}
+	kind, target := in.kind()
+	err := tx.QueryRowContext(ctx, `
+		INSERT INTO purchases (origin, reward_id, title, icon, type, target, minutes, currency, price, bought_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`,
+		origin, rewardID, in.Title, in.Icon, kind, target, in.Minutes, in.Currency, in.Price, now).Scan(&p.ID)
+	if err != nil {
+		return p, fmt.Errorf("record purchase: %w", err)
+	}
+	return p, nil
 }
 
 // Redeem uses up something that was bought.
@@ -181,36 +217,33 @@ func (s *Service) Purchases(ctx context.Context) ([]Purchase, error) {
 	return purchases(ctx, s.db, `ORDER BY bought_at DESC, id DESC`)
 }
 
-func (s *Service) save(ctx context.Context, id int64, in Input, sure bool, write func(*sql.Tx, int64) (int64, error)) (Reward, error) {
-	var saved Reward
+// save checks a reward against the rules and against every other one, and writes it.
+func save(ctx context.Context, tx *sql.Tx, id int64, in Input, sure bool, write func(Input) (int64, error)) (Reward, error) {
 	in.Title = strings.TrimSpace(in.Title)
-	if err := in.check(); err != nil {
-		return saved, err
+	if err := in.Check(); err != nil {
+		return Reward{}, err
 	}
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if err := checkUnique(ctx, tx, id, in); err != nil {
-			return err
-		}
-		if !sure {
-			found, err := similar(ctx, tx, id, in.Title)
-			if err != nil {
-				return err
-			}
-			if len(found) > 0 {
-				return fmt.Errorf("this looks a lot like %q", found[0].Title)
-			}
-		}
-		id, err := write(tx, s.now().UnixMilli())
+	if err := checkUnique(ctx, tx, id, in); err != nil {
+		return Reward{}, err
+	}
+	if !sure {
+		found, err := similar(ctx, tx, id, in.Title)
 		if err != nil {
-			return err
+			return Reward{}, err
 		}
-		saved, err = one(ctx, tx, id)
-		return err
-	})
-	return saved, err
+		if len(found) > 0 {
+			return Reward{}, fmt.Errorf("this looks a lot like %q", found[0].Title)
+		}
+	}
+	id, err := write(in)
+	if err != nil {
+		return Reward{}, err
+	}
+	return one(ctx, tx, id)
 }
 
-func (in Input) check() error {
+// Check tells what is wrong with a reward on its own.
+func (in Input) Check() error {
 	switch {
 	case in.Title == "":
 		return ErrTitle
@@ -283,6 +316,11 @@ func checkUnique(ctx context.Context, tx *sql.Tx, id int64, in Input) error {
 	return fmt.Errorf("%q already sells this time", title)
 }
 
+// Market lists what is for sale, as part of a larger change.
+func Market(ctx context.Context, q store.Querier) ([]Reward, error) {
+	return query(ctx, q, `WHERE archived_at IS NULL ORDER BY price, id`)
+}
+
 func similar(ctx context.Context, q store.Querier, id int64, title string) ([]Reward, error) {
 	all, err := query(ctx, q, `WHERE archived_at IS NULL AND id <> ? ORDER BY id`, id)
 	if err != nil {
@@ -290,7 +328,7 @@ func similar(ctx context.Context, q store.Querier, id int64, title string) ([]Re
 	}
 	found := []Reward{}
 	for _, r := range all {
-		if alike(title, r.Title) {
+		if Alike(title, r.Title) {
 			found = append(found, r)
 		}
 	}
@@ -330,7 +368,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]R
 
 func purchases(ctx context.Context, q store.Querier, where string, args ...any) ([]Purchase, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, reward_id, title, icon, minutes, currency, price, bought_at, redeemed_at FROM purchases `+where, args...)
+		`SELECT id, origin, reward_id, title, icon, minutes, currency, price, bought_at, redeemed_at FROM purchases `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read purchases: %w", err)
 	}
@@ -338,7 +376,7 @@ func purchases(ctx context.Context, q store.Querier, where string, args ...any) 
 	list := []Purchase{}
 	for rows.Next() {
 		var p Purchase
-		err := rows.Scan(&p.ID, &p.RewardID, &p.Title, &p.Icon, &p.Minutes, &p.Currency, &p.Price, &p.BoughtAt, &p.RedeemedAt)
+		err := rows.Scan(&p.ID, &p.Origin, &p.RewardID, &p.Title, &p.Icon, &p.Minutes, &p.Currency, &p.Price, &p.BoughtAt, &p.RedeemedAt)
 		if err != nil {
 			return nil, err
 		}

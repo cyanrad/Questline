@@ -50,7 +50,8 @@ type roomEntry struct {
 	Name string `json:"name"`
 }
 
-type furnitureEntry struct {
+// FurnitureEntry is a piece of furniture as a catalog lists it.
+type FurnitureEntry struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Room  string `json:"room"`
@@ -59,14 +60,15 @@ type furnitureEntry struct {
 	Needs *Need  `json:"needs"`
 	Glow  *Glow  `json:"glow"`
 	// Sky is the shape of an opening that shows the sky: "square" or "round".
-	Sky string `json:"sky"`
+	Sky string `json:"sky,omitempty"`
 	// Art is the picture to use when it isn't named after the key.
-	Art string `json:"art"`
+	Art string `json:"art,omitempty"`
 	// Until makes it leave once this many pieces were bought for its room.
-	Until int `json:"until"`
+	Until int `json:"until,omitempty"`
 }
 
-type medalEntry struct {
+// MedalEntry is a medal or a trophy as a catalog lists it.
+type MedalEntry struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Tier  int    `json:"tier"`
@@ -76,8 +78,8 @@ type medalEntry struct {
 // Catalog is everything there is to unlock.
 type Catalog struct {
 	Rooms     []roomEntry      `json:"rooms"`
-	Furniture []furnitureEntry `json:"furniture"`
-	Medals    []medalEntry     `json:"medals"`
+	Furniture []FurnitureEntry `json:"furniture"`
+	Medals    []MedalEntry     `json:"medals"`
 }
 
 var (
@@ -97,10 +99,13 @@ func Load(files fs.FS) (Catalog, error) {
 	if err := json.Unmarshal(raw, &c); err != nil {
 		return c, fmt.Errorf("read the catalog: %w", err)
 	}
-	return c, c.check(files)
+	return c, c.check(func(art string) bool {
+		_, err := fs.Stat(files, "art/"+art+".webp")
+		return err == nil
+	})
 }
 
-func (c Catalog) check(files fs.FS) error {
+func (c Catalog) check(hasArt func(name string) bool) error {
 	var problems []error
 	seen := map[string]bool{}
 	item := func(kind Kind, key, name string, tier int, needs *Need, art ...string) {
@@ -121,7 +126,7 @@ func (c Catalog) check(files fs.FS) error {
 			complain("can't be earned: %w", err)
 		}
 		for _, name := range art {
-			if _, err := fs.Stat(files, "art/"+name+".webp"); err != nil {
+			if !hasArt(name) {
 				complain("has no picture %s", name)
 			}
 		}
@@ -150,7 +155,7 @@ func (c Catalog) check(files fs.FS) error {
 	return errors.Join(problems...)
 }
 
-func (f furnitureEntry) art() string {
+func (f FurnitureEntry) art() string {
 	if f.Art != "" {
 		return f.Art
 	}

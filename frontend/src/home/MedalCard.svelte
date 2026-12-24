@@ -9,7 +9,7 @@
   import Currency from '../ui/Currency.svelte';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
   import PixelNumber from '../ui/PixelNumber.svelte';
-  import { urlOf } from './art.js';
+  import { depict } from './art.js';
   import { share } from './goal.js';
 
   let {
@@ -53,7 +53,7 @@
     {@attach holdable(() => ({ enabled: !medal.owned && met && affordable && !busy, onhold: () => buy(card), ontap: () => (medal.owned ? wear() : hint()) }))}
   >
     <i class="fill"></i>
-    <img src={urlOf(`medal-${medal.key}`)} alt="" draggable="false" loading="lazy" />
+    <img alt="" draggable="false" {@attach depict(`medal-${medal.key}`)} />
     <b>{medal.name}</b>
     <span class="foot">
       {#if medal.owned}
@@ -64,7 +64,7 @@
       {:else if hinting}
         <small>Hold to claim</small>
       {:else}
-        <span class="price"><Currency kind="pearl" size={11} /><PixelNumber value={medal.price} tone={affordable ? '#e4d8f2' : '#8a7a94'} still /></span>
+        <span class="price"><Currency kind="pearl" size={11} />{#if medal.was}<s>{medal.was}</s>{/if}<PixelNumber value={medal.price} tone={affordable ? '#e4d8f2' : '#8a7a94'} still /></span>
       {/if}
     </span>
     {#if medal.owned}<i class="foil"></i>{/if}
@@ -168,6 +168,11 @@
     align-items: center;
     gap: 6px;
     color: #e4d8f2;
+  }
+
+  s {
+    color: #a18fac;
+    font-size: 12px;
   }
 
   .fill {

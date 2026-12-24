@@ -66,6 +66,32 @@ const (
 	FirstRoomPrice = 25
 	RoomPriceStep  = 15
 
+	// Offers: how many there are of each kind, and how much cheaper they are, in percent.
+	DailyOffers   = 2
+	DailyPercent  = 25
+	WeeklyOffers  = 3
+	WeeklyPercent = 40
+
+	// A chest costs this many pearls. After ChestPity common ones in a row, the next is something better.
+	ChestPrice = 20
+	ChestPity  = 4
+
+	// A mastery reward has to be for a level that is still ahead, but not by more than this.
+	MasteryReach = 20
+
+	// What the agent may ask for a reward. Coins for time are per minute, and gems are roughly dollars.
+	MinCoinsPerMinute = 1
+	MaxCoinsPerMinute = 5
+	MinItemCoins      = 20
+	MaxItemCoins      = 3000
+	MinGems           = 5
+	MaxGems           = 1500
+	// How many suggestions it makes at once, and the share of furniture and medals that have to be earned.
+	IdeasAtOnce = 3
+	NeedPercent = 80
+	// The longest stretch of time that it may offer at once.
+	MaxRewardMinutes = 240
+
 	// A task counts as finished at night before NightEnds, and at dawn from then until DawnEnds.
 	NightEnds = 5
 	DawnEnds  = 8
@@ -78,6 +104,72 @@ var TierPrices = [...]int64{0, 5, 10, 15, 25, 40, 60}
 // TimerMinutes rounds what a timer shows to the nearest minute, which is what a finished task is paid for.
 func TimerMinutes(ms int64) int {
 	return int((ms + time.Minute.Milliseconds()/2) / time.Minute.Milliseconds())
+}
+
+// MasteryPrice returns the pearls it takes to claim what a skill gives at a level.
+func MasteryPrice(level int) int64 { return 3 + int64(level/2) }
+
+// Discounted takes a percentage off a price. Something is never free, and halves stay with the shop.
+func Discounted(price int64, percent int) int64 {
+	if percent <= 0 || price <= 0 {
+		return price
+	}
+	return max((price*int64(100-percent)+99)/100, 1)
+}
+
+// Rarity is how lucky something out of a chest is.
+type Rarity string
+
+const (
+	Common    Rarity = "common"
+	Rare      Rarity = "rare"
+	Epic      Rarity = "epic"
+	Legendary Rarity = "legendary"
+)
+
+// Rarities go from the most ordinary to the luckiest, with their share of all chests in percent.
+var Rarities = []struct {
+	Rarity Rarity
+	Share  int
+}{{Common, 60}, {Rare, 27}, {Epic, 10}, {Legendary, 3}}
+
+// RarityOfTier is how rare furniture and medals are.
+func RarityOfTier(tier int) Rarity {
+	switch {
+	case tier <= 2:
+		return Common
+	case tier == 3:
+		return Rare
+	case tier <= 5:
+		return Epic
+	}
+	return Legendary
+}
+
+// RarityOfCoins is how rare something from the coin market is.
+func RarityOfCoins(price int64) Rarity {
+	switch {
+	case price <= 100:
+		return Common
+	case price <= 400:
+		return Rare
+	case price <= 1500:
+		return Epic
+	}
+	return Legendary
+}
+
+// RarityOfPearls is how rare something else that costs pearls is.
+func RarityOfPearls(price int64) Rarity {
+	switch {
+	case price <= 10:
+		return Common
+	case price <= 30:
+		return Rare
+	case price <= 50:
+		return Epic
+	}
+	return Legendary
 }
 
 // SkillCost returns the pearls it takes to make another skill.

@@ -83,6 +83,10 @@ type Service struct {
 	db   *store.Store
 	emit event.Emitter
 	now  func() time.Time
+
+	// The last look at the clock, and when one was last written down. Only Beat uses them.
+	beat  *Beat
+	noted int64
 }
 
 func New(db *store.Store, emit event.Emitter) *Service {

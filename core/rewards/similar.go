@@ -14,8 +14,8 @@ var filler = map[string]bool{
 	"mins": true, "hour": true, "hours": true, "hr": true, "hrs": true, "day": true, "days": true,
 }
 
-// alike guesses whether two titles name the same thing: "Minecraft", "30 min of mine-craft" and "Minecaft" do.
-func alike(a, b string) bool {
+// Alike guesses whether two titles name the same thing: "Minecraft", "30 min of mine-craft" and "Minecaft" do.
+func Alike(a, b string) bool {
 	wa, wb := meaning(a), meaning(b)
 	if len(wa) == 0 || len(wb) == 0 {
 		return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))

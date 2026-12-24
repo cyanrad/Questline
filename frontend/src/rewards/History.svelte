@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Currency as Kind, game, type Purchase } from '../game.svelte.js';
+  import { Origin } from '../../bindings/questline/core/rewards/models.js';
+  import { game, type Purchase } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
   import Currency from '../ui/Currency.svelte';
   import Dialog from '../ui/Dialog.svelte';
@@ -8,7 +9,8 @@
 
   let { onclose }: { onclose: () => void } = $props();
 
-  const kindOf = (p: Purchase) => (p.currency === Kind.Gem ? 'gem' : 'coin');
+  // What came out of a chest was paid for with the chest.
+  const kindOf = (p: Purchase) => (p.origin === Origin.FromChest ? 'pearl' : (p.currency as 'coin' | 'gem' | 'pearl'));
   const day = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short' });
   const exact = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 </script>
@@ -22,7 +24,7 @@
         <span class="check" title={p.redeemedAt === null ? '' : `Used ${exact.format(p.redeemedAt)}`}>
           {#if p.redeemedAt !== null}<Icon name="check" size={13} />{/if}
         </span>
-        <span class="price"><Currency kind={kindOf(p)} size={11} />{p.price}</span>
+        <span class="price">{#if p.origin === Origin.FromChest}<Icon name="chest" size={13} />{:else}<Currency kind={kindOf(p)} size={11} />{p.price}{/if}</span>
         <time title={exact.format(p.boughtAt)}>{day.format(p.boughtAt)}</time>
       </li>
     {:else}

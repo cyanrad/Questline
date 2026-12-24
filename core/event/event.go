@@ -6,6 +6,8 @@ import "questline/core/config"
 const (
 	Balances = "balances"
 	Awarded  = "awarded"
+	Timers   = "timers" // Running timers skipped some time.
+	Ideas    = "ideas"  // The agent started, finished or gave up.
 )
 
 // Emitter delivers an event. Implementations must not block.

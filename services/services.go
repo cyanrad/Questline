@@ -5,9 +5,13 @@ import (
 	"context"
 
 	"questline/core"
+	"questline/core/agent"
+	"questline/core/chests"
 	"questline/core/event"
 	"questline/core/home"
+	"questline/core/ideas"
 	"questline/core/ledger"
+	"questline/core/mastery"
 	"questline/core/projects"
 	"questline/core/rewards"
 	"questline/core/tags"
@@ -20,6 +24,8 @@ func init() {
 	// Registering the payload types gives the frontend typed events.
 	application.RegisterEvent[ledger.Balances](event.Balances)
 	application.RegisterEvent[event.Award](event.Awarded)
+	application.RegisterEvent[int64](event.Timers)
+	application.RegisterEvent[ideas.State](event.Ideas)
 }
 
 // All returns every service for application.Options.
@@ -30,6 +36,9 @@ func All(c *core.Core) []application.Service {
 		application.NewService(&Tags{c}),
 		application.NewService(&Rewards{c}),
 		application.NewService(&Home{c}),
+		application.NewService(&Mastery{c}),
+		application.NewService(&Chests{c}),
+		application.NewService(&Ideas{c}),
 		application.NewService(&Player{c}),
 	}
 }
@@ -159,7 +168,7 @@ func (s *Rewards) Redeem(ctx context.Context, purchaseID int64) (rewards.Purchas
 
 type Home struct{ core *core.Core }
 
-func (s *Home) State(ctx context.Context) (home.State, error) { return s.core.Home.State(ctx) }
+func (s *Home) State(ctx context.Context) (home.State, error) { return s.core.HomeState(ctx) }
 
 func (s *Home) Buy(ctx context.Context, kind home.Kind, key string) (home.State, error) {
 	return s.core.Home.Buy(ctx, kind, key)
@@ -182,6 +191,65 @@ func (s *Home) UseTheme(ctx context.Context, theme string) (home.State, error) {
 // Explore pays to start a hobby or a side project.
 func (s *Home) Explore(ctx context.Context, kind home.PursuitKind, name string, vertical projects.Vertical) (home.State, error) {
 	return s.core.Home.Explore(ctx, kind, name, vertical)
+}
+
+// Mastery is what a skill gives back at a level.
+type Mastery struct{ core *core.Core }
+
+func (s *Mastery) List(ctx context.Context) ([]mastery.Reward, error) {
+	return s.core.Mastery.List(ctx)
+}
+
+func (s *Mastery) Claim(ctx context.Context, id int64) (rewards.Purchase, error) {
+	return s.core.Mastery.Claim(ctx, id)
+}
+
+func (s *Mastery) Remove(ctx context.Context, id int64) error { return s.core.Mastery.Remove(ctx, id) }
+
+type Chests struct{ core *core.Core }
+
+func (s *Chests) State(ctx context.Context) (chests.State, error) { return s.core.Chests.State(ctx) }
+
+// Open pays for a chest and returns what is in it.
+func (s *Chests) Open(ctx context.Context) (chests.Prize, error) { return s.core.Chests.Open(ctx) }
+
+// Ideas is the agent that suggests new things.
+type Ideas struct{ core *core.Core }
+
+func (s *Ideas) State(ctx context.Context) (ideas.State, error) { return s.core.Ideas.State(ctx) }
+
+// Ask starts to look for ideas. They arrive with an event.
+func (s *Ideas) Ask(ctx context.Context, ask ideas.Ask) (ideas.State, error) {
+	return s.core.Ideas.Ask(ctx, ask)
+}
+
+func (s *Ideas) Stop() { s.core.Ideas.Stop() }
+
+func (s *Ideas) Approve(ctx context.Context, id int64) (ideas.State, error) {
+	return s.core.Ideas.Approve(ctx, id)
+}
+
+func (s *Ideas) Dismiss(ctx context.Context, id int64) (ideas.State, error) {
+	return s.core.Ideas.Dismiss(ctx, id)
+}
+
+func (s *Ideas) Providers(ctx context.Context) ([]agent.Status, error) {
+	return s.core.Agent.Status(ctx)
+}
+
+func (s *Ideas) Choose(ctx context.Context, provider agent.Provider) ([]agent.Status, error) {
+	if err := s.core.Agent.Choose(ctx, provider); err != nil {
+		return nil, err
+	}
+	return s.core.Agent.Status(ctx)
+}
+
+// SaveKey puts an API key into the system's keychain. An empty one removes it. It can't be read back.
+func (s *Ideas) SaveKey(ctx context.Context, provider agent.Provider, key string) ([]agent.Status, error) {
+	if err := s.core.Agent.SaveKey(provider, key); err != nil {
+		return nil, err
+	}
+	return s.core.Agent.Status(ctx)
 }
 
 // Player covers what belongs to the user rather than to any one page.

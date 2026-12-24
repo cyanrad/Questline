@@ -30,6 +30,8 @@ const (
 	ForUnlock   Source = "unlock"
 	ForPursuit  Source = "pursuit"
 	ForSkill    Source = "skill"
+	ForChest    Source = "chest"
+	ForMastery  Source = "mastery"
 )
 
 type Balances struct {
@@ -438,16 +440,26 @@ func grant(ctx context.Context, tx *sql.Tx, source string, id int64, part int, b
 // ErrPearls is what everything that costs pearls says when there are too few.
 var ErrPearls = errors.New("you don't have enough pearls yet")
 
+// ErrGems is the same for gems.
+var ErrGems = errors.New("you don't have enough gems yet")
+
 // SpendPearls is Spend with a readable refusal, for everything that costs pearls.
 func SpendPearls(ctx context.Context, tx *sql.Tx, source Source, id int64, price, now int64) error {
+	return SpendPearlsAndGems(ctx, tx, source, id, price, 0, now)
+}
+
+// SpendPearlsAndGems takes both at once, or neither.
+func SpendPearlsAndGems(ctx context.Context, tx *sql.Tx, source Source, id int64, pearls, gems, now int64) error {
 	b, err := ReadBalances(ctx, tx)
-	if err != nil {
+	switch {
+	case err != nil:
 		return err
-	}
-	if b.Pearls < price {
+	case b.Pearls < pearls:
 		return ErrPearls
+	case b.Gems < gems:
+		return ErrGems
 	}
-	return Spend(ctx, tx, source, id, "pearl", price, now)
+	return grant(ctx, tx, string(source), id, 0, struct{}{}, []entry{{currency: "pearl", amount: -pearls}, {currency: "gem", amount: -gems}}, now)
 }
 
 // Spend takes the price of something bought. The database refuses to let it take a balance below zero.

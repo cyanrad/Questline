@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Currency as Kind, game, type Purchase } from '../game.svelte.js';
+  import { game, type Purchase } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
   import IconButton from '../ui/IconButton.svelte';
@@ -74,7 +74,7 @@
       type="button"
       class="slot well"
       data-slot={stack.key}
-      style:--tone="var(--{stack.item.currency === Kind.Gem ? 'gem' : 'coin'})"
+      style:--tone="var(--{stack.item.currency})"
       aria-label="Hold to use {stack.item.title}, {stack.count} left"
       {@attach holdable(() => ({ enabled: stack.count > 0, onhold: () => redeem(stack), ontap: () => tap(stack) }))}
     >

@@ -1,18 +1,22 @@
 import { Events } from '@wailsio/runtime';
+import { SvelteSet } from 'svelte/reactivity';
 import type { Award } from '../bindings/questline/core/event/models.js';
 import { Kind as UnlockKind, PursuitKind, type State as HomeState } from '../bindings/questline/core/home/models.js';
+import { Kind as IdeaKind, type Ask, type Idea, type State as IdeaState } from '../bindings/questline/core/ideas/models.js';
+import type { Prize, State as ChestState } from '../bindings/questline/core/chests/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
+import type { Reward as Mastery } from '../bindings/questline/core/mastery/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
-import { Home, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
+import { Chests, Home, Ideas, Mastery as Masteries, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/services/index.js';
 import type { SortKey } from './lib/sort.js';
 import { elapsed, timerMinutes } from './lib/timer.js';
 
-export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
-export type { Award, Gain, Input, Move, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
+export { Currency, IdeaKind, ProjectStatus, Status, UnlockKind, Vertical };
+export type { Ask, Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
 export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
 
@@ -37,6 +41,15 @@ class Game {
   /** The levels each unfinished task would bring if it were finished next. */
   gains = $state<Record<string, Gain[] | null | undefined>>({});
   home = $state.raw<HomeState | null>(null);
+  /** What skills give back at a level, claimed or not. */
+  mastery = $state.raw<Mastery[]>([]);
+  chest = $state.raw<ChestState | null>(null);
+  /** What the agent came up with and what it is doing. */
+  ideas = $state.raw<IdeaState>({ ideas: [], busy: null, trouble: '', troubleKind: IdeaKind.$zero });
+  /** When it started, for showing how long it has been at it. */
+  askedAt = $state(0);
+  /** Pages on which something new is waiting. */
+  fresh = new SvelteSet<Page>();
   ui = $state<UI>({ theme: 'steel', layout: 'default', medal: '', sort: {}, hidden: [] });
   /** A theme being tried on before it is bought. */
   trying = $state<string | null>(null);
@@ -79,16 +92,32 @@ class Game {
         // Whatever moved a balance also moved ticket counts or skill levels.
         void this.attempt(() => this.#refresh());
       }),
+      // The computer slept, and the timers skipped it.
+      Events.On('timers', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
+      Events.On('ideas', ({ data }) => {
+        const known = new Set(this.ideas.ideas?.map((i) => i.id));
+        this.ideas = data;
+        for (const idea of data.ideas ?? []) {
+          const page = idea.kind === IdeaKind.Reward ? 'rewards' : 'home';
+          if (!known.has(idea.id) && this.page !== page) this.fresh.add(page);
+        }
+      }),
     ];
+    // Offers end at midnight, whether or not anything happens then.
+    const midnight = setInterval(() => {
+      if (this.home?.offers?.some((o) => o.endsAt <= Date.now())) void this.attempt(() => this.#refresh());
+    }, 20_000);
+    offs.push(() => clearInterval(midnight));
     void this.#load();
     return () => offs.forEach((off) => off());
   }
 
   async #load(): Promise<void> {
     await this.attempt(async () => {
-      const [balances, tasks, rewards, purchases] = await Promise.all([
-        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), this.#refresh(),
+      const [balances, tasks, rewards, purchases, ideas] = await Promise.all([
+        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.State(), this.#refresh(),
       ]);
+      this.ideas = ideas;
       this.rewards = rewards ?? [];
       this.purchases = purchases ?? [];
       this.balances = balances;
@@ -102,6 +131,10 @@ class Game {
     this.projects = projects ?? [];
     this.tags = tags ?? [];
     this.gains = gains ?? {};
+    // Reading the home draws the offers of the day, and those change what these cost.
+    const [mastery, chest] = await Promise.all([Masteries.List(), Chests.State()]);
+    this.mastery = mastery ?? [];
+    this.chest = chest;
     this.#settleIn(home);
   }
 
@@ -113,6 +146,7 @@ class Game {
     // Choosing the page you are already on goes back to its top.
     if (page === this.page) this.openProjectId = null;
     this.page = page;
+    this.fresh.delete(page);
   }
 
   /** The reward animation has reached the counters, so they can show the real balances. */
@@ -260,6 +294,44 @@ class Game {
   async redeem(purchase: Purchase): Promise<void> {
     const used = await Rewards.Redeem(purchase.id);
     this.purchases = this.purchases.map((p) => (p.id === used.id ? used : p));
+  }
+
+  async claim(reward: Mastery): Promise<Purchase> {
+    const purchase = await Masteries.Claim(reward.id);
+    this.purchases = [purchase, ...this.purchases];
+    return purchase;
+  }
+
+  async removeMastery(id: number): Promise<void> {
+    await Masteries.Remove(id);
+    this.mastery = this.mastery.filter((m) => m.id !== id);
+  }
+
+  /** Opens a chest. Whatever is in it is the user's from here on. */
+  async openChest(): Promise<Prize> {
+    const prize = await Chests.Open();
+    if (prize.purchase) this.purchases = [prize.purchase, ...this.purchases];
+    return prize;
+  }
+
+  async ask(ask: Ask): Promise<void> {
+    this.askedAt = Date.now();
+    this.ideas = await Ideas.Ask(ask);
+  }
+
+  async stopAsking(): Promise<void> {
+    await Ideas.Stop();
+  }
+
+  /** Makes an idea real, and shows it where it belongs. */
+  async approve(id: number): Promise<void> {
+    this.ideas = await Ideas.Approve(id);
+    const [rewards] = await Promise.all([Rewards.List(), this.#refresh()]);
+    this.rewards = rewards ?? [];
+  }
+
+  async dismiss(id: number): Promise<void> {
+    this.ideas = await Ideas.Dismiss(id);
   }
 
   #settleIn(state: HomeState): void {

@@ -2,7 +2,7 @@
   import { Window } from '@wailsio/runtime';
   import { onMount } from 'svelte';
   import { game, type Page } from '../game.svelte.js';
-  import { urlOf } from '../home/art.js';
+  import { depict } from '../home/art.js';
   import Currency from '../ui/Currency.svelte';
   import VerticalFilter from '../projects/VerticalFilter.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
@@ -43,13 +43,13 @@
 <header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
   <nav>
     {#each PAGES as { page, label } (page)}
-      <IconButton
+      <span class={{ fresh: game.fresh.has(page) }} data-tab={page}><IconButton
         icon={page === 'projects' ? 'project' : page}
         {label}
         lit={game.page === page}
         aria-current={game.page === page ? 'page' : undefined}
         onclick={() => game.go(page)}
-      />
+      /></span>
     {/each}
     {#if game.page === 'tasks' || (game.page === 'projects' && !game.openProject)}
       <span class="filter"><VerticalFilter /></span>
@@ -65,7 +65,7 @@
   </div>
   <div class="controls">
     {#if game.medal}
-      <img class="medal" src={urlOf(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
+      <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
@@ -117,6 +117,24 @@
 
   .filter {
     margin-left: 8px;
+  }
+
+  [data-tab] {
+    position: relative;
+  }
+
+  /* Something new is waiting there. */
+  .fresh::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    right: 3px;
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ember);
+    box-shadow: 0 0 6px var(--ember);
+    pointer-events: none;
   }
 
   /* Small windows need every pixel between the pages and the balances. */

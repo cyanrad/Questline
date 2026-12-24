@@ -2,7 +2,10 @@ package rewards
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
+	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -265,7 +268,7 @@ func TestDatabaseRejectsFreeMoneyAndRewrittenHistory(t *testing.T) {
 		"cheaper purchase": `UPDATE purchases SET price = 1`,
 		"longer purchase":  `UPDATE purchases SET minutes = 999, redeemed_at = 1`,
 		"delete purchase":  `DELETE FROM purchases`,
-		"replace purchase": `INSERT OR REPLACE INTO purchases SELECT id, reward_id, title, icon, type, target, 999, currency, price, bought_at, NULL FROM purchases`,
+		"replace purchase": `INSERT OR REPLACE INTO purchases SELECT id, origin, reward_id, title, icon, type, target, 999, currency, price, bought_at, NULL FROM purchases`,
 		"time, no minutes": `INSERT INTO rewards (title, icon, type, target, currency, price, created_at, changed_at) VALUES ('Z', 'i', 'time', 'Z', 'coin', 1, 0, unixepoch() * 1000)`,
 		"costs pearls":     `INSERT INTO rewards (title, icon, type, currency, price, created_at, changed_at) VALUES ('Z', 'i', 'item', 'pearl', 1, 0, unixepoch() * 1000)`,
 		"unredeem":         `UPDATE purchases SET redeemed_at = NULL`,
@@ -291,5 +294,21 @@ func TestValidation(t *testing.T) {
 		if _, err := f.Create(t.Context(), in, true); !errors.Is(err, want) {
 			t.Errorf("got %v, want %v", err, want)
 		}
+	}
+}
+
+func TestIcons(t *testing.T) {
+	source, err := os.ReadFile("../../frontend/src/rewards/icons.ts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, list, _ := strings.Cut(string(source), "REWARD_ICONS")
+	list, _, _ = strings.Cut(list, "\n};")
+	var names []string
+	for _, m := range regexp.MustCompile(`(?m)^  '([a-z0-9-]+)':`).FindAllStringSubmatch(list, -1) {
+		names = append(names, m[1])
+	}
+	if !slices.Equal(names, Icons) {
+		t.Errorf("the frontend has %v, and the core %v", names, Icons)
 	}
 }

@@ -34,7 +34,7 @@ func setup(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { db.Close() })
 	emit := func(string, any) {}
-	s, err := New(db, emit)
+	s, err := New(t.Context(), db, emit)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,8 @@ func TestCatalog(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, name := range files {
-		if key := strings.TrimSuffix(strings.TrimPrefix(name, "art/"), ".webp"); !shown[key] {
+		// The chest isn't in the catalog. The app shows it by itself.
+		if key := strings.TrimSuffix(strings.TrimPrefix(name, "art/"), ".webp"); !shown[key] && !strings.HasPrefix(key, "chest-") {
 			t.Errorf("nothing shows %s", key)
 		}
 	}

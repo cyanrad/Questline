@@ -1,0 +1,22 @@
+Invent and draw one new piece for a cozy storybook house in a game, as SVG shapes.
+
+The room: %s. %s
+
+What it is:
+- Something this particular user would love to own, given the notes below. It fits the room and makes it cozier.
+- name: at most 24 characters.
+- tier: from 1 for a small ordinary thing to %d for a magnificent showpiece. The drawing has to live up to it.
+%s
+- These stand in the room already, and shouldn't be repeated or covered: %s
+- on, x, y, z: where it stands. on is "floor", "wall" (the far wall), "ceiling" or "rug" (lies flat on the floor). x goes from 0 at the left to 1 at the right. y goes from 0 at the ceiling to 1 at the floor and only counts on the wall. z goes from 0 at the front of the room to 1 at the far wall and counts on the floor and the ceiling. Tall things go to the back, from 0.8 to 0.9.
+- light: on is true only if it gives off light, like a lamp or a fire. Then x and y are where on the picture the light comes from, each from 0 to 1, radius is from 40 to 120 cm, and color is a warm 6-digit hex. Otherwise on is false, the numbers are 0 and the color is "#ffcf7a".
+
+How the drawing works:
+- 1 unit is 1 cm in real life. x goes right, y goes down, 0,0 is the top left of the piece. Set width and height to the size of the piece, at most 220 by 220. Every shape stays inside, and the shapes fill that size up to the edges.
+- On the floor it stands on y = height. From the ceiling it hangs from y = 0, with its cord reaching up there. A rug is drawn from straight above, with height as its depth.
+- Seen exactly from the front at eye level, flat like cut paper. No perspective, no 3D angles.
+- Allowed elements: path, rect, circle, ellipse, polygon, polyline, line, g. Allowed attributes: d, x, y, width, height, rx, ry, cx, cy, r, points, x1, y1, x2, y2, fill, stroke, stroke-width, stroke-linecap, stroke-linejoin, transform, opacity. Colors are 6-digit hex. No gradients, no ids, no style, no text, no outlines around shapes, no shadow on the ground.
+- Layered cut paper: each part is drawn as a dark shape first (its color mixed 30 percent toward plum #2a1a2e), then the main color slightly smaller so that the dark shows on the right and bottom edge, then a thin light band (mixed 28 percent toward cream #ffedcf) along the top left. Light comes from the upper left.
+- Real furniture with believable proportions and many small telling details, like books, cups, plants, handles, cushions and patterns: 60 to 140 elements. Cozy, a little whimsical, never childish, never a face.
+- Good colors: rust #c0583a, mustard #e2ac48, teal #3f7f7a, plum #7d4b78, moss #4b8f5e, honey wood #b9783f, dark wood #7a4a30, cream #ffedcf, night blue #28315f, brass #d99a3d.
+- shapes is one string of SVG elements, without the svg tag around it.

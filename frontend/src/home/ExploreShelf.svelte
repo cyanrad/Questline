@@ -11,8 +11,9 @@
   let {
     pursuits,
     price,
+    was,
     start,
-  }: { pursuits: Pursuit[]; price: number; start: (kind: PursuitKind, name: string, vertical: Vertical, tile: HTMLElement) => Promise<boolean> } = $props();
+  }: { pursuits: Pursuit[]; price: number; was: number; start: (kind: PursuitKind, name: string, vertical: Vertical, tile: HTMLElement) => Promise<boolean> } = $props();
 
   let kind = $state(PursuitKind.Hobby);
   let name = $state('');
@@ -52,7 +53,7 @@
     <VerticalPicker value={vertical} onpick={(v) => (vertical = v)} />
   {/if}
 </div>
-<Tile name="Start it" hint="Hold to start" {price} ready={name.trim() !== ''} dim={name.trim() === ''} tone={chosen.tone} act={(tile) => void begin(tile)}>
+<Tile name="Start it" hint="Hold to start" {price} {was} ready={name.trim() !== ''} dim={name.trim() === ''} tone={chosen.tone} act={(tile) => void begin(tile)}>
   <span class="picture" style:color={chosen.tone}><Icon name={chosen.icon} size={36} /></span>
 </Tile>
 {#each pursuits.toReversed() as p (p.id)}

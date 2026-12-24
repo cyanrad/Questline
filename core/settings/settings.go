@@ -14,6 +14,9 @@ import (
 const (
 	keyUI        = "ui"
 	keyAutostart = "autostart"
+	keyAgent     = "agent"
+	// KeyBeat is when the app last looked at the clock.
+	KeyBeat = "beat"
 )
 
 // DefaultTheme is the one everybody starts with.
@@ -101,4 +104,15 @@ func set(ctx context.Context, q store.Querier, key string, value any) error {
 		return fmt.Errorf("save setting %s: %w", key, err)
 	}
 	return nil
+}
+
+// Agent returns the name of the provider that the user chose, or nothing.
+func Agent(ctx context.Context, q store.Querier) (string, error) {
+	name := ""
+	err := get(ctx, q, keyAgent, &name)
+	return name, err
+}
+
+func SaveAgent(ctx context.Context, q store.Querier, name string) error {
+	return set(ctx, q, keyAgent, name)
 }

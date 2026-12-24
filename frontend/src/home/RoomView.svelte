@@ -103,7 +103,7 @@
   }
 
   function onpointerdown(e: PointerEvent, piece: Furniture): void {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || !piece.owned) return;
     const at = local(e);
     const anchor = project(seen(), piece.place);
     grip = { piece, from: at, offset: { x: at.x - anchor.x, y: at.y - anchor.y } };
@@ -176,7 +176,7 @@
         {/if}
         <!-- svelte-ignore a11y_no_static_element_interactions -->
         <div
-          class={['piece', piece.place.on, { carried: carried?.key === piece.key }]}
+          class={['piece', piece.place.on, { carried: carried?.key === piece.key, idea: !piece.owned }]}
           data-piece={piece.key}
           style:width="{picture.width * unit}px"
           style:height="{picture.height * unit}px"
@@ -307,6 +307,15 @@
     cursor: grabbing;
   }
 
+  /* Only imagined so far. */
+  .idea {
+    cursor: default;
+  }
+
+  .idea img {
+    animation: imagined 2.4s ease-in-out infinite;
+  }
+
   img {
     position: relative;
     display: block;
@@ -334,6 +343,10 @@
 
   .piece.ceiling img {
     transform-origin: 50% 0;
+  }
+
+  @keyframes imagined {
+    50% { opacity: 0.62; }
   }
 
   .sky {

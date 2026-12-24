@@ -4,12 +4,14 @@
 </script>
 
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { cubicInOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import type { Furniture, Medal, PursuitKind, Room, State, Theme } from '../../bindings/questline/core/home/models.js';
-  import { UnlockKind, game, type Vertical } from '../game.svelte.js';
-  import { pay, sparks } from '../rewards/flights.js';
+  import type { Offer } from '../../bindings/questline/core/offers/models.js';
+  import { UnlockKind, game, type Mastery, type Prize, type Vertical } from '../game.svelte.js';
+  import RewardIcon from '../rewards/RewardIcon.svelte';
+  import { pay, sparks, toss } from '../rewards/flights.js';
   import { dress } from '../themes/dress.js';
   import Currency from '../ui/Currency.svelte';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
@@ -17,19 +19,27 @@
   import type { IconName } from '../ui/icons.js';
   import PixelNumber from '../ui/PixelNumber.svelte';
   import { arrive } from './arrive.js';
-  import { load, preload } from './art.js';
+  import { depict, load, preload } from './art.js';
   import Book from './Book.svelte';
+  import ChestShelf from './ChestShelf.svelte';
+  import ChestShow from './ChestShow.svelte';
   import { now } from './daylight.js';
   import ExploreShelf from './ExploreShelf.svelte';
   import FurnitureShelf from './FurnitureShelf.svelte';
   import { NARROWEST } from './geometry.js';
   import { label } from './label.svelte.js';
+  import MasteryShelf from './MasteryShelf.svelte';
+  import OffersShelf from './OffersShelf.svelte';
   import RoomView from './RoomView.svelte';
+  import Swatch from './Swatch.svelte';
   import ThemeShelf from './ThemeShelf.svelte';
 
-  type Shelf = 'furniture' | 'explore' | 'themes';
+  type Shelf = 'furniture' | 'mastery' | 'chest' | 'offers' | 'explore' | 'themes';
   const SHELVES: { shelf: Shelf; icon: IconName; name: string }[] = [
     { shelf: 'furniture', icon: 'furniture', name: 'Furniture' },
+    { shelf: 'mastery', icon: 'mastery', name: 'Mastery rewards' },
+    { shelf: 'chest', icon: 'chest', name: 'Mystery chest' },
+    { shelf: 'offers', icon: 'tag', name: 'Offers' },
     { shelf: 'explore', icon: 'explore', name: 'Explore' },
     { shelf: 'themes', icon: 'theme', name: 'Themes' },
   ];
@@ -42,11 +52,18 @@
   let way = $state(1);
   let shelf = $state<Shelf | null>(null);
   let reading = $state(false);
+  /** The medal that the book opens at. */
+  let bookmark = $state('');
   let light = $state.raw(now());
   let pointer = $state({ x: 0, y: 0 });
   /** While something is being unlocked, everything shown stays as it was before. */
   let busy = $state(false);
   let shown = $state.raw<State>(game.home!);
+  let shownMastery = $state.raw(game.mastery);
+  let shownChest = $state.raw(game.chest);
+  let won = $state.raw<{ prize: Prize; land: (from: DOMRect) => void } | null>(null);
+  /** The idea for a piece of furniture that is being tried in the room. */
+  let looking = $state<number | null>(null);
   /** The room whose lights are being switched on for the first time. */
   let opening = $state<string | null>(null);
   let view = $state<ReturnType<typeof RoomView>>();
@@ -54,7 +71,8 @@
   let hinting = $state(false);
 
   $effect(() => {
-    if (!busy && game.home) shown = game.home;
+    if (busy || !game.home) return;
+    [shown, shownMastery, shownChest] = [game.home, game.mastery, game.chest];
   });
 
   onMount(() => {
@@ -67,7 +85,17 @@
 
   const rooms = $derived(shown.rooms ?? []);
   const room = $derived(rooms[index]);
-  const standing = $derived((shown.furniture ?? []).filter((f) => f.room === room.key && f.owned));
+  const ideas = $derived(game.ideas.ideas ?? []);
+  const pieces = $derived(ideas.filter((i) => i.furniture?.room === room.key));
+  const imagined = $derived(pieces.find((i) => i.id === looking)?.furniture);
+  const standing = $derived([...(shown.furniture ?? []).filter((f) => f.room === room.key && f.owned), ...(imagined ? [imagined] : [])]);
+  // A new idea is tried right away if its shelf is open.
+  let known = new Set(untrack(() => ideas.map((i) => i.id)));
+  $effect(() => {
+    const fresh = pieces.find((i) => !known.has(i.id));
+    known = new Set(ideas.map((i) => i.id));
+    if (fresh && shelf === 'furniture') looking = fresh.id;
+  });
   const wanted = $derived((shown.furniture ?? []).filter((f) => f.room === room.key && !f.owned && !f.fixture));
   // The rooms next door are ready by the time anybody gets there.
   $effect(() => {
@@ -79,10 +107,14 @@
   const lift = $derived(shelf ? Math.max(dock - 60, 0) * 0.72 : 0);
 
   function go(to: number): void {
-    if (busy || to === index || to < 0 || to >= rooms.length) return;
+    if (!busy && to !== index && to >= 0 && to < rooms.length) walkTo(to);
+  }
+
+  function walkTo(to: number): void {
     way = Math.sign(to - index);
     index = lastRoom = to;
     label.current = null;
+    looking = null;
   }
 
   const walk = (_: Element, { from }: { from: number }) => ({
@@ -119,7 +151,7 @@
   }
 
   /** Buys something, pays for it in sight, and only then lets the home change. */
-  async function unlock(price: number, tile: HTMLElement, buy: () => Promise<void>, show: () => Promise<void>): Promise<boolean> {
+  async function unlock(price: number, tile: HTMLElement, buy: () => Promise<void>, show: () => Promise<void>, gems = 0): Promise<boolean> {
     if (busy) return false;
     busy = true;
     label.current = null;
@@ -127,9 +159,9 @@
     await game.attempt(async () => {
       await buy();
       bought = true;
-      await pay('pearl', price, tile);
+      await Promise.all([pay('pearl', price, tile), gems ? pay('gem', gems, tile) : null]);
       sparks(tile.getBoundingClientRect(), getComputedStyle(tile).getPropertyValue('--tone') || 'var(--pearl)');
-      shown = game.home!;
+      [shown, shownMastery, shownChest] = [game.home!, game.mastery, game.chest];
       await tick();
       await show();
     });
@@ -137,17 +169,83 @@
     return bought;
   }
 
+  async function moveIn(f: Furniture): Promise<void> {
+    // Its picture may take a frame or two to be stood up.
+    let element = view?.find(f.key);
+    for (let i = 0; i < 30 && !element; i++) {
+      await new Promise(requestAnimationFrame);
+      element = view?.find(f.key);
+    }
+    if (element) await arrive(element, f.place.on, main);
+  }
+
   function buyFurniture(f: Furniture, tile: HTMLElement): void {
     void load(f.art);
-    void unlock(f.price, tile, () => game.unlock(UnlockKind.KindFurniture, f.key), async () => {
-      // Its picture may take a frame or two to be stood up.
-      let element = view?.find(f.key);
-      for (let i = 0; i < 30 && !element; i++) {
-        await new Promise(requestAnimationFrame);
-        element = view?.find(f.key);
+    void unlock(f.price, tile, () => game.unlock(UnlockKind.KindFurniture, f.key), () => moveIn(f));
+  }
+
+  const rewardsTab = () => document.querySelector('[data-tab="rewards"]')!;
+
+  /** What can be redeemed goes to the hotbar, which is on another page. */
+  async function sendAway(picture: Element, from: DOMRect): Promise<void> {
+    await toss(picture, from, rewardsTab());
+    sparks(rewardsTab().getBoundingClientRect(), 'var(--pearl)', 9);
+    game.fresh.add('rewards');
+  }
+
+  function claim(m: Mastery, tile: HTMLElement): void {
+    const picture = tile.querySelector('.face svg')!;
+    const from = picture.getBoundingClientRect();
+    void unlock(m.pearls, tile, async () => void (await game.claim(m)), () => sendAway(picture, from), m.gems);
+  }
+
+  function openChest(tile: HTMLElement): void {
+    const price = shownChest!.price;
+    let prize: Prize;
+    void unlock(price, tile, async () => void (prize = await game.openChest()), async () => {
+      const piece = prize.kind === 'furniture' ? shown.furniture?.find((f) => f.key === prize.item) : undefined;
+      if (piece) void load(piece.art);
+      const from = await new Promise<DOMRect>((land) => (won = { prize, land }));
+      const picture = document.querySelector('.prize > *');
+      // It fades by itself while the prize is already on its way.
+      setTimeout(() => (won = null), 280);
+      if (prize.purchase && picture) await sendAway(picture, from);
+      if (piece) {
+        const to = rooms.findIndex((r) => r.key === piece.room);
+        if (to !== index) {
+          walkTo(to);
+          await new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : 640));
+        }
+        await moveIn(piece);
       }
-      if (element) await arrive(element, f.place.on, main);
+      if (prize.kind === 'medal') read(prize.item);
     });
+  }
+
+  /** How a prize is called and what it looks like. */
+  function prizeOf({ kind, item, purchase }: Prize): { name: string; art?: string; icon?: string; theme?: string } {
+    if (purchase) return { name: purchase.title, icon: purchase.icon };
+    const list: { key: string; name: string }[] | null = kind === 'furniture' ? shown.furniture : kind === 'medal' ? shown.medals : shown.themes;
+    const name = list?.find((t) => t.key === item)?.name ?? '';
+    if (kind === 'theme') return { name: `${name} theme`, theme: item };
+    return { name, art: kind === 'medal' ? `medal-${item}` : (shown.furniture?.find((f) => f.key === item)?.art ?? item) };
+  }
+
+  function read(medal = ''): void {
+    bookmark = medal;
+    reading = true;
+  }
+
+  /** Leads to where an offer is sold. */
+  function visit({ kind, item }: Offer): void {
+    if (kind === 'medal') read(item);
+    else if (kind === 'room') {
+      shelf = null;
+      go(rooms.findIndex((r) => r.key === item));
+    } else if (kind === 'furniture') {
+      shelf = 'furniture';
+      go(rooms.findIndex((r) => r.key === shown.furniture?.find((f) => f.key === item)?.room));
+    } else shelf = kind === 'theme' ? 'themes' : (kind as Shelf);
   }
 
   function buyRoom(r: Room, sign: HTMLElement): void {
@@ -236,7 +334,7 @@
                   <i class="fill"></i>
                   <b>{room.name}</b>
                   <span class="price">
-                    {#if hinting}Hold to move in{:else}<Currency kind="pearl" size={13} /><PixelNumber value={room.price} tone={affordable ? 'var(--pearl)' : 'var(--text-faint)'} still />{/if}
+                    {#if hinting}Hold to move in{:else}<Currency kind="pearl" size={13} />{#if room.was}<s>{room.was}</s>{/if}<PixelNumber value={room.price} tone={affordable ? 'var(--pearl)' : 'var(--text-faint)'} still />{/if}
                   </span>
                 </button>
               {/if}
@@ -260,9 +358,15 @@
       {#key shelf}
         <div class="shelf" {@attach sideways}>
           {#if shelf === 'furniture'}
-            <FurnitureShelf furniture={wanted} open={room.owned} buy={buyFurniture} />
+            <FurnitureShelf room={room.key} furniture={wanted} ideas={pieces} {looking} look={(id) => (looking = id)} open={room.owned} buy={buyFurniture} />
+          {:else if shelf === 'mastery'}
+            <MasteryShelf rewards={shownMastery} {claim} />
+          {:else if shelf === 'chest'}
+            {#if shownChest}<ChestShelf chest={shownChest} open={openChest} />{/if}
+          {:else if shelf === 'offers'}
+            <OffersShelf home={shown} mastery={shownMastery} chest={shownChest} {visit} />
           {:else if shelf === 'explore'}
-            <ExploreShelf pursuits={shown.pursuits ?? []} price={shown.explorePrice} {start} />
+            <ExploreShelf pursuits={shown.pursuits ?? []} price={shown.explorePrice} was={shown.exploreWas} {start} />
           {:else}
             <ThemeShelf themes={shown.themes ?? []} buy={buyTheme} />
           {/if}
@@ -273,7 +377,7 @@
       {#each SHELVES as s, i (s.shelf)}
         <IconButton icon={s.icon} label={s.name} lit={shelf === s.shelf} aria-expanded={shelf === s.shelf} onclick={() => (shelf = shelf === s.shelf ? null : s.shelf)} />
         {#if i === 0}
-          <IconButton icon="book" label="Medals" onclick={() => (reading = true)} />
+          <IconButton icon="book" label="Medals" onclick={() => read()} />
         {/if}
       {/each}
       <!-- The front of the house: a window for each room, lit where somebody lives. -->
@@ -299,8 +403,20 @@
   {/if}
 </main>
 
+{#if won}
+  {const prize = $derived(prizeOf(won.prize))}
+  <ChestShow rarity={won.prize.rarity} name={prize.name} onend={won.land}>
+    {#if prize.icon}
+      <RewardIcon name={prize.icon} size={190} />
+    {:else if prize.theme}
+      <span class="look"><Swatch theme={prize.theme} /></span>
+    {:else if prize.art}
+      <img class="look" alt="" {@attach depict(prize.art)} />
+    {/if}
+  </ChestShow>
+{/if}
 {#if reading}
-  <Book medals={shown.medals ?? []} worn={shown.ui.medal} {busy} buy={buyMedal} wear={(key) => void game.attempt(() => game.wear(key))} onclose={() => (reading = false)} />
+  <Book medals={shown.medals ?? []} {ideas} at={bookmark} worn={shown.ui.medal} {busy} buy={buyMedal} wear={(key) => void game.attempt(() => game.wear(key))} onclose={() => (reading = false)} />
 {/if}
 
 <style>
@@ -405,6 +521,10 @@
     font-weight: 500;
   }
 
+  s {
+    color: var(--text-faint);
+  }
+
   .way {
     position: absolute;
     top: 42%;
@@ -489,6 +609,16 @@
     padding: 10px 10px 4px;
     overflow-x: auto;
     animation: rise 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  }
+
+  img.look {
+    max-width: 60vw;
+    height: min(34vh, 260px);
+    object-fit: contain;
+  }
+
+  span.look {
+    scale: 1.7;
   }
 
   .label {

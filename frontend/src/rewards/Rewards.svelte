@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { flip } from 'svelte/animate';
-  import { Currency as Kind, game, type Purchase, type Reward } from '../game.svelte.js';
+  import { Currency as Kind, IdeaKind, game, type Purchase, type Reward } from '../game.svelte.js';
+  import Wand from '../ideas/Wand.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import { PointerEffects } from '../ui/pointer.js';
@@ -9,6 +10,7 @@
   import GrandPurchase from './GrandPurchase.svelte';
   import History from './History.svelte';
   import Hotbar from './Hotbar.svelte';
+  import IdeaCard from './IdeaCard.svelte';
   import RewardCard from './RewardCard.svelte';
   import RewardDialog from './RewardDialog.svelte';
 
@@ -21,6 +23,8 @@
   let hotbar: ReturnType<typeof Hotbar>;
   let effects: PointerEffects | undefined;
   let history = $state(false);
+  /** The shelf on which the agent is being asked. */
+  let asking = $state<Record<string, boolean>>({});
   let arriving = $state<number | null>(null);
   let grand = $state<{ purchase: Purchase; land: (from: DOMRect) => void } | null>(null);
 
@@ -67,10 +71,18 @@
       {#each game.rewards.filter((r) => r.currency === shelf.kind) as reward (reward.id)}
         <div animate:flip={{ duration: 220 }}><RewardCard {reward} onbuy={buy} /></div>
       {/each}
-      <button type="button" class="new" title={shelf.label} aria-label={shelf.label} onclick={() => (game.editingReward = shelf.kind)}>
-        <Icon name="add" size={20} />
-        <Currency kind={shelf.name} size={15} />
-      </button>
+      {#each game.ideas.ideas ?? [] as idea (idea.id)}
+        {#if idea.reward?.currency === shelf.kind}<IdeaCard {idea} reward={idea.reward} />{/if}
+      {/each}
+      <div class={['new', { asking: asking[shelf.name] }]}>
+        {#if !asking[shelf.name]}
+          <button type="button" title={shelf.label} aria-label={shelf.label} onclick={() => (game.editingReward = shelf.kind)}>
+            <Icon name="add" size={20} />
+            <Currency kind={shelf.name} size={15} />
+          </button>
+        {/if}
+        <Wand ask={{ kind: IdeaKind.Reward, currency: shelf.kind }} label="Suggest rewards" bind:open={() => asking[shelf.name] ?? false, (on) => (asking[shelf.name] = on)} />
+      </div>
     </section>
   {/each}
 </main>
@@ -113,17 +125,34 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 14px;
     min-height: var(--row);
+    padding-bottom: calc(12 * var(--unit));
     border-radius: var(--radius-l);
     background: var(--well);
     border: 1px solid var(--edge);
     box-shadow: var(--shadow-well);
+  }
+
+  .new > button {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    width: 100%;
+    border-radius: inherit;
     color: var(--groove);
     transition: color var(--quick);
   }
 
-  .new:hover {
+  .new > button:hover {
     color: var(--text);
+  }
+
+  /* A wish takes some room to write down. */
+  .asking {
+    grid-column: span 2;
+    padding: 12px;
   }
 </style>

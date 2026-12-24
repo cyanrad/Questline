@@ -198,3 +198,33 @@ func TestTicketWeight(t *testing.T) {
 		}
 	}
 }
+
+func TestDiscounted(t *testing.T) {
+	for _, c := range []struct {
+		price   int64
+		percent int
+		want    int64
+	}{{20, 25, 15}, {5, 25, 4}, {15, 40, 9}, {1, 40, 1}, {10, 0, 10}, {0, 40, 0}} {
+		if got := Discounted(c.price, c.percent); got != c.want {
+			t.Errorf("%d%% off %d is %d, want %d", c.percent, c.price, got, c.want)
+		}
+	}
+}
+
+func TestRaritiesAddUp(t *testing.T) {
+	total := 0
+	for _, r := range Rarities {
+		total += r.Share
+	}
+	if total != 100 {
+		t.Errorf("the shares of the rarities add up to %d", total)
+	}
+}
+
+func TestMasteryPrice(t *testing.T) {
+	for level, want := range map[int]int64{1: 3, 5: 5, 10: 8, 50: 28} {
+		if got := MasteryPrice(level); got != want {
+			t.Errorf("MasteryPrice(%d) = %d, want %d", level, got, want)
+		}
+	}
+}

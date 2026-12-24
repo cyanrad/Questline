@@ -37,14 +37,8 @@ Boards on a floor run up and down.
 
 ## Asking a model for a picture
 
-Send two or three pictures from `core/home/art/` along as references, chosen from the same kind and the same room.
-Then ask for one thing at a time:
-
-> A single {name}, {short description}, seen straight from the front, in exactly the style of the reference pictures.
-> Flat cut-paper shapes in three to five close muted tones per color, slightly rough hand-cut edges, fine print speckles.
-> Light from the upper left, plum shadows, cream highlights.
-> No outline, no gradient, no text, no floor, no shadow on the ground, no other objects.
-> Transparent background.
+Models draw shapes rather than pixels, and the app paints them in this style.
+The words that are used for it are in `core/ideas/furniture.txt` and `core/ideas/medal.txt`, and `docs/agent.md` says how it works.
 
 ## The pictures that ship
 

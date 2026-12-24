@@ -137,6 +137,15 @@ func (r record) done(n *Need) (have, goal int) {
 	return min(r.counts[n.Metric], n.Goal), n.Goal
 }
 
+// goal is a need as the user sees it, with how far along they are.
+func (r record) goal(n *Need) *Goal {
+	if n == nil {
+		return nil
+	}
+	have, want := r.done(n)
+	return &Goal{Text: n.describe(), Have: have, Goal: want, Met: have >= want}
+}
+
 func readRecord(ctx context.Context, q store.Querier, zone *time.Location) (record, error) {
 	r := record{counts: map[Metric]int{}, bosses: map[config.Boss]int{}}
 	var coins, gems, projects int

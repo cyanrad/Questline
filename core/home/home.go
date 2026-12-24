@@ -10,11 +10,13 @@ import (
 	"io/fs"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"questline/core/config"
 	"questline/core/event"
 	"questline/core/ledger"
+	"questline/core/offers"
 	"questline/core/projects"
 	"questline/core/settings"
 	"questline/core/store"
@@ -28,6 +30,8 @@ const (
 	KindFurniture Kind = "furniture"
 	KindMedal     Kind = "medal"
 	KindTheme     Kind = "theme"
+	// KindExplore is only ever on offer. It is a permission, not a thing.
+	KindExplore Kind = "explore"
 )
 
 type PursuitKind string
@@ -53,10 +57,12 @@ type Goal struct {
 	Met  bool   `json:"met"`
 }
 
+// Was is the full price of something that is on offer, and 0 otherwise. It means the same everywhere.
 type Room struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Price int64  `json:"price"`
+	Was   int64  `json:"was"`
 	Owned bool   `json:"owned"`
 }
 
@@ -65,7 +71,9 @@ type Furniture struct {
 	Name  string `json:"name"`
 	Room  string `json:"room"`
 	Art   string `json:"art"`
+	Tier  int    `json:"tier"`
 	Price int64  `json:"price"`
+	Was   int64  `json:"was"`
 	Needs *Goal  `json:"needs"`
 	Owned bool   `json:"owned"`
 	// Fixture is true for what came with the room.
@@ -80,6 +88,7 @@ type Medal struct {
 	Name  string `json:"name"`
 	Tier  int    `json:"tier"`
 	Price int64  `json:"price"`
+	Was   int64  `json:"was"`
 	Needs *Goal  `json:"needs"`
 	Owned bool   `json:"owned"`
 }
@@ -88,6 +97,7 @@ type Theme struct {
 	Key   string `json:"key"`
 	Name  string `json:"name"`
 	Price int64  `json:"price"`
+	Was   int64  `json:"was"`
 	Owned bool   `json:"owned"`
 }
 
@@ -107,34 +117,45 @@ type State struct {
 	Themes       []Theme     `json:"themes"`
 	Pursuits     []Pursuit   `json:"pursuits"`
 	ExplorePrice int64       `json:"explorePrice"`
+	ExploreWas   int64       `json:"exploreWas"`
+	// Offers are what is cheaper today and this week, wherever it is sold.
+	Offers []offers.Offer `json:"offers"`
 	// SkillPrice is what another skill in the tree costs right now.
 	SkillPrice int64       `json:"skillPrice"`
 	UI         settings.UI `json:"ui"`
+
+	// done is what all the needs were measured against.
+	done record
 }
 
 type Service struct {
-	db      *store.Store
-	emit    event.Emitter
-	now     func() time.Time
-	zone    *time.Location
+	db   *store.Store
+	emit event.Emitter
+	now  func() time.Time
+	zone *time.Location
+
+	// The catalog grows when the user approves something new, which can happen while it is being read.
+	mu      sync.RWMutex
 	catalog Catalog
+	// drawn holds the pictures of approved things by name. The built-in ones are files.
+	drawn map[string]string
 }
 
-func New(db *store.Store, emit event.Emitter) (*Service, error) {
-	catalog, err := Load(builtin)
-	if err != nil {
-		return nil, err
-	}
-	return &Service{db: db, emit: emit, now: time.Now, zone: time.Local, catalog: catalog}, nil
+func New(ctx context.Context, db *store.Store, emit event.Emitter) (*Service, error) {
+	s := &Service{db: db, emit: emit, now: time.Now, zone: time.Local}
+	return s, s.Reload(ctx)
 }
 
-// Art holds the picture of everything in the catalog.
-func (s *Service) Art() fs.FS {
-	art, err := fs.Sub(builtin, "art")
-	if err != nil {
-		panic(err) // Only possible if "art" weren't a valid path.
+// Art returns a picture by its name, and what kind of file it is.
+func (s *Service) Art(name string) (picture []byte, mime string, ok bool) {
+	s.mu.RLock()
+	drawn, ok := s.drawn[name]
+	s.mu.RUnlock()
+	if ok {
+		return []byte(drawn), "image/svg+xml", true
 	}
-	return art
+	picture, err := fs.ReadFile(builtin, "art/"+name+".webp")
+	return picture, "image/webp", err == nil
 }
 
 func (s *Service) State(ctx context.Context) (State, error) { return s.read(ctx, s.db) }
@@ -151,6 +172,9 @@ func (s *Service) Buy(ctx context.Context, kind Kind, key string) (State, error)
 			`INSERT INTO unlocks (kind, item, price, bought_at) VALUES (?, ?, ?, ?) RETURNING id`, kind, key, price, now).Scan(&id)
 		if err != nil {
 			return fmt.Errorf("unlock: %w", err)
+		}
+		if err := offers.Take(ctx, tx, string(kind), key, s.now().In(s.zone)); err != nil {
+			return err
 		}
 		return ledger.SpendPearls(ctx, tx, ledger.ForUnlock, id, price, now)
 	})
@@ -226,6 +250,9 @@ func (s *Service) Explore(ctx context.Context, kind PursuitKind, name string, ve
 		if err != nil {
 			return fmt.Errorf("start pursuit: %w", err)
 		}
+		if err := offers.Take(ctx, tx, string(KindExplore), "", s.now().In(s.zone)); err != nil {
+			return err
+		}
 		return ledger.SpendPearls(ctx, tx, ledger.ForPursuit, id, state.ExplorePrice, now)
 	})
 }
@@ -291,7 +318,20 @@ func (s *State) offer(kind Kind, key string) (int64, error) {
 }
 
 func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
-	state := State{Rooms: []Room{}, Furniture: []Furniture{}, Medals: []Medal{}, Themes: []Theme{}, ExplorePrice: config.ExplorePrice}
+	state := State{Rooms: []Room{}, Furniture: []Furniture{}, Medals: []Medal{}, Themes: []Theme{}}
+	catalog := s.whole()
+	current, err := offers.Current(ctx, q, s.now().In(s.zone))
+	if err != nil {
+		return state, err
+	}
+	state.Offers = current
+	priced := func(kind Kind, key string, full int64) (price, was int64) {
+		if percent := offers.Percent(current, string(kind), key); percent > 0 && full > 0 {
+			return config.Discounted(full, percent), full
+		}
+		return full, 0
+	}
+	state.ExplorePrice, state.ExploreWas = priced(KindExplore, "", config.ExplorePrice)
 	owned, err := unlocked(ctx, q)
 	if err != nil {
 		return state, err
@@ -304,21 +344,21 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	// The first room in the catalog is where everybody starts.
 	rooms := 0
 	hasRoom := map[string]bool{}
-	for i, r := range s.catalog.Rooms {
+	for i, r := range catalog.Rooms {
 		if i == 0 || owned[unlock{KindRoom, r.Key}] {
 			hasRoom[r.Key] = true
 			rooms++
 		}
 	}
-	for _, r := range s.catalog.Rooms {
+	for _, r := range catalog.Rooms {
 		room := Room{Key: r.Key, Name: r.Name, Owned: hasRoom[r.Key]}
 		if !room.Owned {
-			room.Price = config.RoomPrice(rooms)
+			room.Price, room.Was = priced(KindRoom, r.Key, config.RoomPrice(rooms))
 		}
 		state.Rooms = append(state.Rooms, room)
 	}
 	bought := map[string]int{}
-	for _, f := range s.catalog.Furniture {
+	for _, f := range catalog.Furniture {
 		if owned[unlock{KindFurniture, f.Key}] {
 			bought[f.Room]++
 			done.counts[MetricFurniture]++
@@ -326,23 +366,18 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	}
 	done.counts[MetricRooms] = rooms
 
-	goal := func(n *Need) *Goal {
-		if n == nil {
-			return nil
-		}
-		have, want := done.done(n)
-		return &Goal{Text: n.describe(), Have: have, Goal: want, Met: have >= want}
-	}
+	state.done = done
 	spots, err := placements(ctx, q)
 	if err != nil {
 		return state, err
 	}
-	for _, f := range s.catalog.Furniture {
+	for _, f := range catalog.Furniture {
 		fixture := f.Tier == 0
 		piece := Furniture{
-			Key: f.Key, Name: f.Name, Room: f.Room, Art: f.art(), Price: config.TierPrices[f.Tier], Needs: goal(f.Needs),
+			Key: f.Key, Name: f.Name, Room: f.Room, Art: f.art(), Tier: f.Tier, Needs: done.goal(f.Needs),
 			Fixture: fixture, Owned: owned[unlock{KindFurniture, f.Key}] || fixture && hasRoom[f.Room], Place: f.Place, Glow: f.Glow, Sky: f.Sky,
 		}
+		piece.Price, piece.Was = priced(KindFurniture, f.Key, config.TierPrices[f.Tier])
 		if f.Until > 0 && bought[f.Room] >= f.Until {
 			continue
 		}
@@ -351,13 +386,15 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 		}
 		state.Furniture = append(state.Furniture, piece)
 	}
-	for _, m := range s.catalog.Medals {
-		state.Medals = append(state.Medals, Medal{
-			Key: m.Key, Name: m.Name, Tier: m.Tier, Price: config.TierPrices[m.Tier], Needs: goal(m.Needs), Owned: owned[unlock{KindMedal, m.Key}],
-		})
+	for _, m := range catalog.Medals {
+		medal := Medal{Key: m.Key, Name: m.Name, Tier: m.Tier, Needs: done.goal(m.Needs), Owned: owned[unlock{KindMedal, m.Key}]}
+		medal.Price, medal.Was = priced(KindMedal, m.Key, config.TierPrices[m.Tier])
+		state.Medals = append(state.Medals, medal)
 	}
 	for _, t := range themes {
-		state.Themes = append(state.Themes, Theme{Key: t.key, Name: t.name, Price: t.price, Owned: t.price == 0 || owned[unlock{KindTheme, t.key}]})
+		theme := Theme{Key: t.key, Name: t.name, Owned: t.price == 0 || owned[unlock{KindTheme, t.key}]}
+		theme.Price, theme.Was = priced(KindTheme, t.key, t.price)
+		state.Themes = append(state.Themes, theme)
 	}
 
 	if state.Pursuits, err = pursuits(ctx, q); err != nil {

@@ -12,6 +12,8 @@
     note,
     hint = 'Hold to unlock',
     price = null,
+    was = 0,
+    gems = 0,
     progress = null,
     tone = 'var(--pearl)',
     ready = true,
@@ -26,6 +28,10 @@
     note?: string;
     hint?: string;
     price?: number | null;
+    /** The full price, if it is on offer. */
+    was?: number;
+    /** What it costs on top of the pearls. */
+    gems?: number;
     /** How close it is to being for sale, from 0 to 1. Shown instead of a price. */
     progress?: number | null;
     tone?: string;
@@ -43,7 +49,7 @@
   let hinting = $state(false);
   let timer = 0;
 
-  const affordable = $derived(price === null || game.balances.pearls >= price);
+  const affordable = $derived(price === null || (game.balances.pearls >= price && game.balances.gems >= gems));
 
   function tap(): void {
     if (ontap) ontap(tile);
@@ -60,7 +66,7 @@
   bind:this={tile}
   style:--tone={tone}
   style:--hold="{HOLD_MS}ms"
-  aria-label="{hold ? `${hint}: ` : ''}{name}{price === null ? '' : `, ${price} pearls`}"
+  aria-label="{hold ? `${hint}: ` : ''}{name}{price === null ? '' : `, ${price} pearls${gems ? ` and ${gems} gems` : ''}`}"
   {@attach label.on(() => (hinting ? { text: hint } : { text: name, note }))}
   {@attach holdable(() => ({
     enabled: hold && ready && affordable,
@@ -74,7 +80,8 @@
     <span class="progress"><i style:transform="scaleX({progress})"></i></span>
   {:else if price !== null}
     <span class="price">
-      <Currency kind="pearl" size={11} /><PixelNumber value={price} tone={affordable ? 'var(--pearl)' : 'var(--text-faint)'} still />
+      <Currency kind="pearl" size={11} />{#if was}<s>{was}</s>{/if}<PixelNumber value={price} tone={game.balances.pearls >= price ? 'var(--pearl)' : 'var(--text-faint)'} still />
+      {#if gems}<Currency kind="gem" size={11} /><PixelNumber value={gems} tone={game.balances.gems >= gems ? 'var(--gem)' : 'var(--text-faint)'} still />{/if}
     </span>
   {/if}
 </button>
@@ -164,5 +171,10 @@
     align-items: center;
     gap: 6px;
     height: 16px;
+  }
+
+  s {
+    color: var(--text-faint);
+    font-size: 12px;
   }
 </style>
