@@ -188,9 +188,6 @@
     >
       <header>
         <span class="status" title={column.label}><StatusGlyph status={column.value} /></span>
-        {#if column.value === Status.Todo}
-          <IconButton icon="add" label="New task (Ctrl+N)" onclick={() => (game.editing = 'new')} />
-        {/if}
         <SortMenu value={column.sort} onchange={(key) => game.setSort(column.value, key)} />
       </header>
       <div class="cards">
