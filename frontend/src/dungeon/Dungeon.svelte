@@ -392,6 +392,13 @@
     pointer-events: none;
   }
 
+  /* Next to the lights there is no room for it. */
+  @media (max-width: 1000px) {
+    dl {
+      top: 92px;
+    }
+  }
+
   dl div {
     display: grid;
     grid-template-columns: 40px 1fr;
