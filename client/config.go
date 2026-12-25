@@ -11,11 +11,14 @@ import (
 	"github.com/zalando/go-keyring"
 )
 
-// Config is all that a client keeps on this computer: where the server is, and whether to start at login.
+// Config is all that a client keeps on this computer: where the server can be found, and whether to start at login.
 // Everything else is on the server.
 type Config struct {
-	Server    string `json:"server"`
-	Autostart bool   `json:"autostart"`
+	// Servers are the addresses to try, the preferred one first.
+	Servers   []string `json:"servers"`
+	Autostart bool     `json:"autostart"`
+	// Server is the one address from before there could be several.
+	Server string `json:"server,omitempty"`
 
 	path string
 }
@@ -32,6 +35,10 @@ func ReadConfig(folder string) (*Config, error) {
 	if err := json.Unmarshal(raw, c); err != nil {
 		return nil, fmt.Errorf("read the settings in %s: %w", c.path, err)
 	}
+	if len(c.Servers) == 0 && c.Server != "" {
+		c.Servers = []string{c.Server}
+	}
+	c.Server = ""
 	return c, nil
 }
 

@@ -9,7 +9,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -25,48 +27,99 @@ func NewConnection(c *Client, open func(url string) error) *Connection { return 
 
 func (n *Connection) State() State { return n.client.State() }
 
-// Connect changes to another server, once it turns out that there is one. The rest follows with events.
-func (n *Connection) Connect(ctx context.Context, address string) error {
+// Add puts another address at the end of the list. The rest follows with events.
+func (n *Connection) Add(ctx context.Context, address string) error {
 	list, err := addresses(address)
 	if err != nil {
 		return err
 	}
 	c := n.client
-	var trouble error
+	entry, trouble := "", error(nil)
 	for _, server := range list {
 		err := c.hello(ctx, server)
-		if err != nil && !errors.Is(err, errLogin) {
-			// What a server says is worth more than that another one isn't there.
-			var no refusal
-			if trouble == nil || errors.As(err, &no) {
-				trouble = err
+		if err == nil || errors.Is(err, errLogin) {
+			entry = server.String()
+			break
+		}
+		// What a server says is worth more than that another one isn't there.
+		var no refusal
+		if trouble == nil || errors.As(err, &no) {
+			trouble = err
+		}
+	}
+	return c.edit(func(servers []string) ([]string, error) {
+		if entry == "" {
+			// The one for home can't be reached from elsewhere, so with others in the list it is taken on trust.
+			if len(servers) == 0 || !errors.Is(trouble, errOffline) {
+				if errors.Is(trouble, errOffline) {
+					return nil, errOffline
+				}
+				return nil, trouble
 			}
-			continue
+			entry = strings.TrimRight(strings.TrimSpace(address), "/")
 		}
-		if err := c.move(server); err != nil {
-			return err
+		if slices.Contains(servers, entry) {
+			return servers, nil
 		}
-		c.set(Connecting, "")
-		c.restart()
-		return nil
-	}
-	if errors.Is(trouble, errOffline) {
-		return errOffline
-	}
-	return trouble
+		return append(servers, entry), nil
+	})
 }
 
-// move uses another server from now on.
-func (c *Client) move(server *url.URL) error {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	before := c.config.Server
-	c.config.Server = server.String()
-	if err := c.config.Save(); err != nil {
-		c.config.Server = before
+// Remove takes an address off the list, along with the login that only it used.
+func (n *Connection) Remove(address string) error {
+	c := n.client
+	var rest []string
+	err := c.edit(func(servers []string) ([]string, error) {
+		rest = slices.DeleteFunc(servers, func(s string) bool { return s == address })
+		return rest, nil
+	})
+	if err != nil {
 		return err
 	}
-	c.use(server)
+	host := func(entry string) string {
+		if list, err := addresses(entry); err == nil {
+			return list[0].Host
+		}
+		return ""
+	}
+	if gone := host(address); gone != "" && !slices.ContainsFunc(rest, func(s string) bool { return host(s) == gone }) {
+		return c.tokens.SetToken(gone, "")
+	}
+	return nil
+}
+
+// Raise moves an address one place up, which makes it preferred over the one there.
+func (n *Connection) Raise(address string) error {
+	return n.client.edit(func(servers []string) ([]string, error) {
+		if i := slices.Index(servers, address); i > 0 {
+			servers[i-1], servers[i] = servers[i], servers[i-1]
+		}
+		return servers, nil
+	})
+}
+
+// edit changes the list of addresses, saves it and connects anew.
+func (c *Client) edit(change func([]string) ([]string, error)) error {
+	c.mu.Lock()
+	before := c.config.Servers
+	after, err := change(slices.Clone(before))
+	if err == nil {
+		c.config.Servers = after
+		if err = c.config.Save(); err != nil {
+			c.config.Servers = before
+		}
+	}
+	if err != nil {
+		c.mu.Unlock()
+		return err
+	}
+	if len(after) == 0 {
+		c.server, c.token = nil, ""
+	}
+	status, message := c.state.Status, c.state.Message
+	c.mu.Unlock()
+	c.set(status, message) // The list is on screen right away.
+	c.restart()
 	return nil
 }
 
@@ -135,7 +188,7 @@ func (n *Connection) Login(ctx context.Context) error {
 			return err
 		}
 		c.mu.Lock()
-		if c.server == server {
+		if c.server != nil && c.server.Host == server.Host {
 			c.token = token
 		}
 		c.mu.Unlock()

@@ -1,18 +1,16 @@
 <script lang="ts">
-  import { untrack } from 'svelte';
   import { messageOf } from '../game.svelte.js';
   import IconButton from '../ui/IconButton.svelte';
   import { Status, connection } from './connection.svelte.js';
 
-  // The address of the server, how it is doing, and the login if there is one.
-  let { onconnected }: { onconnected?: () => void } = $props();
-
-  let address = $state(untrack(() => connection.state.server));
+  // The addresses of the server with the preferred one first, how the one in use is doing, and its login.
+  let address = $state('');
   let busy = $state<'connect' | 'login' | ''>('');
   let error = $state('');
 
   const link = $derived(connection.state);
-  const changed = $derived(address.trim() !== '' && address.trim() !== link.server);
+  const list = $derived(link.servers ?? []);
+  const typed = $derived(address.trim() !== '');
   const TONES: Record<string, string> = {
     [Status.Online]: 'var(--status-done)', [Status.Offline]: 'var(--status-blocked)', [Status.Refused]: 'var(--status-blocked)', [Status.Login]: 'var(--ember)', [Status.Connecting]: 'var(--status-todo)',
   };
@@ -20,14 +18,16 @@
     { [Status.Online]: 'Connected', [Status.Connecting]: 'Connecting', [Status.Login]: 'Cloudflare wants to know who you are' }[link.status as string] ?? messageOf(link.message),
   );
 
+  // An address typed without http or https is in use as either.
+  const used = (server: string): boolean => link.server === server || link.server.endsWith(`://${server}`);
+
   async function run(what: 'connect' | 'login', action: () => Promise<void>): Promise<void> {
     if (busy) return;
     busy = what;
     error = '';
     try {
       await action();
-      if (what === 'connect') address = connection.state.server || address;
-      onconnected?.();
+      if (what === 'connect') address = '';
     } catch (e) {
       error = messageOf(e);
     }
@@ -35,7 +35,7 @@
   }
 
   const connect = (): void => {
-    if (changed) void run('connect', () => connection.connect(address.trim()));
+    if (typed) void run('connect', () => connection.add(address.trim()));
     else void connection.retry();
   };
   const focus = (node: HTMLElement): void => node.focus();
@@ -47,9 +47,21 @@
     connect();
   }}
 >
+  {#if list.length}
+    <ul>
+      {#each list as server, i (server)}
+        <li class={{ used: used(server) }}>
+          <i style:--tone={used(server) ? TONES[link.status] : 'var(--line-strong)'}></i>
+          <span title={server}>{server}</span>
+          {#if i > 0}<IconButton icon="up" label="Prefer this one" disabled={!!busy} onclick={() => void run('connect', () => connection.raise(server))} />{/if}
+          <IconButton icon="close" label="Remove" tone="var(--danger)" disabled={!!busy} onclick={() => void run('connect', () => connection.remove(server))} />
+        </li>
+      {/each}
+    </ul>
+  {/if}
   <div class="well">
-    <input type="text" placeholder="Address of the server" aria-label="Address of the server" autocomplete="off" spellcheck="false" bind:value={address} {@attach focus} />
-    <IconButton icon={changed || !link.server ? 'right' : 'reset'} type="submit" label={changed || !link.server ? 'Connect' : 'Try again'} lit={changed} disabled={!!busy || address.trim() === ''} />
+    <input type="text" placeholder={list.length ? 'Another address' : 'Address of the server'} aria-label="Address of the server" autocomplete="off" spellcheck="false" bind:value={address} {@attach focus} />
+    <IconButton icon={typed || !list.length ? 'right' : 'reset'} type="submit" label={typed || !list.length ? 'Add' : 'Try again'} lit={typed} disabled={!!busy || (!typed && !list.length)} />
   </div>
   {#if error}
     <p class="error" role="alert">{error}</p>
@@ -67,6 +79,34 @@
   form {
     display: grid;
     gap: 13px;
+  }
+
+  ul {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 2px 5px 2px 11px;
+    color: var(--text-faint);
+  }
+
+  li.used {
+    color: var(--text);
+  }
+
+  li span {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .well {

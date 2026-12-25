@@ -5,9 +5,9 @@ import { forgetPictures } from '../home/art.js';
 
 export { Status };
 
-/** Where the server is and whether it answers. This is the only part that isn't on the server. */
+/** Where the server can be found and whether it answers. This is the only part that isn't on the server. */
 class Connection {
-  state = $state.raw<State>({ server: '', status: Status.Connecting, message: '', loggedIn: false });
+  state = $state.raw<State>({ server: '', servers: [], status: Status.Connecting, message: '', loggedIn: false });
   /** Goes up every time the server is reached, because whatever was announced in between was missed. */
   round = $state(0);
   /** Whether the settings are open. */
@@ -27,7 +27,9 @@ class Connection {
     if (state.status === Status.Online && before.status !== Status.Online) this.round++;
   }
 
-  connect = (address: string): Promise<void> => App.Connect(address);
+  add = (address: string): Promise<void> => App.Add(address);
+  remove = (address: string): Promise<void> => App.Remove(address);
+  raise = (address: string): Promise<void> => App.Raise(address);
   login = (): Promise<void> => App.Login();
   logout = (): Promise<void> => App.Logout();
   retry = (): Promise<void> => App.Retry();

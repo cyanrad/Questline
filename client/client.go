@@ -14,6 +14,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -53,9 +54,11 @@ const (
 
 // State is the connection as the user sees it.
 type State struct {
-	Server  string `json:"server"`
-	Status  Status `json:"status"`
-	Message string `json:"message"`
+	// Server is the address in use, out of all the Servers in the list.
+	Server  string   `json:"server"`
+	Servers []string `json:"servers"`
+	Status  Status   `json:"status"`
+	Message string   `json:"message"`
 	// LoggedIn tells whether there is a login that could be ended.
 	LoggedIn bool `json:"loggedIn"`
 }
@@ -94,28 +97,33 @@ type Client struct {
 	// change wakes up whoever waits before the next try.
 	change chan struct{}
 	awake  awake
+	// look is how often a preferred address is tried while another is in use.
+	look time.Duration
 }
 
 // New reads which server to use. Nothing is sent before Run.
 func New(config *Config, tokens Tokens, uptime func() (total, slept time.Duration), emit func(name string, data any)) *Client {
 	c := &Client{
-		config: config, tokens: tokens, emit: emit, id: rand.Text(), change: make(chan struct{}, 1), awake: awake{uptime: uptime},
+		config: config, tokens: tokens, emit: emit, id: rand.Text(), change: make(chan struct{}, 1), awake: awake{uptime: uptime}, look: lookAgain,
 		// A redirect is never followed blindly, because the login goes along with every request.
 		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
-	if list, err := addresses(config.Server); err == nil {
-		c.use(list[0])
-	}
-	c.state = State{Server: config.Server, Status: None}
-	if c.server != nil {
-		c.state.Status, c.state.LoggedIn = Connecting, c.token != ""
+	c.state = State{Servers: slices.Clone(config.Servers), Status: None}
+	if len(config.Servers) > 0 {
+		if list, err := addresses(config.Servers[0]); err == nil {
+			c.use(list[0])
+			c.state.Server, c.state.Status, c.state.LoggedIn = c.server.String(), Connecting, c.token != ""
+		}
 	}
 	return c
 }
 
 // use needs the lock, except in New.
 func (c *Client) use(server *url.URL) {
-	c.server, c.token = server, ""
+	if c.server == nil || c.server.String() != server.String() {
+		c.server = server
+	}
+	c.token = ""
 	if private(server) {
 		c.token = c.tokens.Token(server.Host)
 	}
@@ -131,12 +139,13 @@ func (c *Client) set(status Status, message string) {
 	c.mu.Lock()
 	before := c.state
 	c.state.Status, c.state.Message, c.state.LoggedIn = status, message, c.token != ""
+	c.state.Server, c.state.Servers = "", slices.Clone(c.config.Servers)
 	if c.server != nil {
 		c.state.Server = c.server.String()
 	}
 	after := c.state
 	c.mu.Unlock()
-	if after != before {
+	if after.Server != before.Server || after.Status != before.Status || after.Message != before.Message || after.LoggedIn != before.LoggedIn || !slices.Equal(after.Servers, before.Servers) {
 		c.emit(Event, after)
 	}
 }
@@ -157,25 +166,37 @@ func (c *Client) restart() {
 // Run keeps the connection until the context ends.
 func (c *Client) Run(ctx context.Context) {
 	go c.watchSleep(ctx)
-	wait := firstWait
+	wait, asked := firstWait, true
 	for ctx.Err() == nil {
 		c.mu.Lock()
-		server := c.server
+		entries := slices.Clone(c.config.Servers)
 		once, cancel := context.WithCancel(ctx)
 		c.again = cancel
 		c.mu.Unlock()
-		var err error = errNone
-		if server != nil {
-			if c.State().Status != Offline {
-				c.set(Connecting, "") // While it is gone, the screen says so instead of flickering.
-			}
-			err = c.listen(once, server, func() { wait = firstWait })
+		// While it is gone, or waits for somebody, the screen says so instead of flickering with every try.
+		if s := c.State().Status; len(entries) > 0 && s != Offline && (asked || s != Login && s != Refused) {
+			c.set(Connecting, "")
+		}
+		server, above, err := c.pick(once, entries)
+		c.mu.Lock()
+		if server != nil && once.Err() == nil {
+			c.use(server)
+		}
+		c.mu.Unlock()
+		if err == nil {
+			err = c.listen(once, server, func() {
+				wait = firstWait
+				if len(above) > 0 {
+					go c.prefer(once, above)
+				}
+			})
 		}
 		restarted := once.Err() != nil
 		cancel()
 		if ctx.Err() != nil {
 			return
 		}
+		asked = restarted
 		if restarted {
 			wait = firstWait
 			continue
@@ -188,7 +209,7 @@ func (c *Client) Run(ctx context.Context) {
 			pause = 0
 		case errors.Is(err, errLogin):
 			c.set(Login, "")
-			pause = 0
+			pause = longestWait // Another address may turn out to need none.
 		case errors.As(err, &no):
 			c.set(Refused, no.reason)
 			pause = longestWait // Whoever runs the server may be fixing it.
@@ -225,10 +246,14 @@ func (c *Client) request(ctx context.Context, server *url.URL, method, path stri
 	r.Header.Set(clientHeader, c.id)
 	c.mu.Lock()
 	token := ""
-	if c.server != nil && c.server.Host == server.Host && private(server) {
+	current := c.server != nil && c.server.Host == server.Host
+	if current && private(server) {
 		token = c.token
 	}
 	c.mu.Unlock()
+	if !current && private(server) {
+		token = c.tokens.Token(server.Host) // Each address has its own login.
+	}
 	if token != "" {
 		r.Header.Set("Cf-Access-Token", token)
 		r.AddCookie(&http.Cookie{Name: "CF_Authorization", Value: token})

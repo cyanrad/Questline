@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os/exec"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -40,6 +41,7 @@ type far struct {
 	mu      sync.Mutex
 	token   string
 	version int
+	down    bool
 	calls   []string
 	events  chan string
 	seen    http.Header
@@ -54,9 +56,13 @@ func newFar(t *testing.T) *far {
 
 func (f *far) serve(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
-	token, v := f.token, f.version
+	token, v, down := f.token, f.version, f.down
 	f.seen = r.Header.Clone()
 	f.mu.Unlock()
+	if down {
+		w.WriteHeader(http.StatusBadGateway)
+		return
+	}
 	if token != "" && r.Header.Get("Cf-Access-Token") != token {
 		http.Redirect(w, r, "https://team.cloudflareaccess.com/cdn-cgi/access/login/x", http.StatusFound)
 		return
@@ -112,7 +118,9 @@ func setup(t *testing.T, server string) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config.Server = server
+	if server != "" {
+		config.Servers = []string{server}
+	}
 	f := &fixture{T: t, keys: &tokens{kept: map[string]string{}}, config: config, heard: make(chan string, 200)}
 	f.Client = New(config, f.keys, func() (time.Duration, time.Duration) { return time.Hour, time.Minute }, func(name string, data any) {
 		raw, _ := json.Marshal(data)
@@ -220,11 +228,11 @@ func TestLoggingIn(t *testing.T) {
 	f.reach(None)
 	browser := make(chan string, 1)
 	c := NewConnection(f.Client, func(url string) error { browser <- url; return nil })
-	if err := c.Connect(t.Context(), server.URL+"/questline/"); err != nil {
+	if err := c.Add(t.Context(), server.URL+"/questline/"); err != nil {
 		t.Fatal(err)
 	}
 	f.reach(Login)
-	if again, err := ReadConfig(strings.TrimSuffix(f.config.path, "client.json")); err != nil || again.Server != server.URL+"/questline" {
+	if again, err := ReadConfig(strings.TrimSuffix(f.config.path, "client.json")); err != nil || !slices.Equal(again.Servers, []string{server.URL + "/questline"}) {
 		t.Errorf("it remembers %+v, %v", again, err)
 	}
 
@@ -309,12 +317,67 @@ func TestWhatElseCanBeThere(t *testing.T) {
 	for address, want := range map[string]string{
 		newer.URL: "newer", blog.URL: "no Questline server", elsewhere.URL: "somewhere else", "http://127.0.0.1:1": "can't be reached", "": "isn't an address", "ftp://x": "isn't an address", "a b": "isn't an address",
 	} {
-		if err := c.Connect(t.Context(), address); err == nil || !strings.Contains(err.Error(), want) {
+		if err := c.Add(t.Context(), address); err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("%q: %v, want something about %q", address, err, want)
 		}
 	}
-	if f.config.Server != "" {
-		t.Errorf("it moved to %s", f.config.Server)
+	if len(f.config.Servers) != 0 {
+		t.Errorf("it added %v", f.config.Servers)
+	}
+}
+
+func TestTheNextAddressTakesOver(t *testing.T) {
+	home, out := newFar(t), newFar(t)
+	f := setup(t, "")
+	f.look = 20 * time.Millisecond
+	c := NewConnection(f.Client, nil)
+	f.run()
+	for _, server := range []*far{home, out} {
+		if err := c.Add(t.Context(), server.URL); err != nil {
+			t.Fatal(err)
+		}
+	}
+	using := func(server *far) func() bool {
+		return func() bool { s := f.State(); return s.Status == Online && s.Server == server.URL }
+	}
+	f.until("the first one", using(home))
+	gone := func(down bool) {
+		home.mu.Lock()
+		home.down = down
+		home.mu.Unlock()
+	}
+	gone(true)
+	home.events <- "cut"
+	f.until("the second one", using(out))
+	gone(false)
+	f.until("the first one again", using(home))
+
+	if err := c.Raise(out.URL); err != nil {
+		t.Fatal(err)
+	}
+	f.until("the one now preferred", using(out))
+	if err := c.Remove(out.URL); err != nil {
+		t.Fatal(err)
+	}
+	f.until("the one that is left", using(home))
+	if err := c.Remove(home.URL); err != nil {
+		t.Fatal(err)
+	}
+	f.reach(None)
+	if s := f.State(); s.Server != "" || len(s.Servers) != 0 {
+		t.Errorf("left with %+v", s)
+	}
+}
+
+// An address that can't be reached now is kept, as long as there is another to get by with.
+func TestAddingOneThatIsAway(t *testing.T) {
+	server := newFar(t)
+	f := setup(t, server.URL)
+	if err := NewConnection(f.Client, nil).Add(t.Context(), "http://127.0.0.1:1/q/"); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{server.URL, "http://127.0.0.1:1/q"}; !slices.Equal(f.config.Servers, want) {
+		t.Errorf("got %v", f.config.Servers)
 	}
 }
 
