@@ -1,5 +1,5 @@
 import { Container, Graphics, Sprite, Texture, TilingSprite } from 'pixi.js';
-import type { Beam, Fire, Room, Wall } from '../data/rooms.ts';
+import { isLow, type Beam, type Fire, type Room, type Wall } from '../data/rooms.ts';
 import { clamp, clear, distance, type Rect, type Vec } from '../rules/geometry.ts';
 import type { World } from '../rules/world.ts';
 import { BEAM, SQUARE } from '../tuning.ts';
@@ -9,8 +9,8 @@ import type { Particles } from './particles.ts';
 import * as paint from './textures.ts';
 
 const EMBER = 0xff7a45;
-/** How much of the ground shows without any light: a little fire is in the sky above the streets, and none below. */
-const [SKY, CELLAR] = [0x3d302c, 0x1c1c22];
+/** How much of the ground shows without any light: a little fire is in the sky above the streets, and below it gets cold. */
+const DARK: Record<string, number> = { village: 0x3d302c, cellars: 0x1e1e25, caves: 0x1d2a32, depths: 0x261a1c };
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
 
 interface Light { at: Vec; size: number; strong: number; sprite: Sprite; turn: number }
@@ -60,7 +60,7 @@ export class Place {
 
   /** The light where the ground is dark. */
   dark(w: World): number {
-    return w.player.y > SQUARE * 50 ? CELLAR : w.room.places.hall ? SKY : 0x1e1e24;
+    return DARK[w.room.layers?.[w.layer].id ?? ''] ?? 0x1e1e24;
   }
 
   build(room: Room): void {
@@ -89,19 +89,21 @@ export class Place {
 
     const seams = new Graphics();
     const tops = new Container();
-    const baskets = new Container();
+    const low = new Container();
     const rims = new Graphics();
     for (const wall of room.walls) {
-      seams.rect(wall.x - 8, wall.y - 8, wall.w + 16, wall.h + 16);
+      // A round thing throws no square shadow.
+      if (!isLow(wall) || wall.looks === 'basket') seams.rect(wall.x - 8, wall.y - 8, wall.w + 16, wall.h + 16);
       const view = new Container();
-      if (wall.looks === 'basket') {
-        for (let y = 0; y < wall.h; y += SQUARE) for (let x = 0; x < wall.w; x += SQUARE) view.addChild(new Sprite({ texture: once('basket', ground.basket), position: { x: wall.x + x, y: wall.y + y } }));
+      if (isLow(wall)) {
+        const texture = wall.looks === 'basket' ? once('basket', ground.basket) : once(wall.looks, () => ground.thing(wall.looks as Parameters<typeof ground.thing>[0]));
+        for (let y = 0; y < wall.h; y += SQUARE) for (let x = 0; x < wall.w; x += SQUARE) view.addChild(new Sprite({ texture, position: { x: wall.x + x, y: wall.y + y } }));
       } else {
-        const top = new TilingSprite({ texture: wall.looks === 'house' ? once('roof', ground.roof) : once('bricks', paint.bricks), width: wall.w, height: wall.h, position: { x: wall.x, y: wall.y } });
+        const top = new TilingSprite({ texture: wall.looks === 'house' ? once('roof', ground.roof) : wall.looks === 'rock' ? once('cliff', ground.cliff) : once('bricks', paint.bricks), width: wall.w, height: wall.h, position: { x: wall.x, y: wall.y } });
         top.tilePosition.set(-wall.x, -wall.y);
         view.addChild(top);
       }
-      (wall.looks === 'basket' ? baskets : tops).addChild(view);
+      (isLow(wall) ? low : tops).addChild(view);
       this.#walls.set(wall, view);
       this.#patches.push({ view, area: wall });
     }
@@ -116,14 +118,18 @@ export class Place {
       g.fill(0xa1a1aa);
       if (own) this.#walls.get(own)!.addChild(g);
     }
-    const [low, high] = [new Container(), new Container()];
+    const [flames, high] = [new Container(), new Container()];
     const inBasket = (at: Vec): boolean => room.walls.some((b) => b.looks === 'basket' && at.x > b.x && at.x < b.x + b.w && at.y > b.y && at.y < b.y + b.h);
-    for (const at of room.torches) this.#torch(at, inBasket(at) ? low : high);
+    for (const at of room.torches) this.#torch(at, inBasket(at) ? flames : high);
+    for (const at of room.crystals ?? []) {
+      this.#light(at, 560, 0.55, 0x54c4c8);
+      high.addChild(new Sprite({ texture: once('crystal', ground.crystal), anchor: 0.5, scale: 0.85, position: { x: at.x, y: at.y } }));
+    }
     this.#gate = new Sprite({ texture: once('bars', ground.bars), anchor: 0.5, visible: false });
     if (room.gate) this.#gate.position.set(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h / 2);
     this.#edge = new Graphics();
     this.#edged = [];
-    this.ground.addChild(floors, things, this.stains, this.#fireLayer, this.#edge, seams, baskets, low);
+    this.ground.addChild(floors, things, this.stains, this.#fireLayer, this.#edge, seams, low, flames);
     this.tops.addChild(tops, rims, this.#gate, high);
 
     for (const b of room.beams) {

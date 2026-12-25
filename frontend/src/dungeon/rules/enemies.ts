@@ -1,5 +1,5 @@
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
-import { FIRE, GROUP, HOOK, NOISE, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
+import { FIRE, GROUP, HOOK, NOISE, ROUNDS, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
 import { TAU, angleTo, approach, clear, distance, inSlice, rad, turnBy, turnTo, type Vec } from './geometry.ts';
 import type { Hit } from './combat.ts';
 import { fadeThrust, hurtPlayer, push, type Part } from './player.ts';
@@ -46,6 +46,11 @@ export interface Enemy {
   hopRest: number;
   fled: boolean;
   home: Vec & { angle: number };
+  /** The points between which it walks to and fro, and at which it is. Home is always the next one. */
+  rounds: Vec[] | null;
+  leg: number;
+  /** How long it has rested there. */
+  rested: number;
   /** Seconds that it is still on fire. */
   burns: number;
   /** Seconds that it is stunned for. */
@@ -79,7 +84,7 @@ export function newEnemy(id: number, kind: EnemyKind, x: number, y: number, angl
   return {
     id, kind, x, y, px: x, py: y, radius: data.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle, health: data.health,
     mood: 'calm', doubt: 0, act: 'free', part: 'windup', t: 0, attack: data.attacks[0], landed: false, flinch: 0, steady: 0, turn: false, waited: 0,
-    rest: 0.1 + random() * 0.4, known: { x, y }, unseen: 0, hugged: 0, flee: 0, hopRest: 0, fled: false, home: { x, y, angle }, quirk: random(), burns: 0, via: null, viaFor: 0,
+    rest: 0.1 + random() * 0.4, known: { x, y }, unseen: 0, hugged: 0, flee: 0, hopRest: 0, fled: false, home: { x, y, angle }, rounds: null, leg: 0, rested: 0, quirk: random(), burns: 0, via: null, viaFor: 0,
     stunned: 0, noticed: false, marks: {}, stride: 0, group: 0,
   };
 }
@@ -242,9 +247,16 @@ function wander(w: World, e: Enemy): void {
     return;
   }
   if (distance(e, e.home) > 12) {
-    go(w, e, e.home, speed * 0.5);
+    // Those who walk together keep the same pace.
+    go(w, e, e.home, e.rounds ? Math.min(ROUNDS.pace, speed * 0.7) : speed * 0.5);
     face(e, Math.atan2(e.velocity.y, e.velocity.x));
+    e.rested = 0;
   } else {
+    if (e.rounds && (e.rested += STEP) > ROUNDS.rest) {
+      e.leg = (e.leg + 1) % (e.rounds.length * 2 - 2);
+      const to = e.rounds[Math.min(e.leg, e.rounds.length * 2 - 2 - e.leg)];
+      e.home = { ...to, angle: angleTo(e, to) };
+    }
     approach(e.velocity, 0, 0, speed * 9 * STEP);
     face(e, e.home.angle + Math.sin(w.time * 0.7 + e.quirk * TAU) * 0.6, 0.25);
   }

@@ -102,25 +102,66 @@ test('the grate only opens from below, and then stays open', () => {
   near(later.player.y, link(later).b.y, 30);
 });
 
+/** Two rooms with a passage between them. */
+const PASSAGE: Partial<Room> = {
+  walls: ([[-60, -60, 2360, 60], [-60, 0, 60, 600], [-60, 600, 1360, 60], [900, 0, 400, 210], [900, 390, 400, 210], [1240, 660, 60, 400], [1300, 1000, 1000, 60], [2200, 0, 60, 1000]] as const)
+    .map(([x, y, w, h]) => ({ x, y, w, h, looks: 'bricks' as const })),
+};
+
 test('enemies follow through doors, and whoever is left behind goes home', () => {
-  const w = new World({ ...buildVillage(5), enemies: [] }, 5);
+  const w = plain({ ...PASSAGE, start: { x: 860, y: 300 } });
   w.safe = true;
-  const { lane, market } = w.room.places;
-  Object.assign(w.player, { x: lane.x + lane.w - 40, y: lane.y + lane.h / 2 });
-  const e = w.add('goblin', lane.x + lane.w - 260, lane.y + lane.h / 2, 0);
+  const e = w.add('goblin', 640, 300, 0);
   run(w, 0.8);
   assert.equal(e.mood, 'hunting');
-  // Around the corner, into the way to the market and up into its corner.
+  // Through the passage, and around the corner behind it.
   const go = (x: number, y: number): void => {
     for (let i = 0; i < 9 / STEP && distance(w.player, { x, y }) > 8; i++) w.step({ ...still, move: { x: x - w.player.x, y: y - w.player.y } });
   };
-  go(market.x + 90, market.y + market.h / 2);
-  go(market.x + 60, market.y + 300);
+  go(1390, 300);
+  go(1360, 700);
   run(w, 3);
   assert.ok(distance(e, w.player) < 170, `it is ${Math.round(distance(e, w.player))} away`);
-  Object.assign(w.player, { x: w.room.places.hallyard.x + 200, y: w.room.places.hallyard.y + 400 });
+  Object.assign(w.player, { x: 5000, y: 300 });
   run(w, 0.3);
   assert.deepEqual([e.x, e.y, e.mood], [e.home.x, e.home.y, 'calm']);
+});
+
+test('those who walk their rounds stay together, and stop when they notice somebody', () => {
+  const rounds = (y: number) => [{ x: 500, y }, { x: 700, y }, { x: 1500, y }];
+  const w = plain({ ...PASSAGE, start: { x: 1400, y: 960 }, enemies: [{ kind: 'goblin', x: 500, y: 280, facing: 0, rounds: rounds(280) }, { kind: 'goblet', x: 500, y: 320, facing: 0, rounds: rounds(320) }] });
+  const [a, b] = w.enemies;
+  let [far, back] = [0, Infinity];
+  for (let i = 0; i < 45 / STEP; i++) {
+    w.step(still);
+    assert.ok(distance(a, b) < 90, `${distance(a, b)} apart`);
+    if (a.x > far) far = a.x;
+    else if (far > 1450) back = Math.min(back, a.x);
+  }
+  assert.ok(far > 1450 && back < 540, `${far} ${back}`);
+  Object.assign(w.player, { x: a.x + 150, y: 300 });
+  w.safe = true;
+  run(w, 2);
+  assert.equal(a.mood, 'hunting');
+});
+
+test('getting deeper gives a flask back, once for each layer', () => {
+  const w = new World({ ...buildVillage(6), enemies: [] }, 6);
+  const [first, second] = w.room.links.filter((l) => l.kind === 'stairs');
+  w.player.flasks = 1;
+  const take = (at: { x: number; y: number }): void => {
+    Object.assign(w.player, at);
+    w.press('interact');
+    run(w, 0.05);
+  };
+  take(first.a);
+  assert.equal(w.player.flasks, 2);
+  take(first.b);
+  take(first.a);
+  assert.equal(w.player.flasks, 2);
+  w.player.flasks = FLASK.count;
+  take(second.a);
+  assert.equal(w.player.flasks, FLASK.count, 'never more than there is room for');
 });
 
 /** In front of the hall, with the king alone. */
@@ -150,8 +191,9 @@ test('each attack of the king hits somebody who stands there, and a dash at the 
       run(w, KING.risesAgain + 0.1);
       const e = w.king!.enemy;
       const d = attack.from ? attack.from + 60 : attack.name === 'stomp' ? 80 : 105;
-      Object.assign(w.player, { x: 9660 - d, y: 750, health: 100, mercy: 0 });
-      Object.assign(e, { x: 9660, y: 750, angle: Math.PI, act: 'attack', attack, part: 'windup', t: 0, landed: false, velocity: { x: 0, y: 0 } });
+      const at = { x: w.king!.hall.x + 720, y: w.king!.hall.y + w.king!.hall.h / 2 };
+      Object.assign(w.player, { x: at.x - d, y: at.y, health: 100, mercy: 0 });
+      Object.assign(e, { ...at, angle: Math.PI, act: 'attack', attack, part: 'windup', t: 0, landed: false, velocity: { x: 0, y: 0 } });
       w.happenings = [];
       const until = attack.windup + (['charge', 'bench', 'rake'].includes(attack.name) ? (d - 60) / KING[attack.name === 'charge' ? 'charge' : attack.name === 'bench' ? 'bench' : 'ember'] : 0);
       run(w, until - 0.05);
@@ -235,7 +277,7 @@ test('running into a pillar leaves him open, and after half of his health nothin
   assert.equal(king.phase, 2);
   assert.equal(king.pillars.length, 0);
   assert.ok(!w.walls.includes(wall));
-  const burnt = (): number => w.fires.filter((f) => f.x >= king.hall.x).length;
+  const burnt = (): number => w.fires.filter((f) => f.x >= king.hall.x && f.y >= king.hall.y).length;
   assert.ok(burnt() > 80);
   Object.assign(king.enemy, { x: -9000 });
   run(w, 150);
@@ -243,13 +285,13 @@ test('running into a pillar leaves him open, and after half of his health nothin
   assert.ok(burnt() <= all * (1 - KING.free) + 1 && burnt() > all * 0.6, `${burnt()} of ${all}`);
 });
 
-test('everybody looks over a fire basket, but not over a wall, and both block the way', () => {
-  for (const looks of ['basket', 'bricks'] as const) {
+test('everybody looks over a fire basket or a barrel, but not over a wall, and both block the way', () => {
+  for (const looks of ['basket', 'barrel', 'bricks', 'rock'] as const) {
     const w = plain({ walls: [{ x: 640, y: 350, w: 60, h: 60, looks }] });
     w.safe = true;
     const e = w.add('goblin', 800, 380, Math.PI);
     w.step(still);
-    assert.equal(e.mood !== 'calm' || e.doubt > 0, looks === 'basket', looks);
+    assert.equal(e.mood !== 'calm' || e.doubt > 0, looks === 'basket' || looks === 'barrel', looks);
     run(w, 1, { ...still, move: { x: 1, y: 0 } });
     assert.ok(w.player.x < 640);
   }

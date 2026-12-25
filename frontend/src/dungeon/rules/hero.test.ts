@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ITEMS, ITEM_IDS, topOf } from '../data/items.ts';
 import { NODE_IDS, ROOT, ROOTS, beside, nodesOf } from '../data/nodes.ts';
-import { ENEMIES } from '../tuning.ts';
+import { ENEMIES, ORBS } from '../tuning.ts';
 import { PRACTICE } from '../data/rooms.ts';
 import type { ClassId } from '../data/abilities.ts';
 import { canOpen, close, closing, collect, find, forget, gainXP, kitOf, needed, newHero, open, orbFor, pointsLeft, raise, readHero, readyHero, turnInto, wear, xpOf } from './hero.ts';
@@ -37,8 +37,9 @@ test('the first levels take as long as they should', () => {
   const run = buildVillage(1).enemies.reduce((sum, e) => sum + xpOf(e.kind), ENEMIES.king.xp);
   const total = (level: number): number => Array.from({ length: level }, (_, i) => needed(i)).reduce((a, b) => a + b, 0);
   console.log(`a full clear gives ${run} XP: level 5 after ${(total(5) / run).toFixed(1)} of them, level 10 after ${(total(10) / run).toFixed(1)}, level 20 after ${(total(20) / run).toFixed(1)}`);
-  assert.ok(total(5) / run > 1.5 && total(5) / run < 3.5);
-  assert.ok(total(20) / run > 25 && total(20) / run < 45);
+  // A full clear is long, and the first levels come quickly.
+  assert.ok(total(5) / run > 0.8 && total(5) / run < 1.6);
+  assert.ok(total(20) / run > 13 && total(20) / run < 23);
 });
 
 test('orbs drop about as often as they should, and never by luck', () => {
@@ -47,10 +48,10 @@ test('orbs drop about as often as they should, and never by luck', () => {
   const dropped = Array.from({ length: 10 }, () => kinds.flatMap((kind) => collect(h, kind)));
   const count = (orb: number): number => dropped.flat().filter((o) => o === orb).length;
   console.log(`ten full runs drop ${count(1)} uncommon, ${count(2)} rare and ${count(3)} epic orbs`);
-  assert.ok(count(1) >= 8 && count(1) <= 13);
-  assert.ok(count(2) >= 2 && count(2) <= 3);
+  assert.ok(count(1) >= 18 && count(1) <= 26);
+  assert.ok(count(2) >= 4 && count(2) <= 6);
   assert.equal(count(3), 1);
-  assert.deepEqual(dropped.at(-1)!.at(-1), 3);
+  assert.deepEqual(dropped[ORBS.epic - 1].at(-1), 3);
   assert.equal(h.orbs[4], 0);
 });
 

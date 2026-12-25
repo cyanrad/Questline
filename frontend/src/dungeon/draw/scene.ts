@@ -211,8 +211,6 @@ export class Scene {
       size + before + 40 < half * 2 ? (size + 40 - before) / 2 : clamp(v, half - before, size + 40 - half);
     let [x, y] = [player.x + (aim.x / this.#scale) * 0.13, player.y + (aim.y / this.#scale) * 0.13];
     let slow = 9;
-    // The streets begin and end somewhere, and there is nothing to see behind that.
-    if (w.room.places.hall) x = within(x, halfW, w.room.width, 0);
     if (!w.room.places.hall) [x, y] = [within(x, halfW, w.room.width), within(y, halfH, w.room.height, BARS / this.#scale)];
     else if (w.king && (w.king.stage === 'rises' || w.king.stage === 'turns')) {
       // Everybody looks at the king.

@@ -2,14 +2,18 @@ import type { Rect, Vec } from '../rules/geometry.ts';
 import type { EnemyKind } from './enemies.ts';
 import type { Floor } from './village.ts';
 
-export interface Wall extends Rect { looks: 'bricks' | 'house' | 'basket' }
+/** The low ones block the way, but everybody looks over them. */
+export const LOW = ['basket', 'crates', 'grave', 'table', 'barrel', 'boulder', 'stump'] as const;
+export type Low = (typeof LOW)[number];
+export interface Wall extends Rect { looks: 'bricks' | 'house' | 'rock' | Low }
+export const isLow = (wall: Wall): boolean => (LOW as readonly string[]).includes(wall.looks);
 export interface Edge { x0: number; y0: number; x1: number; y1: number }
 export interface Patch extends Rect { floor: Floor }
 /** It burns for this many more seconds. */
 export interface Fire extends Rect { left: number; /** Only smoulders for this long. */ starts?: number; /** Made by the player, whom it doesn't hurt. */ mine?: boolean }
 /** Hangs by a thread until somebody comes close, and burns where it falls. */
 export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: number }
-/** Leads from one layer to the other. The hole only leads down, and the grate only opens from below. */
+/** Leads from one layer (a) to one below it (b). The hole only leads down, and the grate only opens from below. */
 export interface Link { kind: 'stairs' | 'hole' | 'grate'; a: Vec; b: Vec }
 
 export interface Room {
@@ -24,8 +28,12 @@ export interface Room {
   links: Link[];
   /** Fire baskets. */
   torches: Vec[];
+  /** What glows by itself in the caves. */
+  crystals?: Vec[];
   start: Vec;
-  enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number; group?: number }[];
+  enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number; group?: number; /** Where it walks to and fro. */ rounds?: Vec[] }[];
+  /** From the top down. */
+  layers?: { id: string; area: Rect }[];
   /** Where each part of a whole dungeon is. The king lives in the one called hall. */
   places: Record<string, Rect>;
   /** Falls shut behind whoever enters the hall. */

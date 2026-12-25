@@ -101,6 +101,9 @@ export const HIT_STOP = { slash: 0.04, finisher: 0.09, heavyKill: 0.12, hurt: 0.
 /** From how far away the player is heard. */
 export const NOISE = { sneak: 45, walk: 150, run: 300, dash: 180, hit: 230, throughWalls: 0.5, /** By how much this shrinks each second. */ fades: 500 };
 
+/** Those who walk to and fro: how fast, and how long they look around at each end. */
+export const ROUNDS = { pace: 78, rest: 1.6 };
+
 export const SENSES = {
   sight: 340,
   cone: 120,
@@ -397,5 +400,5 @@ export const LEVELS = { most: 100, first: 100, grows: 1.155 };
 export const ORBS = {
   worth: { goblet: 1, goblin: 4, ogre: 15, king: 0 },
   /** The uncommon and rare meters count what the dead were worth, and the epic one counts kings. */
-  uncommon: 120, rare: 480, epic: 10,
+  uncommon: 120, rare: 480, epic: 6,
 };

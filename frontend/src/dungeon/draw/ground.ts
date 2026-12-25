@@ -1,4 +1,5 @@
 import { CanvasSource, Texture } from 'pixi.js';
+import type { Low } from '../data/rooms.ts';
 import type { Floor } from '../data/village.ts';
 import { dice } from '../rules/geometry.ts';
 
@@ -126,11 +127,217 @@ export const roof = (): Texture => texture(240, 240, 2, (g) => {
   }
 });
 
+/** Ground without any stones laid on it: trodden flat, with pebbles and what else lies around. It has no seam. */
+function dirt(seed: number, color: (v: number) => string, light: number, pebbles: number, marks: (g: CanvasRenderingContext2D, next: () => number) => void): Texture {
+  return texture(TILE, TILE, 2, (g) => {
+    const next = dice(seed);
+    g.fillStyle = color(light);
+    g.fillRect(0, 0, TILE, TILE);
+    const all = (x: number, y: number, far: number, draw: (x: number, y: number) => void): void => {
+      for (const dx of [0, TILE, -TILE]) for (const dy of [0, TILE, -TILE]) if (x + dx > -far && x + dx < TILE + far && y + dy > -far && y + dy < TILE + far) draw(x + dx, y + dy);
+    };
+    // Large soft patches first, and then ever smaller and harder ones.
+    for (const [count, size, change, alpha] of [[60, 60, 16, 0.3], [240, 16, 18, 0.35], [pebbles, 3.4, 56, 0.9]] as const) {
+      for (let i = 0; i < count; i++) {
+        const [x, y, r, turn] = [next() * TILE, next() * TILE, size * (0.5 + next()), next() * 3];
+        const v = light + (next() - 0.42) * change;
+        all(x, y, r, (px, py) => {
+          g.globalAlpha = alpha;
+          if (size < 5) {
+            g.fillStyle = '#00000080';
+            g.beginPath();
+            g.ellipse(px + 0.6, py + 1.2, r, r * 0.75, turn, 0, TAU);
+            g.fill();
+          }
+          g.fillStyle = color(v);
+          g.beginPath();
+          g.ellipse(px, py, r, r * 0.72, turn, 0, TAU);
+          g.fill();
+        });
+      }
+    }
+    g.globalAlpha = 1;
+    marks(g, next);
+  });
+}
+
+const soil = (): Texture => dirt(41, (v) => `rgb(${v + 10} ${v} ${v - 14})`, 74, 170, (g, next) => {
+  // Blades of grass, most of them burned.
+  g.lineWidth = 1.3;
+  for (let i = 0; i < 130; i++) {
+    const [x, y] = [8 + next() * (TILE - 16), 12 + next() * (TILE - 20)];
+    g.strokeStyle = next() < 0.3 ? '#85824a' : '#3a2e22';
+    for (const lean of [-3, 0.5, 3.5]) {
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.3, y - 4, x + lean, y - 6 - next() * 3);
+      g.stroke();
+    }
+  }
+});
+
+const rock = (): Texture => dirt(53, (v) => `rgb(${v - 7} ${v + 1} ${v + 6})`, 72, 190, (g, next) => {
+  // Cracks that fork.
+  g.strokeStyle = '#0b0e11';
+  g.lineWidth = 1.4;
+  for (let i = 0; i < 16; i++) {
+    let [x, y, turn] = [40 + next() * (TILE - 80), 40 + next() * (TILE - 80), next() * TAU];
+    g.beginPath();
+    g.moveTo(x, y);
+    for (let k = 0; k < 5; k++) {
+      turn += next() * 1.6 - 0.8;
+      x += Math.cos(turn) * 9;
+      y += Math.sin(turn) * 9;
+      g.lineTo(x, y);
+    }
+    g.stroke();
+  }
+});
+
+/** The top of the rock around the caves, in broken plates. */
+export const cliff = (): Texture => texture(240, 240, 2, (g) => {
+  const next = dice(67);
+  g.fillStyle = '#0d1013';
+  g.fillRect(0, 0, 240, 240);
+  const [N, S] = [6, 40];
+  const jitter = Array.from({ length: N * N }, () => [next() * 24 - 12, next() * 24 - 12]);
+  const corner = (x: number, y: number): [number, number] => {
+    const [dx, dy] = jitter[(y % N) * N + (x % N)];
+    return [x * S + dx, y * S + dy];
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const v = 82 + next() * 30;
+    const points = [corner(x, y), corner(x + 1, y), corner(x + 1, y + 1), corner(x, y + 1)];
+    for (const dx of [0, 240, -240]) for (const dy of [0, 240, -240]) {
+      g.beginPath();
+      for (const [px, py] of points) g.lineTo(px + dx, py + dy);
+      g.closePath();
+      g.fillStyle = `rgb(${v - 8} ${v + 2} ${v + 8})`;
+      g.fill();
+      g.strokeStyle = '#0d1013';
+      g.lineWidth = 2.4;
+      g.stroke();
+      g.beginPath();
+      g.moveTo(points[3][0] + dx + 3, points[3][1] + dy - 4);
+      g.lineTo(points[0][0] + dx + 3, points[0][1] + dy + 3);
+      g.lineTo(points[1][0] + dx - 4, points[1][1] + dy + 3);
+      g.strokeStyle = '#ffffff1a';
+      g.lineWidth = 1.3;
+      g.stroke();
+    }
+  }
+});
+
+type Pen = CanvasRenderingContext2D;
+const disc = (g: Pen, x: number, y: number, r: number, color: string): void => {
+  g.fillStyle = color;
+  g.beginPath();
+  g.arc(x, y, r, 0, TAU);
+  g.fill();
+};
+const slab = (g: Pen, x: number, y: number, w: number, h: number, round: number, color: string): void => {
+  g.fillStyle = color;
+  g.beginPath();
+  g.roundRect(x, y, w, h, round);
+  g.fill();
+};
+
+/** What stands around and can be looked over. Each fills its square, for that is what it blocks. */
+const THINGS: Record<Exclude<Low, 'basket'>, (g: Pen) => void> = {
+  crates(g) {
+    slab(g, 2, 2, 56, 56, 3, '#5a4029');
+    for (let i = 0; i < 4; i++) slab(g, 5, 5 + i * 12.8, 50, 11.4, 1, i % 2 ? '#8a6440' : '#7d5a39');
+    slab(g, 5, 5, 7, 50, 1, '#a07850');
+    slab(g, 48, 5, 7, 50, 1, '#a07850');
+    for (const [x, y] of [[8.5, 9], [51.5, 9], [8.5, 51], [51.5, 51]]) disc(g, x, y, 1.6, '#2a1c10');
+  },
+  barrel(g) {
+    disc(g, 30, 30, 27, '#3b2a1b');
+    disc(g, 30, 30, 24.5, '#84603c');
+    g.save();
+    g.beginPath();
+    g.arc(30, 30, 21, 0, TAU);
+    g.clip();
+    for (let i = 0; i < 5; i++) slab(g, 9 + i * 8.6, 8, 7.4, 44, 0, i % 2 ? '#6d4e31' : '#76553a');
+    g.restore();
+    g.strokeStyle = '#8f8f99';
+    g.lineWidth = 2.4;
+    g.beginPath();
+    g.arc(30, 30, 25.5, 0, TAU);
+    g.stroke();
+    disc(g, 39, 24, 2.6, '#1a120b');
+  },
+  grave(g) {
+    slab(g, 7, 5, 46, 50, 6, '#2b2b31');
+    slab(g, 9, 6, 42, 46, 5, '#7c7c86');
+    slab(g, 12, 9, 36, 40, 3, '#686872');
+    g.fillStyle = '#34343b';
+    g.fillRect(27.5, 15, 5, 27);
+    g.fillRect(20, 22, 20, 5);
+  },
+  table(g) {
+    slab(g, 1, 8, 58, 44, 3, '#3d291a');
+    for (let i = 0; i < 4; i++) slab(g, 2.5, 9.5 + i * 10.4, 55, 9.4, 1, i % 2 ? '#855c39' : '#926741');
+    disc(g, 20, 24, 6, '#b9bac4');
+    disc(g, 20, 24, 4, '#6d6d78');
+    disc(g, 42, 36, 3.6, '#d0a25c');
+  },
+  boulder(g) {
+    const next = dice(3);
+    const shape = (size: number, dy: number, color: string): void => {
+      const roll = dice(8);
+      g.fillStyle = color;
+      g.beginPath();
+      for (let i = 0; i < 9; i++) {
+        const far = (24 + roll() * 6) * size;
+        g.lineTo(30 + Math.cos((i / 9) * TAU) * far, 30 + dy + Math.sin((i / 9) * TAU) * far);
+      }
+      g.fill();
+    };
+    shape(1, 1, '#14181b');
+    shape(0.92, 0, '#76878f');
+    shape(0.62, -4, '#95a8b1');
+    for (let i = 0; i < 6; i++) disc(g, 16 + next() * 28, 16 + next() * 28, 1.2, '#39454b');
+  },
+  stump(g) {
+    disc(g, 30, 30, 26, '#1d1410');
+    for (let i = 0; i < 7; i++) disc(g, 30 + Math.cos(i * 0.9) * 21, 30 + Math.sin(i * 0.9) * 21, 7.5, '#4d3728');
+    disc(g, 30, 30, 20, '#96714f');
+    g.strokeStyle = '#2f2118';
+    g.lineWidth = 1.6;
+    for (const r of [4, 9, 14]) {
+      g.beginPath();
+      g.arc(31, 29, r, 0, TAU);
+      g.stroke();
+    }
+  },
+};
+export const thing = (what: Exclude<Low, 'basket'>): Texture => texture(60, 60, 3, THINGS[what]);
+
+/** A few shards that glow by themselves. */
+export const crystal = (): Texture => texture(44, 40, 4, (g) => {
+  for (const [x, y, turn, long, wide] of [[14, 25, -0.5, 20, 7], [30, 26, 0.55, 18, 6.5], [22, 22, 0.02, 30, 9]]) {
+    g.save();
+    g.translate(x, y + 8);
+    g.rotate(turn);
+    for (const [part, color] of [[-1, '#7fd6d8'], [1, '#c9fbf7']] as const) {
+      g.fillStyle = color;
+      g.beginPath();
+      g.moveTo(0, 0);
+      g.lineTo((part * wide) / 2, -long * 0.12);
+      g.lineTo((part * wide) / 2, -long * 0.68);
+      g.lineTo(0, -long);
+      g.fill();
+    }
+    g.restore();
+  }
+});
+
 export const FLOORS: Record<Floor, () => Texture> = {
   cobbles: () => stones(11, 16, 13, 8, 50, 5, 0.03),
   slabs: () => stones(7, 8, 6, 5, 48, 0, 0.3),
   hall: () => stones(19, 6, 5, 3, 66, 3, 0.12),
-  planks,
+  planks, soil, rock,
 };
 
 /** What glows under a fire: mostly burned black, with some of it still red. */

@@ -1,7 +1,7 @@
 import type { AbilityId } from '../data/abilities.ts';
 import type { ItemId } from '../data/items.ts';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
-import type { Beam, Fire, Link, Room, Wall } from '../data/rooms.ts';
+import { isLow, type Beam, type Fire, type Link, type Room, type Wall } from '../data/rooms.ts';
 import { AWAKE, BEAM, BUFFER, EFFECTS, FLASK, HIT_STOP, REACH, STEP } from '../tuning.ts';
 import { calmDown, stepHook, type Hook } from './abilities.ts';
 import { heavy, marked, stun } from './combat.ts';
@@ -83,10 +83,12 @@ export class World {
   missiles: Missile[] = [];
   /** The walls around here, and together with the fires whatever nobody wants to walk through. */
   walls: Wall[] = [];
-  /** Those that nobody sees through. A fire basket is low enough to look over it. */
+  /** Those that nobody sees through. */
   tall: Wall[] = [];
   blocks: Rect[] = [];
   shortcut: boolean;
+  /** How many layers down the player has been. */
+  depth = 0;
   won = false;
   happenings: Happening[] = [];
   /** Seconds since the start, without those that stood still. */
@@ -137,7 +139,7 @@ export class World {
     this.fires = room.fires.map((f) => ({ ...f }));
     this.beams = room.beams.map((b) => ({ ...b }));
     this.player = newPlayer(room.start, kit);
-    for (const e of room.enemies) this.add(e.kind, e.x, e.y, rad(e.facing)).group = e.group ?? 0;
+    for (const e of room.enemies) Object.assign(this.add(e.kind, e.x, e.y, rad(e.facing)), { group: e.group ?? 0, rounds: e.rounds ?? null });
     if (room.places.hall) this.king = new King(this, room.places.hall, !!before.king);
     this.#gather(true);
   }
@@ -248,6 +250,11 @@ export class World {
     return null;
   }
 
+  /** Which layer the player is in, counted from the top. */
+  get layer(): number {
+    return Math.max(0, this.room.layers?.findIndex(({ area }) => this.player.y >= area.y && this.player.y <= area.y + area.h) ?? 0);
+  }
+
   /** The gate of the hall falls shut. */
   shut(): void {
     const { gate } = this.room;
@@ -328,6 +335,11 @@ export class World {
     p.mercy = 0.8;
     this.#gather(true);
     this.tell({ type: 'travel', x: p.x, y: p.y });
+    const layer = this.layer;
+    if (layer <= this.depth) return;
+    // Getting deeper than ever before is worth something to drink.
+    this.depth = layer;
+    p.flasks = Math.max(p.flasks, Math.min(this.kit.flasks, p.flasks + 1));
   }
 
   /** Looks again at what is around the player, once it has gone a little further. */
@@ -336,7 +348,7 @@ export class World {
     if (now || distance(p, this.#around) > 120) {
       this.#around = { x: p.x, y: p.y };
       this.walls = this.#all.filter((w) => w.x < p.x + NEAR && w.x + w.w > p.x - NEAR && w.y < p.y + NEAR && w.y + w.h > p.y - NEAR);
-      this.tall = this.walls.filter((w) => w.looks !== 'basket');
+      this.tall = this.walls.filter((w) => !isLow(w));
       this.blocks = [...this.walls, ...this.fires];
     }
     this.awake = [];

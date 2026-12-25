@@ -10,7 +10,8 @@ The general ones live in `tuning.ts`, those of items and nodes in `data/`.
    There is no luck in it, and each feat teaches the playstyle of the item that it gives.
 2. **The Burning Village gives uncommon and rare orbs**, and rarely an epic one from the king.
    Legendary orbs wait for later worlds, so until then legendary upgrades only show with the developer toggle.
-3. **The map is idea B** in section 6, streets above and cellars below.
+3. **The map leads down**, from the streets through cellars and caves to the king, and is laid out anew in every run (section 6).
+   It began as idea B there.
 
 ---
 
@@ -442,7 +443,9 @@ Points beyond 20 are kept and shown as "saved".
 
 ---
 
-## 6. The map: three ideas
+## 6. The map
+
+These were the three ideas that it began with.
 
 All three put hand-made rooms together differently in each run.
 
@@ -463,26 +466,48 @@ Like A, but the fire moves on during the run and closes streets.
 It is dramatic and forbids dawdling, but it also punishes sneaking and looking around, and it can close a way unfairly.
 One piece of it is worth keeping: in B, a few fixed beams fall when you pass and change that room.
 
-### How B is put together
+### How it is put together now
 
 ```
- STREETS    Outskirts ── Lane ── Market ── Lane ── Hall yard ── TOWN HALL
-                │          │        │  \      │        │
-                │          └─ House ┘   Yard ─┘        │
-                │              ▼ (hole)    │           │
- CELLARS        └╌╌ grate ╌╌ Vaults ── Tunnel ── Storeroom
+ VILLAGE    8-10 rooms and the outskirts, where you begin     burning, wide, mostly goblets
+    │ stairs behind a guard, or a hole in the floor of a house
+ CELLARS    6-8 rooms, with at least one maze                 dark and narrow, ambushes and goblins in line
+    │ stairs behind a guard, or another hole
+ CAVES      5-7 rooms, dug by chance                          cold light, swarms and ogres
+    │ stairs behind a guard
+ DEPTHS     a crypt, one or two rooms, and THE KING'S HALL
 ```
 
-- 16 rooms are made by hand: 2 outskirts, 5 lanes and yards, 3 houses, 4 cellars, 1 market and 1 hall.
-  A run uses 10 or 11.
-- The plan has fixed places, and the rooms for each are drawn anew every run.
-  They can be mirrored, and enemy groups are drawn separately.
-  A test builds hundreds of maps and walks through all of them.
-- **The shortcut** is the grate between the outskirts and the vaults.
-  It only opens from the inside, and then stays open **in later runs too**.
-- The way from start to king takes about 5 minutes if you know it, and clearing everything about 20.
+- **Nothing has a fixed place.**
+  Each layer starts with one room and grows: the next one is put on a random side of one that is there, mostly the newest.
+  Then a few more ways are dug between rooms that face each other, so there are circles and not only dead ends.
+  The stairs down are in the room that is furthest from where you arrive.
+- **The rooms** are about 40 drawings, which are turned, mirrored and never used twice in a run.
+  Parts of a drawing are open: the same block is a house in one run, crates, fire or nothing in the next.
+  Caves and mazes have no drawing and are dug anew each time.
+- **Low things** such as barrels, graves and tables block the way but not the view, like fire baskets.
+- **The shortcut** is a grate between the outskirts and the caves.
+  It only opens from below, and then stays open **in later runs too**.
+- **Reaching a new layer gives one flask back**, because the way is about twice as long as it was.
+- A test builds 400 maps, walks through all of them, and checks that no two are alike.
 - What is behind a wall or a closed door lies in shade: the place still shows a little, but nobody in it does.
-- A fire basket blocks the way but not the view, for you and for enemies.
+
+### Bands
+
+Enemies come in 14 kinds of bands, from two goblets to three goblins with three goblets, or an ogre with two goblins.
+Each layer has its own mix, and a band stands in one of the ways that suit it:
+
+| | |
+|---|---|
+| Ring | Close together, and one keeps watch |
+| Camp | Around a fire that they have made |
+| Spread | Each somewhere else in the room, so they can be taken one by one |
+| Flank | On both sides of a door, for whoever comes in without looking |
+| Line | In ranks that face the way in, goblins before goblets |
+| Rounds | Walks from place to place, also into the next room |
+
+One room of each larger layer is empty.
+Nobody stands where you arrive.
 
 **Fire** deals 6 per second and keeps burning for 2 s after you leave it.
 Enemies walk around it, but burn just the same when they are pushed, thrown or lured in.
@@ -508,7 +533,9 @@ The village doesn't grow with you, so getting stronger is felt, and harder fight
 
 ### XP
 
-A full clear has about 36 goblets, 14 goblins, 2 ogres and the king, which is about 300 XP in 20 minutes, or 15 per minute.
+A full clear has about 87 goblets, 31 goblins, 4 ogres and the king, which is about 630 XP.
+That should take about 40 minutes, so it is still about 15 per minute.
+In turn, the king gives an epic orb every 6 times instead of every 10.
 That gives level 5 after 45 minutes and level 20 after 12 hours.
 
 Later worlds follow `15 × 1.135^(level - 19)` XP per minute.
@@ -522,7 +549,7 @@ Level 99 to 100 then takes about 7 hours, which is 3 to 4 days at 2 hours a day.
 Slash and dash are enough for everything he does.
 
 **Entrance.**
-The doors of the town hall fall shut behind you.
+The doors of the hall fall shut behind you.
 He sits at the end of a long burning carpet with his back to you, eating.
 He stops, puts on his crown, and stands up, and up.
 His name and health bar burn in across the top.
@@ -708,7 +735,7 @@ The app never installs an update while a run is going on.
 | Finishers always roll the highest damage | With 1-5 damage, luck would matter more than skill. This way finishing a combo is what counts. |
 | Only the shortcut lasts between runs | It makes the second run shorter without making it easier. |
 | Points and gear can be changed freely outside a run | With 20 different nodes, trying things out is the fun. |
-| No checkpoints within a run | A run takes 20 minutes at most, and flasks lose their meaning if they refill. |
+| No checkpoints within a run | A run is one sitting, and flasks lose their meaning if they all refill. A new layer gives back just one. |
 | Monsters don't come back within a run | Otherwise the best way to level would be to stay at one door. |
 | Leaving counts like dying | You keep everything, so there is nothing to abuse. |
 | The game isn't on the phone | It needs a mouse and a keyboard. The icon is hidden there. |
@@ -721,5 +748,3 @@ It has keys to place enemies, to slow time down, and to show the real hitboxes.
 **Phase 4** is everything that lasts: XP and levels, the four abilities, 15 items, orbs, 20 nodes, the menu and the save.
 **Phase 5** is everything around a run: the island where you pick a world, the options, hints for a new player, and the two ways a run ends.
 An update of the app never starts while a run is going on, even if it is paused.
-
-**Later:** a map that is new every time, instead of the same places with other rooms in them.
