@@ -1,8 +1,9 @@
 import { ENEMY } from '../data/enemies.ts';
 import type { Fire, Wall } from '../data/rooms.ts';
 import { HIT_STOP, KING, SQUARE, STEP, type Attack } from '../tuning.ts';
-import { AIMS_UNTIL, face, reaches, type Enemy } from './enemies.ts';
+import { AIMS_UNTIL, face, hitEnemy, reaches, type Enemy } from './enemies.ts';
 import { angleTo, approach, clamp, clear, distance, turnTo, type Rect, type Vec } from './geometry.ts';
+import { stun } from './combat.ts';
 import { hurtPlayer } from './player.ts';
 import type { World } from './world.ts';
 
@@ -17,6 +18,8 @@ export interface Missile extends Vec {
   damage: number;
   push: number;
   landed: boolean;
+  /** Was deflected, and flies at him now. */
+  back?: boolean;
   /** How far it has come since it last left some fire. */
   since: number;
 }
@@ -77,6 +80,7 @@ export class King {
       if (this.risen > 0.55) face(e, angleTo(e, p));
       if (this.t < this.#rises) return;
       e.mood = 'hunting';
+      e.noticed = true;
       e.rest = 0.5;
       this.#go('fights');
     } else if (this.stage === 'turns') {
@@ -99,7 +103,7 @@ export class King {
 
   #fight(w: World): void {
     const e = this.enemy;
-    const p = w.player;
+    const p = w.prey;
     if (this.phase === 1 && e.health <= ENEMY.king.health * KING.turnsAt && e.act !== 'attack') {
       this.phase = 2;
       e.act = 'free';
@@ -117,9 +121,9 @@ export class King {
     e.hugged = d < e.radius + p.radius + 30 ? e.hugged + STEP : Math.max(0, e.hugged - STEP);
     this.#away = d > KING.far ? this.#away + STEP : Math.max(0, this.#away - 2 * STEP);
     face(e, angleTo(e, p));
-    const speed = d > 95 && p.act !== 'dead' ? ENEMY.king.speed * (this.phase === 2 ? 1.12 : 1) : 0;
+    const speed = d > 95 && w.player.act !== 'dead' ? ENEMY.king.speed * (this.phase === 2 ? 1.12 : 1) : 0;
     approach(e.velocity, Math.cos(e.angle) * speed, Math.sin(e.angle) * speed, 700 * STEP);
-    if (e.rest || p.act === 'dead') return;
+    if (e.rest || w.player.act === 'dead') return;
     const next = this.#choose(w, d);
     if (next && Math.abs(turnTo(e.angle, angleTo(e, p))) < (next.hugged ? 9 : 0.5)) this.#begin(w, next);
   }
@@ -156,7 +160,7 @@ export class King {
     e.velocity = { x: 0, y: 0 };
     const [cos, sin] = [Math.cos(e.angle), Math.sin(e.angle)];
     if (e.part === 'windup') {
-      if (e.t < a.windup * AIMS_UNTIL) face(e, angleTo(e, p), 0.8);
+      if (e.t < a.windup * AIMS_UNTIL) face(e, angleTo(e, w.prey), 0.8);
       // What is shown on the ground ends where he will.
       if (a.name === 'charge') e.attack = { ...a, leap: this.#free(w, e.angle) };
       if (e.t < a.windup) return;
@@ -173,7 +177,8 @@ export class King {
       if (a.name === 'charge') return this.#charge(w, a);
       if (a.name !== 'bench' && a.name !== 'rake') {
         if (a.leap) e.velocity = { x: (cos * a.leap) / a.active, y: (sin * a.leap) / a.active };
-        if (!e.landed && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push);
+        if (!e.landed && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
+        if (e.act !== 'attack') return;
       }
       if (e.t < a.active) return;
       if (a.next) return this.#begin(w, attack(a.next));
@@ -201,7 +206,8 @@ export class King {
     const e = this.enemy;
     const p = w.player;
     e.velocity = { x: Math.cos(e.angle) * KING.charge, y: Math.sin(e.angle) * KING.charge };
-    if (!e.landed && distance(e, p) < e.radius + p.radius + 4) e.landed = hurtPlayer(w, a.damage, angleTo(e, p) , a.push);
+    if (!e.landed && distance(e, p) < e.radius + p.radius + 4) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
+    if (e.act !== 'attack') return;
     const nose = { x: e.x + Math.cos(e.angle) * 14, y: e.y + Math.sin(e.angle) * 14, radius: e.radius };
     const hits = (b: Rect): boolean => Math.hypot(nose.x - clamp(nose.x, b.x, b.x + b.w), nose.y - clamp(nose.y, b.y, b.y + b.h)) < nose.radius;
     const pillar = this.pillars.find((q) => hits(q.wall));
@@ -290,8 +296,15 @@ export function stepMissiles(w: World): void {
       const fire: Fire = { x: m.x - 20, y: m.y - 20, w: 40, h: 40, left: 4.5 };
       w.fires.push(fire);
     }
+    if (m.back) {
+      const e = w.awake.find((o) => w.enemies.includes(o) && distance(o, m) < m.radius + o.radius);
+      if (!e) return !w.walls.some((b) => m.x > b.x && m.x < b.x + b.w && m.y > b.y && m.y < b.y + b.h) || broken(w, m);
+      if (!hitEnemy(w, e, { damage: m.damage, angle: m.angle, push: m.push, finisher: true, behind: false })) stun(w, e);
+      return broken(w, m);
+    }
     if (!m.landed && distance(m, p) < m.radius + p.radius) {
-      m.landed = hurtPlayer(w, m.damage, m.angle, m.push);
+      m.landed = hurtPlayer(w, m.damage, m.angle, m.push, m, { low: m.kind === 'ember' });
+      if (m.back) return true;
       if (m.landed && m.kind === 'bench' && p.act !== 'dash') return broken(w, m);
     }
     const stands = w.walls.some((b) => m.x > b.x - 8 && m.x < b.x + b.w + 8 && m.y > b.y - 8 && m.y < b.y + b.h + 8);

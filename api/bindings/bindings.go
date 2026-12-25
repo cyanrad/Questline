@@ -35,6 +35,7 @@ func All() []application.Service {
 		application.NewService(&api.Ideas{}),
 		application.NewService(&api.Robot{}),
 		application.NewService(&api.Player{}),
+		application.NewService(&api.Dungeon{}),
 		application.NewService(&api.Computer{}),
 	}
 }

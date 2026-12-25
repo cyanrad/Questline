@@ -67,6 +67,7 @@ func run() error {
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: server.Middleware},
 		Services: []application.Service{
 			application.NewService(client.NewConnection(server, openBrowser(func(url string) error { return app.Browser.OpenURL(url) }))),
+			application.NewService(client.NewSaves(folder)),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               instanceID,

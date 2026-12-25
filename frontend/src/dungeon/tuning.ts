@@ -80,7 +80,7 @@ export const SLASH = {
   behind: 1.5,
 };
 
-export const FLASK = { count: 3, heals: 35, time: 0.9, /** How fast the player walks while drinking. */ pace: 0.4 };
+export const FLASK = { count: 3, /** One more every so many levels, up to a number. */ every: 3, most: 7, heals: 35, time: 0.9, /** How fast the player walks while drinking. */ pace: 0.4 };
 
 /** Fire hurts whoever stands in it, and for a while after. */
 export const FIRE = { perSecond: 6, after: 2 };
@@ -142,6 +142,10 @@ export interface Attack {
   push: number;
   /** Either a cut of some width and reach, or a blow on a round place ahead. */
   shape: { arc: number; reach: number } | { ahead: number; radius: number };
+  /** Close to the ground, so that someone in the air is above it. */
+  low?: boolean;
+  /** Pushes back even whoever deflects it, and leaves the attacker stunned for only half as long. */
+  heavy?: boolean;
   /** How far the attacker moves back first, and then forward. */
   back?: number;
   leap?: number;
@@ -183,7 +187,7 @@ export const ENEMIES = {
     hop: { chance: 0.55, far: 62, time: 0.17, again: 2.2 },
     flinch: { slash: 0.35, finisher: 0.5 }, stubborn: false, xp: 2,
     attacks: [
-      { name: 'stab', from: 0, to: 78, windup: 0.35, active: 0.12, recovery: 0.45, damage: 12, push: 25, shape: { arc: 80, reach: 24 }, back: 18, leap: 62 },
+      { name: 'stab', from: 0, to: 78, windup: 0.35, active: 0.12, recovery: 0.45, damage: 12, push: 25, shape: { arc: 80, reach: 24 }, back: 18, leap: 62, low: true },
     ],
   },
   goblin: {
@@ -191,14 +195,14 @@ export const ENEMIES = {
     flinch: { slash: 0.2, finisher: 0.5 }, stubborn: true, xp: 8,
     attacks: [
       { name: 'cleave', from: 0, to: 66, windup: 0.5, active: 0.1, recovery: 0.55, damage: 15, push: 60, shape: { arc: 130, reach: 64 }, leap: 18 },
-      { name: 'lunge', from: 95, to: 165, windup: 0.6, active: 0.2, recovery: 0.7, damage: 15, push: 80, shape: { arc: 90, reach: 35 }, back: 10, leap: 140 },
+      { name: 'lunge', from: 95, to: 165, windup: 0.6, active: 0.2, recovery: 0.7, damage: 15, push: 80, shape: { arc: 90, reach: 35 }, back: 10, leap: 140, low: true },
     ],
   },
   ogre: {
     radius: 24, health: 86, speed: 102, turn: 125, light: 0.06, cost: 3, hold: 60, shy: 0, rest: [0.5, 0.9],
     flinch: { slash: 0, finisher: 0 }, stubborn: true, xp: 30,
     attacks: [
-      { name: 'slam', from: 0, to: 104, windup: 1, active: 0.09, recovery: 1.2, damage: 52, push: 130, shape: { ahead: 74, radius: 58 } },
+      { name: 'slam', from: 0, to: 104, windup: 1, active: 0.09, recovery: 1.2, damage: 52, push: 130, shape: { ahead: 74, radius: 58 }, low: true, heavy: true },
       { name: 'shove', from: 0, to: 56, windup: 0.45, active: 0.1, recovery: 0.6, damage: 12, push: 190, shape: { ahead: 0, radius: 66 }, hugged: 0.9 },
     ],
   },
@@ -207,14 +211,14 @@ export const ENEMIES = {
     flinch: { slash: 0, finisher: 0 }, stubborn: true, xp: 100,
     attacks: [
       { name: 'sweep', from: 0, to: 128, windup: 0.7, active: 0.14, recovery: 0.75, damage: 28, push: 110, shape: { arc: 210, reach: 142 } },
-      { name: 'slam', from: 0, to: 165, windup: 0.9, active: 0.1, recovery: 1.4, damage: 40, push: 130, shape: { ahead: 104, radius: 82 } },
-      { name: 'stomp', from: 0, to: 80, windup: 0.5, active: 0.12, recovery: 0.6, damage: 15, push: 210, shape: { ahead: 0, radius: 118 }, hugged: 1.5 },
-      { name: 'charge', from: 230, to: 1500, windup: 0.8, active: 2.4, recovery: 0.9, damage: 35, push: 170, shape: { arc: 180, reach: 40 }, leap: 640 },
+      { name: 'slam', from: 0, to: 165, windup: 0.9, active: 0.1, recovery: 1.4, damage: 40, push: 130, shape: { ahead: 104, radius: 82 }, low: true, heavy: true },
+      { name: 'stomp', from: 0, to: 80, windup: 0.5, active: 0.12, recovery: 0.6, damage: 15, push: 210, shape: { ahead: 0, radius: 118 }, hugged: 1.5, low: true },
+      { name: 'charge', from: 230, to: 1500, windup: 0.8, active: 2.4, recovery: 0.9, damage: 35, push: 170, shape: { arc: 180, reach: 40 }, leap: 640, heavy: true },
       { name: 'bench', from: 180, to: 900, windup: 0.75, active: 0.05, recovery: 0.8, damage: 20, push: 70, shape: { arc: 80, reach: 26 }, leap: 620 },
       { name: 'left', from: 0, to: 135, windup: 0.6, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'right' },
       { name: 'right', from: 0, to: 999, windup: 0.42, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'late slam' },
-      { name: 'late slam', from: 0, to: 999, windup: 1.05, active: 0.1, recovery: 1.6, damage: 35, push: 130, shape: { ahead: 104, radius: 88 } },
-      { name: 'rake', from: 200, to: 1200, windup: 0.7, active: 0.05, recovery: 0.9, damage: 20, push: 40, shape: { arc: 80, reach: 24 }, leap: 700 },
+      { name: 'late slam', from: 0, to: 999, windup: 1.05, active: 0.1, recovery: 1.6, damage: 35, push: 130, shape: { ahead: 104, radius: 88 }, low: true, heavy: true },
+      { name: 'rake', from: 200, to: 1200, windup: 0.7, active: 0.05, recovery: 0.9, damage: 20, push: 40, shape: { arc: 80, reach: 24 }, leap: 700, low: true },
     ],
   },
 } satisfies Record<string, EnemyNumbers>;
@@ -242,4 +246,113 @@ export const KING = {
   /** How far a slam blows the fire out, and how long it stays out. */
   blows: 190,
   stays: 9,
+};
+
+// Abilities
+
+/** Levels at which the slots open. They are the same for every class. */
+export const SLOTS = { slash: 0, defend: 2, move: 5, ranged: 7, special: 10 };
+
+/** How long somebody can't act, small ones and heavy ones. Whoever takes less than HEAVY of a push is heavy. */
+export const STUN = { light: 1.2, heavy: 0.8 };
+export const HEAVY = 0.5;
+
+export const DEFLECT = {
+  /** An attack that lands this soon after the click is deflected, and after that the player is open for a while. */
+  window: 0.18, open: 0.3,
+  arc: 180, gives: 25, misses: 15, back: 90,
+};
+
+export const VAULT = {
+  reach: 230, time: 0.45, stamina: 25, rest: 5, lands: 0.12,
+  /** A Plunge hits everything this close to where it lands. */
+  plunge: 60, push: 70,
+  /** Whoever is leapt over loses track of the player until this long after the landing. */
+  dazzles: 0.35,
+};
+
+export const HOOK = {
+  reach: 260, speed: 1100, throw: 0.14, damage: 1, charges: 1, hits: 4,
+  /** How long it takes to pull somebody in, how long they are stunned then, and how long it stays in those that are too heavy. */
+  pull: 0.2, stun: 0.7, stays: 4,
+  /** Heavy ones have a foot in the air for the first part of every step. */
+  step: 90, lifted: 40,
+};
+
+export const RECKONING = { needs: 100, reach: 130, windup: 0.45, recovery: 0.35, pace: 0.35, finishers: 3, stunned: 2, push: 120 };
+
+export const RESOLVE = {
+  most: 100, deflect: 15, dodge: 10, stunned: 8, finisher: 6, behind: 5, hurt: 20,
+  /** The same deed again within this time gives half. */
+  again: 3,
+  /** After this long without a fight it drains. */
+  calm: 10, drains: 4,
+};
+
+// Swords
+
+const longer = (slash: Slash, time: number, reach: number): Slash =>
+  ({ ...slash, windup: slash.windup * time, active: slash.active * time, recovery: slash.recovery * time, reach: Math.round(slash.reach * reach) });
+/** How each sword swings. The last one of a combo is its finisher. */
+export const COMBOS: Record<'plain' | 'heavy' | 'thrust', Slash[]> = {
+  plain: COMBO,
+  heavy: [longer(COMBO[0], 1.4, 1.25), longer(COMBO[2], 1.4, 1.25)],
+  thrust: COMBO.map((s) => ({ ...s, arc: s.finisher ? 58 : 44, reach: s.reach + 24, step: s.step + 8 })),
+};
+/** Slashes that aren't part of any sword's combo. */
+export const BLOWS = {
+  /** Out of a dash, which counts as the second of a combo. */
+  cut: { ...COMBO[1], windup: 0.03, arc: 210, reach: 72, step: 0, push: 35 },
+  /** Through whoever was deflected. */
+  riposte: { windup: 0.05, active: 0.14, recovery: 0.26, arc: 90, reach: 56, stamina: 12, step: 90, push: 15, finisher: true },
+  /** After the finisher. No dash gets out of it. */
+  overreach: { windup: 0.3, active: 0.13, recovery: 0.55, arc: 230, reach: 104, stamina: 36, step: 46, push: 120, finisher: true },
+} satisfies Record<string, Slash>;
+
+/** What the effects of items and nodes come down to. */
+export const EFFECTS = {
+  fluent: 1.5,
+  drop: { glint: 0.8, slack: 0.1, longest: 1.25, times: 2 },
+  point: { behind: 2, front: 0.75 },
+  threaded: 3,
+  ledger: { lasts: 4, most: 25, reach: 110 },
+  leash: { lasts: 2, more: 1.75, others: 0.75 },
+  strikeBack: { lasts: 2, part: 0.4, perDamage: 1 },
+  iron: { deflects: 3, within: 6, reach: 160 },
+  afterimage: 1,
+  secondWind: 3,
+  wounds: { lasts: 5, bursts: 40, reach: 110 },
+  fireproof: 0.5,
+  quench: { lasts: 4, burns: 3 },
+  forge: { lasts: 3, reach: 78, size: 38, pieces: 10 },
+  whetted: 0.8,
+  variety: { part: 0.5, resolve: 75 },
+  reelIn: 26,
+  grudge: { heals: 12, resolve: 40, finishers: 3 },
+  beat: { slack: 0.08, cuts: 100, wide: 26 },
+  crown: { needs: 50, flasks: 0.5 },
+  wall: { push: 2, lasts: 0.4, speed: 130 },
+  riposte: 0.8,
+  provoke: 280,
+  standFast: 0.5,
+  judged: { lasts: 3, reach: 320 },
+  pain: 1.25,
+  rampage: 4,
+  bloodPrice: 4,
+  lastThird: { part: 0.35, heals: 6 },
+  behindYou: 1,
+  doubleStep: { early: 0.05, late: 0.1, far: 2, cost: 0.5, hasty: 2 },
+  heelTurn: 0.7,
+  meet: 2,
+  untouched: 3,
+};
+
+// Progress
+
+export const LEVELS = { most: 100, first: 100, grows: 1.155 };
+/** A drop isn't luck: every kill is worth something, and the one that fills the meter drops the orb. */
+export const ORBS = {
+  worth: { goblet: 1, goblin: 4, ogre: 15, king: 0 },
+  /** The uncommon and rare meters count what the dead were worth, and the epic one counts kings. */
+  uncommon: 120, rare: 480, epic: 10,
 };

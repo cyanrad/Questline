@@ -1,14 +1,20 @@
-import { STARTING_GEAR, type Gear } from '../data/items.ts';
+import type { AbilityId } from '../data/abilities.ts';
+import type { ItemId } from '../data/items.ts';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
 import type { Beam, Fire, Link, Room, Wall } from '../data/rooms.ts';
-import { AWAKE, BEAM, BUFFER, HIT_STOP, REACH, STEP } from '../tuning.ts';
+import { AWAKE, BEAM, BUFFER, EFFECTS, FLASK, HIT_STOP, REACH, STEP } from '../tuning.ts';
+import { calmDown, stepHook, type Hook } from './abilities.ts';
+import { heavy, marked, stun } from './combat.ts';
 import { hitEnemy, newEnemy, stepEnemies, type Enemy } from './enemies.ts';
 import { angleTo, clamp, dice, distance, pushOut, rad, type Circle, type Rect, type Vec } from './geometry.ts';
+import { FEATS } from './feats.ts';
 import { King, stepMissiles, type Missile } from './king.ts';
+import { makeKit, type Kit } from './kit.ts';
 import { Paths } from './paths.ts';
 import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
+import { TRAITS, type Hooks, type Trait } from './traits.ts';
 
-export type Action = 'slash' | 'dash' | 'heal' | 'interact';
+export type Action = 'slash' | 'dash' | 'heal' | 'interact' | 'defend' | 'move' | 'ranged' | 'special';
 
 /** What is held down. Single presses go through World.press. */
 export interface Controls {
@@ -17,17 +23,25 @@ export interface Controls {
   aim: Vec;
   run: boolean;
   sneak: boolean;
+  /** The slash is still held down. */
+  hold?: boolean;
 }
 
 /** Whatever can be seen. The rules only tell what happened, and don't know how it looks. */
 export type Happening =
   | { type: 'swing'; combo: number; x: number; y: number }
-  | { type: 'dash' | 'dodge' | 'dead' | 'drink' | 'turn' | 'collapse' | 'won' | 'shut' | 'grate' | 'travel'; x: number; y: number }
+  | { type: 'guard' | 'throw' | 'caught' | 'vault' | 'charge' | 'ready' | 'beat' | 'dash' | 'dodge' | 'dead' | 'drink' | 'turn' | 'collapse' | 'won' | 'shut' | 'grate' | 'travel'; x: number; y: number }
   | { type: 'hit' | 'die'; id: number; kind: EnemyKind; x: number; y: number; angle: number; finisher: boolean; behind: boolean }
   | { type: 'hurt'; x: number; y: number; angle: number; damage: number }
   | { type: 'tell' | 'strike'; kind: EnemyKind; attack: string; time: number; x: number; y: number }
   | { type: 'suspect' | 'notice'; id: number; kind: EnemyKind; x: number; y: number }
   | { type: 'crack'; x: number; y: number; /** Whether nothing is left of it. */ gone: boolean }
+  | { type: 'deflect'; x: number; y: number; angle: number }
+  | { type: 'land'; x: number; y: number; hard: boolean }
+  | { type: 'plunge' | 'reckoning' | 'burst'; x: number; y: number; reach: number }
+  | { type: 'lane'; x: number; y: number; angle: number; reach: number }
+  | { type: 'pull'; x: number; y: number; good: boolean }
+  | { type: 'feat'; item: ItemId; x: number; y: number }
   | { type: 'splinter'; x: number; y: number; angle: number }
   | ({ type: 'beam' } & Rect);
 
@@ -37,6 +51,8 @@ export interface Before {
   shortcut?: boolean;
   /** The king has been seen, so he takes less time to stand up. */
   king?: boolean;
+  /** Enemies killed with fire so far. */
+  burnt?: number;
 }
 
 /** Within this distance in each direction, walls count. Nobody further away is awake. */
@@ -48,7 +64,7 @@ const NEAR = AWAKE + 200;
  */
 export class World {
   readonly room: Room;
-  readonly gear: Gear;
+  kit: Kit;
   readonly random: () => number;
   player: Player;
   enemies: Enemy[] = [];
@@ -72,6 +88,25 @@ export class World {
   stopped = 0;
   /** When the last attack of an enemy started. */
   lastAttack = -1;
+  /** What a trait remembers: things that last for a while, amounts, and how often something was done in this run. */
+  readonly timers = new Map<string, number>();
+  readonly kept: Record<string, number> = {};
+  readonly count: Record<string, number> = {};
+  readonly lately: Record<string, number[]> = {};
+  wounds: { at: number; lost: number }[] = [];
+  hook: { charges: number; hits: number; needs: number; out: Hook | null };
+  /** What the player left behind for enemies to attack. */
+  decoy: (Circle & { left: number }) | null = null;
+  grudge: Enemy | null = null;
+  heel: Enemy | null = null;
+  lastAbility: AbilityId | null = null;
+  sinceFight = 0;
+  swings = 0;
+  lastFinisher = -1;
+  burnt: number;
+  /** Items whose feat was done. */
+  readonly earned = new Set<ItemId>();
+  #hooks: Hooks[] = [];
   /** For testing: nothing hurts. */
   safe = false;
   #all: Wall[];
@@ -81,16 +116,19 @@ export class World {
   #pressed = new Map<Action, number>();
   #ids = 0;
 
-  constructor(room: Room, seed = 1, gear = STARTING_GEAR, before: Before = {}) {
+  constructor(room: Room, seed = 1, kit: Kit = makeKit(), before: Before = {}) {
     this.room = room;
-    this.gear = gear;
+    this.kit = kit;
+    this.hook = { charges: kit.hook.charges, hits: 0, needs: kit.hook.hits, out: null };
+    this.burnt = before.burnt ?? 0;
+    this.learn(kit);
     this.random = dice(seed);
     this.shortcut = !!before.shortcut;
     this.#all = [...room.walls];
     this.fires = room.fires.map((f) => ({ ...f }));
     this.beams = room.beams.map((b) => ({ ...b }));
-    this.player = newPlayer(room.start, gear.armor.health);
-    for (const e of room.enemies) this.add(e.kind, e.x, e.y, rad(e.facing));
+    this.player = newPlayer(room.start, kit);
+    for (const e of room.enemies) this.add(e.kind, e.x, e.y, rad(e.facing)).group = e.group ?? 0;
     if (room.places.hall) this.king = new King(this, room.places.hall, !!before.king);
     this.#gather(true);
   }
@@ -102,6 +140,54 @@ export class World {
     return enemy;
   }
 
+  /** A new level can come in the middle of a run. */
+  learn(kit: Kit): void {
+    this.kit = kit;
+    this.#hooks = [...[...kit.traits].map((id) => TRAITS[id]), FEATS];
+  }
+
+  has(trait: Trait): boolean {
+    return this.kit.traits.has(trait);
+  }
+
+  /** Tells everything that is worn or learnt that something happened. */
+  each<K extends keyof Hooks>(moment: K, ...what: Parameters<NonNullable<Hooks[K]>> extends [World, ...infer Rest] ? Rest : never): void {
+    for (const hook of this.#hooks) (hook[moment] as ((w: World, ...rest: unknown[]) => void) | undefined)?.(this, ...what);
+  }
+
+  start(what: string, seconds: number): void {
+    this.timers.set(what, seconds);
+  }
+  end(what: string): void {
+    this.timers.delete(what);
+  }
+  on(what: string): boolean {
+    return this.timers.has(what);
+  }
+
+  burst(reach: number): void {
+    this.tell({ type: 'burst', x: this.player.x, y: this.player.y, reach });
+  }
+
+  /** What the last few seconds have cost. */
+  openWounds(): number {
+    this.wounds = this.wounds.filter((o) => this.time - o.at < EFFECTS.wounds.lasts);
+    return this.wounds.reduce((sum, o) => sum + o.lost, 0);
+  }
+
+  /** What one step of drinking gives, and how far it can heal. */
+  sip(): number {
+    return (FLASK.heals / FLASK.time) * STEP * (this.has('hollow') ? EFFECTS.crown.flasks : 1);
+  }
+  brim(): number {
+    return this.player.most * (this.has('last third') ? EFFECTS.lastThird.part : 1);
+  }
+
+  /** Whom enemies go for. */
+  get prey(): Circle {
+    return this.decoy ?? this.player;
+  }
+
   press(action: Action): void {
     this.#pressed.set(action, BUFFER);
   }
@@ -109,6 +195,11 @@ export class World {
   /** Whether something was pressed a moment ago. Asking uses the press up. */
   take(action: Action): boolean {
     return this.#pressed.delete(action);
+  }
+
+  /** How long ago something was pressed. */
+  age(action: Action): number {
+    return BUFFER - (this.#pressed.get(action) ?? BUFFER);
   }
 
   wants = (action: Action): boolean => this.#pressed.has(action);
@@ -121,9 +212,9 @@ export class World {
     this.stopped = Math.max(this.stopped, seconds);
   }
 
-  /** Whether somebody's middle is over something that burns. */
-  burning(at: Vec): boolean {
-    for (const f of this.fires) if (!f.starts && at.x > f.x && at.x < f.x + f.w && at.y > f.y && at.y < f.y + f.h) return true;
+  /** Whether somebody's middle is over something that burns. The player's own fire doesn't hurt them, but it counts if asked for. */
+  burning(at: Vec, own = at !== this.player): boolean {
+    for (const f of this.fires) if (!f.starts && (own || !f.mine) && at.x > f.x && at.x < f.x + f.w && at.y > f.y && at.y < f.y + f.h) return true;
     return false;
   }
 
@@ -152,6 +243,8 @@ export class World {
     if (!gate) return;
     this.#all.push({ ...gate, looks: 'bricks' });
     this.#gather(true);
+    // From here on it is his fight.
+    this.count.pulls = this.count.drinks = 0;
     this.tell({ type: 'shut', x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
   }
 
@@ -170,7 +263,14 @@ export class World {
     }
     this.time += STEP;
     this.#gather();
+    for (const [what, left] of this.timers) {
+      if (left <= STEP) this.timers.delete(what);
+      else this.timers.set(what, left - STEP);
+    }
+    if (this.decoy && (this.decoy.left -= STEP) <= 0) this.decoy = null;
     stepPlayer(this, controls);
+    this.each('step');
+    calmDown(this);
     if (this.wants('interact') && this.player.act === 'free') this.#use();
     this.#stepFires();
     stepEnemies(this);
@@ -179,6 +279,7 @@ export class World {
       if (!this.won && !this.enemies.includes(this.king.enemy)) this.#win();
     }
     stepMissiles(this);
+    stepHook(this);
     this.#makeRoom();
     for (const [action, left] of this.#pressed) {
       // A dash pressed in the middle of a swing waits for its end, however long that is.
@@ -231,7 +332,7 @@ export class World {
       if (distance(e, p) < AWAKE) this.awake.push(e);
       else if (e.mood !== 'calm') {
         // Whoever was left behind goes back, and nobody watches.
-        Object.assign(e, { x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, angle: e.home.angle, mood: 'calm', act: 'free', doubt: 0, turn: false, burns: 0, via: null });
+        Object.assign(e, { noticed: false, x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, angle: e.home.angle, mood: 'calm', act: 'free', doubt: 0, turn: false, burns: 0, via: null });
       }
     }
   }
@@ -273,10 +374,20 @@ export class World {
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) this.#part(all[i], all[j], all[j].radius ** 2 / (all[i].radius ** 2 + all[j].radius ** 2), most);
       // A dash goes through everybody.
-      if (this.player.act !== 'dash' && this.player.act !== 'dead') this.#part(this.player, all[i], ENEMY[all[i].kind].light < 0.5 ? 1 : 0.35, most);
+      if (this.player.act !== 'dash' && this.player.act !== 'dead' && this.player.act !== 'vault' && !(this.player.act === 'slash' && this.player.slash.step > 80)) this.#part(this.player, all[i], ENEMY[all[i].kind].light < 0.5 ? 1 : 0.35, most);
     }
-    pushOut(this.player, this.walls);
-    for (const e of all) pushOut(e, this.walls);
+    // In the air, whatever is low is no obstacle.
+    pushOut(this.player, this.player.act === 'vault' ? this.tall : this.walls);
+    for (const e of all) if (pushOut(e, this.walls)) this.#crash(e);
+  }
+
+  /** Somebody who was thrown runs into something. */
+  #crash(e: Enemy): void {
+    if (!marked(e, 'thrown') || heavy(e) || Math.hypot(e.thrust.x, e.thrust.y) < EFFECTS.wall.speed) return;
+    e.marks.thrown = 0;
+    e.thrust = { x: 0, y: 0 };
+    stun(this, e);
+    this.tell({ type: 'caught', x: e.x, y: e.y });
   }
 
   /** The first gives way by some part of what is needed, and the second by the rest. */
@@ -284,6 +395,8 @@ export class World {
     const d = distance(a, b) || 0.01;
     const overlap = clamp(a.radius + b.radius - d, 0, most);
     if (!overlap) return;
+    if ('kind' in a) this.#crash(a);
+    this.#crash(b);
     const [x, y] = [((b.x - a.x || 0.01) / d) * overlap, ((b.y - a.y) / d) * overlap];
     a.x -= x * part;
     a.y -= y * part;

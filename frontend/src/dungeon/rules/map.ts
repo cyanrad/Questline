@@ -29,6 +29,7 @@ export function buildVillage(seed: number): Room {
   let start: Vec = { x: 0, y: 0 };
   /** The same room never comes twice in one village. */
   const used = new Set<string>();
+  let groups = 0;
 
   for (const place of PLACES) {
     const plan = any(PLANS[place.pool].filter((p) => !used.has(p.name)));
@@ -70,12 +71,13 @@ export function buildVillage(seed: number): Room {
       const [spot] = waiting.splice(Math.floor(random() * waiting.length), 1);
       const group: EnemyKind[] = GROUPS[name];
       const turn = random() * 6.28;
+      groups++;
       group.forEach((kind, i) => {
         const around = turn + (i / group.length) * 6.28;
         const far = group.length === 1 ? 0 : 26;
         // Most of them stand around and look at each other, and one keeps watch.
         const facing = i === 0 ? around : around + Math.PI;
-        enemies.push({ kind, x: spot.x + Math.cos(around) * far, y: spot.y + Math.sin(around) * far, facing: (facing * 180) / Math.PI });
+        enemies.push({ kind, x: spot.x + Math.cos(around) * far, y: spot.y + Math.sin(around) * far, facing: (facing * 180) / Math.PI, group: groups });
       });
     }
   }

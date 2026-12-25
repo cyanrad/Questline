@@ -39,6 +39,8 @@ core/drawing/medals.json
 # What a server or a client keeps
 keys.json
 client.json
+dungeon*.json
+dungeon*.json.old
 attachments/
 backups/
 *.pem

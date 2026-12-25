@@ -60,7 +60,7 @@ func (e Events) Emit() event.Emitter { return e.hub.emit }
 // New serves a core. The events have to be those that the core was opened with.
 func New(c *core.Core, events Events, access *Access, log *slog.Logger) *Server {
 	s := &Server{core: c, hub: events.hub, access: access, log: log}
-	s.methods = methods(&Tasks{c}, &Projects{c}, &Tags{c}, &Rewards{c}, &Home{c}, &Mastery{c}, &Chests{c}, &Ideas{c}, &Robot{c}, &Player{c}, &Computer{s})
+	s.methods = methods(&Tasks{c}, &Projects{c}, &Tags{c}, &Rewards{c}, &Home{c}, &Mastery{c}, &Chests{c}, &Ideas{c}, &Robot{c}, &Player{c}, &Dungeon{c}, &Computer{s})
 	return s
 }
 

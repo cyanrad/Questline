@@ -6,7 +6,7 @@ export interface Wall extends Rect { looks: 'bricks' | 'house' | 'basket' }
 export interface Edge { x0: number; y0: number; x1: number; y1: number }
 export interface Patch extends Rect { floor: Floor }
 /** It burns for this many more seconds. */
-export interface Fire extends Rect { left: number; /** Only smoulders for this long. */ starts?: number }
+export interface Fire extends Rect { left: number; /** Only smoulders for this long. */ starts?: number; /** Made by the player, whom it doesn't hurt. */ mine?: boolean }
 /** Hangs by a thread until somebody comes close, and burns where it falls. */
 export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: number }
 /** Leads from one layer to the other. The hole only leads down, and the grate only opens from below. */
@@ -25,7 +25,7 @@ export interface Room {
   /** Fire baskets. */
   torches: Vec[];
   start: Vec;
-  enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number }[];
+  enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number; group?: number }[];
   /** Where each part of a whole dungeon is. The king lives in the one called hall. */
   places: Record<string, Rect>;
   /** Falls shut behind whoever enters the hall. */

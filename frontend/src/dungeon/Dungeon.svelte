@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import type { EnemyKind } from './data/enemies.ts';
-  import { STARTING_GEAR } from './data/items.ts';
   import { PRACTICE } from './data/rooms.ts';
   import { Scene } from './draw/scene.ts';
   import { Input } from './input.ts';
+  import { makeKit } from './rules/kit.ts';
   import { buildVillage } from './rules/map.ts';
   import { World, type Controls } from './rules/world.ts';
   import { run } from './run.svelte.js';
@@ -20,8 +20,8 @@
   let world: World;
   const scene = new Scene();
 
-  let most = $state(STARTING_GEAR.armor.health);
-  let health = $state(STARTING_GEAR.armor.health);
+  let most = $state(makeKit().health);
+  let health = $state(makeKit().health);
   let stamina = $state<number>(STAMINA.most);
   let paused = $state(false);
   let dead = $state(false);
@@ -57,7 +57,7 @@
       const { hall } = room.places;
       // Right in front of the door of the hall, for testing.
       if (place === 'king') room.start = { x: hall.x - SQUARE * 3.5, y: hall.y + hall.h / 2 };
-      world = new World(room, seed, STARTING_GEAR, { shortcut: known('shortcut'), king: known('king') });
+      world = new World(room, seed, undefined, { shortcut: known('shortcut'), king: known('king') });
     }
     world.safe = safe;
     // Only in test builds, to look at things that take long to get to.
