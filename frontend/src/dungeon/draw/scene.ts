@@ -33,7 +33,7 @@ export class Scene {
   #ground = new Container();
   #floor = new Container();
   #lights = new Container();
-  #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5 });
+  #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5, dynamic: true });
   #stains: Sprite[] = [];
   #torches: { at: Vec; light: Sprite; flame: Sprite; heart: Sprite; turn: number }[] = [];
   #time = 0;
