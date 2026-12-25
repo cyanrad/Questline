@@ -130,6 +130,7 @@ public final class MainActivity extends Activity {
         super.onResume();
         page.onResume();
         bridge.resumed();
+        Installer.resumed(this);
     }
 
     @Override
@@ -142,6 +143,8 @@ public final class MainActivity extends Activity {
     protected void onStop() {
         networks.unregisterNetworkCallback(moves);
         super.onStop();
+        // Installing ends the app, so not while the user is only away to choose a picture or to log in.
+        if (choosing == null && !bridge.away()) Installer.quietly(this);
     }
 
     @Override
@@ -247,6 +250,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public void tick() {
             runOnUiThread(() -> page.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
+        }
+
+        /** Installs the newer version that was downloaded. */
+        @JavascriptInterface
+        public void install() {
+            runOnUiThread(() -> Installer.ask(MainActivity.this));
         }
     }
 

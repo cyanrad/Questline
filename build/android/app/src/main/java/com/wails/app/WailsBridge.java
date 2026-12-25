@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.webkit.JavascriptInterface;
@@ -31,6 +32,8 @@ import java.util.concurrent.Executors;
  */
 public final class WailsBridge {
     private static final String TAG = "Questline";
+    /** As long as a login may take, see loginTime in client/connection.go. */
+    private static final long AWAY_MS = 5 * 60 * 1000;
 
     @SuppressLint("StaticFieldLeak") // It holds on to the application, and to a page only while there is one.
     private static WailsBridge only;
@@ -40,6 +43,8 @@ public final class WailsBridge {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService calls = Executors.newCachedThreadPool();
     private WebView page;
+    /** When something outside of the app was opened last. */
+    private volatile long left;
 
     private static native void nativeInit(WailsBridge bridge);
     private static native void nativeOnResume();
@@ -93,8 +98,14 @@ public final class WailsBridge {
         nativeEmitEvent(name, "{}");
     }
 
+    /** Whether the app has just sent the user elsewhere, such as to a login, and expects them back. */
+    public boolean away() {
+        return left != 0 && SystemClock.elapsedRealtime() - left < AWAY_MS;
+    }
+
     /** Opens something outside of the app. */
     public void openURL(String url) {
+        left = SystemClock.elapsedRealtime();
         try {
             context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException e) {

@@ -28,6 +28,8 @@ func main() {
 	server := client.New(config, vault{}, nil, func(name string, data any) { app.Event.Emit(name, data) })
 	connection := client.NewPhoneConnection(server, func(url string) error { application.Android.OpenURL(url); return nil }, instanceID)
 
+	updates := client.NewUpdates(server, folder, "questline.apk", nil) // Installer.java takes it from there.
+
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
@@ -50,11 +52,15 @@ func main() {
 		}
 	}
 	app.Event.On(linkEvent, func(*application.CustomEvent) { takeLogin() })
-	app.Event.OnApplicationEvent(events.Android.ActivityResumed, func(*application.ApplicationEvent) { server.Wake() })
+	app.Event.OnApplicationEvent(events.Android.ActivityResumed, func(*application.ApplicationEvent) {
+		server.Wake()
+		updates.Wake()
+	})
 	app.Event.OnApplicationEvent(events.Android.NetworkChanged, func(*application.ApplicationEvent) { server.Moved() })
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		takeLogin()
 		go server.Run(context.Background())
+		go updates.Run(context.Background(), func(err error) { app.Logger.Error("update", "error", err) })
 	})
 	app.Window.NewWithOptions(application.WebviewWindowOptions{Title: appName, URL: "/"})
 	if err := app.Run(); err != nil {

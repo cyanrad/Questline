@@ -5,6 +5,9 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- To look for the better address when the phone joins another network. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- To install newer versions of this app, after the first time without asking. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
     <!-- There is nothing to back up: everything is on the server, and a login can't be read on another phone. -->
     <application
@@ -37,5 +40,9 @@
                 <data android:host="login" android:scheme="questline" />
             </intent-filter>
         </activity>
+
+        <receiver
+            android:name=".Installer"
+            android:exported="false" />
     </application>
 </manifest>

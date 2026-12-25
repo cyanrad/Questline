@@ -157,6 +157,14 @@
     pointer-events: none;
   }
 
+  /* Buttons for fingers are larger than what is drawn on them. */
+  @media (hover: none) {
+    .server.fresh::after {
+      top: 8px;
+      right: 7px;
+    }
+  }
+
   /* Small windows need every pixel between the pages and the balances. */
   @media (max-width: 760px) {
     nav,

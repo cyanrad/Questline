@@ -49,7 +49,10 @@ for (const abi of abis) {
   const [arch, machine] = MACHINES[abi] ?? stop(`There is no ${abi}.`);
   const compiler = (name) => `"${join(tools, 'bin', name + (windows ? '.exe' : ''))}" --target=${machine}-linux-android${OLDEST}`;
   // Newer phones have memory pages of 16 KB, and refuse a library that isn't cut for them.
-  const linking = `${dev ? '' : '-s -w '}-extldflags=-Wl,-z,max-page-size=16384`;
+  let linking = `${dev ? '' : '-s -w '}-extldflags=-Wl,-z,max-page-size=16384`;
+  // Only a build that knows its version looks for newer ones. A dev build can be told to look elsewhere.
+  if (process.env.QUESTLINE_VERSION) linking += ` -X questline/client.Version=${process.env.QUESTLINE_VERSION}`;
+  if (dev && process.env.QUESTLINE_RELEASES) linking += ` -X questline/client.releases=${process.env.QUESTLINE_RELEASES}`;
   run('go', [
     'build', '-buildmode=c-shared', '-trimpath', '-buildvcs=false', ...(dev ? [] : ['-tags=production']), `-ldflags=${linking}`,
     '-o', join(libraries, abi, 'libwails.so'), '.',
