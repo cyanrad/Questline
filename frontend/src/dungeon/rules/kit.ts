@@ -1,6 +1,6 @@
-import { ITEMS, STARTING_GEAR, statsAt, tiersAt, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
+import { ITEMS, STARTS, statsAt, tiersAt, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
 import type { NodeId } from '../data/nodes.ts';
-import { CLASSES, type ClassData } from '../data/abilities.ts';
+import { CLASSES, type ClassData, type ClassId } from '../data/abilities.ts';
 import { COMBOS, FLASK, HOOK, type Slash } from '../tuning.ts';
 import type { Trait } from './traits.ts';
 
@@ -23,13 +23,14 @@ export interface Kit {
 
 export const flasksAt = (level: number): number => Math.min(FLASK.most, FLASK.count + Math.floor(level / FLASK.every));
 
-export function makeKit(level = 0, worn: Worn = STARTING_GEAR, rarities: Partial<Record<ItemId, Rarity>> = {}, nodes: readonly NodeId[] = []): Kit {
+export function makeKit(level = 0, worn?: Worn, rarities: Partial<Record<ItemId, Rarity>> = {}, nodes: readonly NodeId[] = [], id: ClassId = 'warrior'): Kit {
+  worn ??= STARTS[id];
   const rarity = (id: ItemId): Rarity => Math.max(ITEMS[id].from, rarities[id] ?? 0) as Rarity;
-  const all = (['sword', 'armor', 'ring'] as Slot[]).map((slot) => worn[slot]);
+  const all = (['sword', 'armor', 'ring'] as Slot[]).map((slot) => worn![slot]);
   const stats = Object.assign({}, ...all.map((id) => statsAt(ITEMS[id], rarity(id))));
   const more = all.reduce((sum, id) => sum + (statsAt(ITEMS[id], rarity(id)).more ?? 0), 0);
   return {
-    level, class: CLASSES.warrior, worn, more,
+    level, class: CLASSES[id], worn, more,
     damage: stats.damage, health: stats.health, guard: stats.guard, dash: stats.dash ?? 0,
     combo: COMBOS[ITEMS[worn.sword].combo ?? 'plain'],
     hook: { reach: HOOK.reach * (1 + (stats.reach ?? 0)), hits: stats.hits ?? HOOK.hits, charges: stats.charges ?? HOOK.charges },

@@ -604,6 +604,31 @@ Then the island returns with the world marked as complete, and its houses no lon
 
 ---
 
+## 8b. The Arcane Wizard
+
+A second class, made for fun on the branch `wizard`.
+The level, the orbs and everything that was found belong to all classes, and each has its own gear and its own tree.
+The class can be changed in the menu, outside of a run.
+
+He is about distance and patience, where the warrior is about closeness and timing.
+Every ability sits in the slot that the warrior has a similar one in, opens at the same level, and is paid for the same way.
+
+| Slot | Ability | What it does |
+|---|---|---|
+| Slash | **Arcane Ray** | Holding lights five stars over his head, and letting go fires. More stars are stronger, and all five go through everyone. |
+| Defend | **Banish** | Like a Deflect, but the attacker is somewhere else afterwards. |
+| Move | **Blink** | To the pointer at once, without losing a star. The rift left behind drags everyone near it together, which is what the ray wants. |
+| Ranged | **Prism** | A crystal that splits any ray into three. |
+| Special | **Death Ray** | Turns the first one that it meets to dust, whatever it is. The king loses 60 health. |
+
+- **What keeps it fair:** he has less health, crawls while he channels, and a hit or a dash puts the stars out.
+  A ray is at its strongest within 200 units and only half as strong at the end of its reach, so safety costs damage.
+- **The tree:** Riftwalker is about Blink and Banish, Prismatist about prisms, and Annihilator about full rays and the Death Ray.
+- **Balance:** a bot that never misses needs about a quarter less than a warrior of the same level, counting time and lost health.
+  Nobody who plays by hand aims like that, so this is where it should be until somebody has played him for a while.
+
+---
+
 ## 9. How it is built
 
 ### Offline first

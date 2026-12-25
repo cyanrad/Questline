@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { ABILITIES, type ClassData } from '../data/abilities.ts';
   import { keyName, type Command } from '../data/keys.ts';
   import { settings } from '../settings.svelte.js';
 
@@ -6,12 +7,13 @@
   const HINTS: [what: string, ...commands: Command[]][] = [
     ['Move', 'up', 'left', 'down', 'right'], ['Slash', 'slash'], ['Dash', 'dash'], ['Run', 'run'], ['Sneak', 'sneak'], ['Drink', 'heal'],
   ];
+  let { of }: { /** Who is playing. */ of: ClassData } = $props();
   const left = $derived(HINTS.filter(([, ...commands]) => !commands.some((c) => settings.learned.includes(c))));
 </script>
 
 <div class="hints">
   {#each left as [what, ...commands] (what)}
-    <p><span>{#each commands as c (c)}<kbd>{keyName(settings.keys[c])}</kbd>{/each}</span>{what}</p>
+    <p><span>{#each commands as c (c)}<kbd>{keyName(settings.keys[c])}</kbd>{/each}</span>{what === 'Slash' && of.id === 'wizard' ? `Hold: ${ABILITIES[of.abilities.slash].name}` : what}</p>
   {/each}
 </div>
 

@@ -59,6 +59,34 @@ export const SWORDS: Partial<Record<ItemId, { long: number; strokes: Stroke[] }>
     { d: 'M46 0l2.4-3.4L56 0Z', fill: '#fff4dc' },
     { d: 'M46 0l2.4 3.4L56 0Z', fill: '#c0a57c' },
   ] },
+
+  // The wizard's staffs are held the same way.
+  /** A crooked branch with a crystal that somebody tied to it. */
+  wand: { long: 50, strokes: [
+    { d: 'M0 .6Q12-2.6 22 0T38-.6', line: '#5a3a5e', width: 3 },
+    { d: 'M1-.2Q12-3.2 22-.8T37-1.2', line: '#9a6fa3', width: 0.9 },
+    { d: 'M35-1Q37-6.4 42-5.6M35 0Q38 6 42 4.8', line: '#5a3a5e', width: 1.8 },
+    { d: 'M37 0 42-3.6 50 0Z', fill: '#f4e6ff' },
+    { d: 'M37 0 42 3.6 50 0Z', fill: '#b06bff' },
+  ] },
+  /** A piece of the tower. */
+  monolith: { long: 58, strokes: [
+    { d: 'M0-1.7H34V1.7H0Z', fill: '#4b525c' },
+    { d: 'M0-1.7H34V-.6H0Z', fill: '#8b95a3' },
+    { d: 'M30-3.4 38-7.6 50-7.8 44-3.6 42 0 44 3.6 50 7.8 38 7.6 30 3.4Z', fill: '#6d7683' },
+    { d: 'M30-3.4 38-7.6 50-7.8 44.6-4.4 36-4Z', fill: '#aab3c0' },
+    { d: 'M43 0 48-3.4 58 0Z', fill: '#f4e6ff' },
+    { d: 'M43 0 48 3.4 58 0Z', fill: '#a552f5' },
+    { d: 'M8 0h4M16 0h4M24 0h4', line: '#c793ff', width: 1.2 },
+  ] },
+  /** One long crystal, held by its thin end. */
+  splinter: { long: 44, strokes: [
+    { d: 'M0-1.2H8V1.2H0Z', fill: '#d9a94e' },
+    { d: 'M7 0 13-3.8 30-2.8 44 0Z', fill: '#f4e6ff' },
+    { d: 'M7 0 13 3.8 30 2.8 44 0Z', fill: '#9a5cf0' },
+    { d: 'M13-3.8 17 0 13 3.8 7 0Z', fill: '#cda2ff' },
+    { d: 'M20-5.6 25-2.4 19-2.6ZM24 5.6 29 2.2 22 2.6Z', fill: '#cda2ff' },
+  ] },
 };
 
 /** The warrior from above, who looks to the right. The circle has a radius of 10, and `under` may stick out of it. */
@@ -108,6 +136,31 @@ export const ARMORS: Partial<Record<ItemId, Figure>> = {
     { d: 'M2.4-5.2Q.6 0 2.4 5.2', line: '#3a2a20', width: 1.5 },
     { d: `${disc(3.6, -2.5, 1.9)}${disc(3.6, 2.5, 1.9)}`, fill: '#ffb066' },
   ] },
+
+  // The wizard's.
+  /** Purple cloth, and a face deep inside of the hood. */
+  robe: { body: '#8a4bb8', under: [
+    { d: 'M-4-9.4Q-12-7-15.4 0-12 7-4 9.4Z', fill: '#5b2a80' },
+    { d: `${disc(1.6, -9.4, 3)}${disc(1.6, 9.4, 3)}`, fill: '#6d3796' },
+  ], over: [
+    { d: 'M-10-5Q-3-2.6-1-10M-10 5Q-3 2.6-1 10', line: '#5b2a80', width: 1.2 },
+    { d: 'M-7.4 0Q-4.6-7.4 2.6-7.2 8.6-5.4 8.8 0 8.6 5.4 2.6 7.2-4.6 7.4-7.4 0Z', fill: '#b57de0' },
+    { d: 'M3-5Q8.6-4.4 8.8 0 8.6 4.4 3 5 6-0 3-5Z', fill: '#2a1238' },
+    { d: `${disc(6.2, -1.9, 1.05)}${disc(6.2, 1.9, 1.05)}`, fill: '#ffffff' },
+    { d: 'M-7 0H1', line: '#7b43a6', width: 0.9 },
+  ] },
+  /** Gray stone with crystals that grow out of it, like the towers of the Citadel. */
+  mantle: { body: '#7b8491', under: [
+    { d: 'M-2-8-7.4-15 4.4-10.4ZM-2 8-7.4 15 4.4 10.4Z', fill: '#b06bff' },
+    { d: 'M-2-8-7.4-15-1-11ZM-2 8-7.4 15-1 11Z', fill: '#ead4ff' },
+    { d: 'M-8-4-14.6-5.4-9.6 0-14.6 5.4-8 4Z', fill: '#9a5cf0' },
+  ], over: [
+    { d: 'M-10-6-3-4.4 0-10M-10 6-3 4.4 0 10', line: '#4b525c', width: 1.2 },
+    { d: 'M-6-3.6-1.6-7 5-6 8.4-2V2L5 6-1.6 7-6 3.6Z', fill: '#c3cad4' },
+    { d: 'M4-4.4 8-1.8V1.8L4 4.4Q5.6 0 4-4.4Z', fill: '#24142e' },
+    { d: `${disc(5.9, -1.5, 0.9)}${disc(5.9, 1.5, 0.9)}`, fill: '#e3c6ff' },
+    { d: 'M-4 0 .6-2.4 1.8 0 .6 2.4Z', fill: '#b06bff' },
+  ] },
 };
 
 /** Rings are too small to be seen in the game, so only the menu has them. They are 24 wide and high, around the middle. */
@@ -138,5 +191,16 @@ export const RINGS: Partial<Record<ItemId, Stroke[]>> = {
     { d: 'M-9.4 6.6Q0 9.8 9.4 6.6L9.8 3Q0 6-9.8 3Z', fill: '#a8752a' },
     { d: `${disc(0, 0.4, 2.2)}${disc(-5.8, 1.4, 1.2)}${disc(5.8, 1.4, 1.2)}`, fill: '#4ade80' },
     { d: `${disc(0, -9.8, 1.5)}${disc(-10.6, -5.8, 1.3)}${disc(10.6, -5.8, 1.3)}`, fill: '#fff0c4' },
+  ],
+  band: [
+    { d: 'M-7.4 3A7.4 7.4 0 1 0 7.4 3 7.4 7.4 0 1 0-7.4 3ZM-5 3A5 5 0 1 1 5 3 5 5 0 1 1-5 3Z', fill: '#d9a94e' },
+    { d: 'M0-11 4.4-5.4 0-1-4.4-5.4Z', fill: '#b06bff' },
+    { d: 'M0-11 4.4-5.4 0-5.8-4.4-5.4Z', fill: '#f0dcff' },
+  ],
+  horizon: [
+    { d: disc(0, 0, 5.4), fill: '#0b0710' },
+    { d: 'M-5.6 0A5.6 5.6 0 1 0 5.6 0 5.6 5.6 0 1 0-5.6 0', line: '#f4e6ff', width: 1.5 },
+    { d: 'M-11.4 3Q-6 7.4 3 4.6 11 1.6 11.4-3', line: '#7fe8dc', width: 2 },
+    { d: 'M-11.4 3Q-12-.6-6.4-3.6M11.4-3Q9.6-5.6 5-5', line: '#3f8f88', width: 1.5 },
   ],
 };

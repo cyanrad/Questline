@@ -289,6 +289,49 @@ export const RESOLVE = {
   calm: 10, drains: 4,
 };
 
+// The wizard. His abilities sit in the same slots, open at the same levels and are paid for with the same bars.
+
+export const RAY = {
+  /** How long it takes to light one star, and how many there are. */
+  star: 0.19, stars: 5,
+  /** By the number of stars that were lit: what it multiplies, costs and pushes. The last one is a full ray. */
+  times: [0.2, 0.42, 0.66, 0.92, 1.2], cost: [5, 9, 13, 18, 32], push: [8, 12, 16, 24, 70],
+  reach: 390, half: 6,
+  /** Up to here it is at its strongest, and at the end of its reach only this much of it is left. Safety has its price. */
+  near: 200, afar: 0.5,
+  /** How fast the wizard walks meanwhile, and how long until the next one. */
+  pace: 0.32, recovery: 0.3, after: 0.6,
+  /** All five can be held for this long before they go off by themselves. */
+  holds: 1.2,
+  /** Stars that were saved for the next ray wait this long for it. */
+  keeps: 2.5,
+};
+
+/** How far a small attacker is sent, and a heavy one. */
+export const BANISH = { far: 280, heavy: 110 };
+
+export const BLINK = {
+  reach: 230, stamina: 25, rest: 5, mercy: 0.12,
+  /** When the rift falls in, how far it reaches, what it deals, and which part of the way it drags the small ones. */
+  falls: 0.6, pulls: 110, times: 0.7, drags: 0.55,
+};
+
+export const PRISM = { reach: 300, lasts: 8, radius: 13, /** How many rays come out, how far they reach, and how strong each is. */ rays: 3, leaps: 260, times: 0.65 };
+
+export const DEATH = { windup: 0.9, pace: 0.25, reach: 1000, half: 9, recovery: 0.45, /** The king only loses this much. */ king: 60 };
+
+/** What the wizard's items and nodes come down to. */
+export const ARCANE = {
+  afterglow: 2, recoil: { far: 75, mercy: 0.22 },
+  lens: { slack: 0.13, times: 1.5 }, through: 0.25, stare: { more: 0.25, most: 2 }, dust: 15,
+  undertow: 0.95, back: 2, slipstream: 1, nowhere: { soon: 0.2, near: 190 },
+  shatter: 110, idol: 1.5,
+  residue: 1.5, echo: { after: 0.35, times: 0.5 },
+  monolith: { slower: 1.4, half: 14 }, splinter: { stars: 3, times: 0.75 }, regrowth: 4,
+  composure: 2, collision: 420,
+  cascade: 2, horizon: 1.6, singularity: 2,
+};
+
 // Swords
 
 const longer = (slash: Slash, time: number, reach: number): Slash =>

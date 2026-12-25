@@ -1,10 +1,11 @@
 import type { AbilityId, AbilitySlot } from '../data/abilities.ts';
-import { BLOWS, DEFLECT, EFFECTS, HOOK, NOISE, RECKONING, RESOLVE, SLOTS, STAMINA, STEP, STUN, VAULT } from '../tuning.ts';
+import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, SLOTS, STAMINA, STEP, STUN, VAULT } from '../tuning.ts';
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, clamp, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
 import type { Missile } from './king.ts';
 import { become, push, spend } from './player.ts';
+import { banish, castWhile, blink, canBlink, grow, startDeath } from './wizard.ts';
 import type { Controls, World } from './world.ts';
 
 export const SLOT_ORDER = ['defend', 'move', 'ranged', 'special'] as const satisfies AbilitySlot[];
@@ -31,11 +32,11 @@ interface Ability {
 /** Only from standing, walking, or the end of a slash. */
 const loose = (w: World): boolean => {
   const p = w.player;
-  return p.act === 'free' || (p.act === 'slash' && p.part === 'recovery' && p.slash !== BLOWS.overreach);
+  return p.act === 'free' || p.act === 'cast' || p.act === 'spent' || (p.act === 'slash' && p.part === 'recovery' && p.slash !== BLOWS.overreach);
 };
 
 /** Tells whether this one follows a different one, and remembers it. */
-function use(w: World, id: AbilityId): boolean {
+export function use(w: World, id: AbilityId): boolean {
   const other = w.lastAbility !== null && w.lastAbility !== id;
   w.lastAbility = id;
   w.start('ability', EFFECTS.fluent + VAULT.time);
@@ -45,18 +46,23 @@ function use(w: World, id: AbilityId): boolean {
 export const needs = (w: World): number =>
   w.has('hollow') ? EFFECTS.crown.needs : w.has('variety') && w.lastAbility !== null && w.lastAbility !== 'reckoning' ? EFFECTS.variety.resolve : RECKONING.needs;
 
-export const RULES: Record<Exclude<AbilityId, 'slash'>, Ability> = {
-  deflect: {
-    ready: (w) => loose(w) && w.player.stamina > 0,
-    start(w, c) {
-      const p = w.player;
-      p.angle = angleTo(p, c.aim);
-      p.cheap = use(w, 'deflect');
-      p.guarded = 0;
-      become(p, 'guard');
-      w.tell({ type: 'guard', x: p.x, y: p.y });
-    },
+/** Those that sit in a slot of their own. The first slot is about holding and clicking, and works differently. */
+type Slotted = Exclude<AbilityId, 'slash' | 'ray'>;
+
+const guard = (id: Slotted): Ability => ({
+  ready: (w) => loose(w) && w.player.stamina > 0,
+  start(w, c) {
+    const p = w.player;
+    p.angle = angleTo(p, c.aim);
+    p.cheap = use(w, id);
+    p.guarded = 0;
+    become(p, 'guard');
+    w.tell({ type: 'guard', x: p.x, y: p.y });
   },
+});
+
+export const RULES: Record<Slotted, Ability> = {
+  deflect: guard('deflect'),
   vault: {
     ready: (w) => loose(w) && (w.on('second wind') || (w.player.rest <= 0 && w.player.stamina > 0)),
     start(w, c) {
@@ -103,12 +109,16 @@ export const RULES: Record<Exclude<AbilityId, 'slash'>, Ability> = {
       become(p, 'reckon');
     },
   },
+  banish: guard('banish'),
+  blink: { ready: (w) => loose(w) && canBlink(w), start: blink },
+  prism: { ready: (w) => loose(w) && w.hook.charges > 0, start: grow },
+  'death ray': { ready: (w) => loose(w) && w.player.resolve >= needs(w), start: startDeath },
 };
 
 /** Starts whatever was pressed and is ready. */
 export function useAbilities(w: World, c: Controls): void {
   for (const slot of SLOT_ORDER) {
-    const id = w.kit.class.abilities[slot] as Exclude<AbilityId, 'slash'>;
+    const id = w.kit.class.abilities[slot] as Slotted;
     if (!w.wants(slot) || w.kit.level < SLOTS[slot] || !RULES[id].ready(w)) continue;
     w.take(slot);
     RULES[id].start(w, c);
@@ -134,7 +144,7 @@ export function stepAbility(w: World, c: Controls): void {
   } else if (p.act === 'reckon') {
     p.angle = angleTo(p, c.aim);
     if (p.t >= RECKONING.windup) sweep(w);
-  }
+  } else castWhile(w, c);
 }
 
 // Deflect
@@ -152,6 +162,7 @@ export function deflected(w: World, by: Enemy | Missile, damage: number, angle: 
   } else {
     stun(w, by, (heavy(by) ? STUN.heavy : STUN.light) * (strong ? 0.5 : 1));
     by.marks.deflected = 1;
+    if (w.kit.class.abilities.defend === 'banish') banish(w, by);
   }
   if (strong) push(p, angle, DEFLECT.back);
   p.sinceSlash = 9;
@@ -177,19 +188,22 @@ export interface Flight {
   meets: Enemy | null;
 }
 
+/** As far as it goes toward some point without a house in the way, and not into a basket. */
+export function landing(w: World, from: Vec & { radius: number }, aim: Vec, reach: number): Vec {
+  const angle = angleTo(from, aim);
+  const at = (d: number): Vec => ({ x: from.x + Math.cos(angle) * d, y: from.y + Math.sin(angle) * d });
+  const free = (d: number): boolean => clear(from, at(d), w.tall, from.radius) && !w.walls.some((b) => {
+    const to = at(d);
+    return Math.hypot(to.x - clamp(to.x, b.x, b.x + b.w), to.y - clamp(to.y, b.y, b.y + b.h)) < from.radius;
+  });
+  let far = Math.min(reach, distance(from, aim));
+  while (far > 0 && !free(far)) far -= 6;
+  return at(Math.max(0, far));
+}
+
 export function vault(w: World, aim: Vec, how: { wide: boolean; plunge: boolean }): void {
   const p = w.player;
-  const angle = angleTo(p, aim);
-  let far = Math.min(VAULT.reach, distance(p, aim));
-  const at = (d: number): Vec => ({ x: p.x + Math.cos(angle) * d, y: p.y + Math.sin(angle) * d });
-  // As far as it goes without a house in the way, and not into a basket.
-  const free = (d: number): boolean => clear(p, at(d), w.tall, p.radius) && !w.walls.some((b) => {
-    const to = at(d);
-    return Math.hypot(to.x - clamp(to.x, b.x, b.x + b.w), to.y - clamp(to.y, b.y, b.y + b.h)) < p.radius;
-  });
-  while (far > 0 && !free(far)) far -= 6;
-  far = Math.max(0, far);
-  p.vault = { from: { x: p.x, y: p.y }, to: at(far), sweep: false, over: new Set(), meets: null, ...how };
+  p.vault = { from: { x: p.x, y: p.y }, to: landing(w, p, aim, VAULT.reach), sweep: false, over: new Set(), meets: null, ...how };
   p.velocity = { x: 0, y: 0 };
   p.thrust = { x: 0, y: 0 };
   p.sinceSlash = 9;
@@ -331,6 +345,8 @@ function sweep(w: World): void {
 /** Slows the player down while they get ready, or doesn't let them walk at all. */
 export function pace(w: World): number {
   const { act } = w.player;
+  if (act === 'cast' || act === 'spent') return RAY.pace;
+  if (act === 'doom') return DEATH.pace;
   return act === 'reckon' ? RECKONING.pace : act === 'guard' ? 0.35 : act === 'throw' ? 0.5 : act === 'land' ? 0 : 1;
 }
 

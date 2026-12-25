@@ -1,6 +1,7 @@
-import { ITEMS, ITEM_IDS, STARTING_GEAR, topOf, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
+import type { ClassId } from '../data/abilities.ts';
+import { ITEMS, ITEM_IDS, STARTS, topOf, wearer, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
 import type { EnemyKind } from '../data/enemies.ts';
-import { NODES, ROOT, beside, connected, type NodeId } from '../data/nodes.ts';
+import { NODES, ROOTS, TREES, beside, connected, type Division, type NodeId } from '../data/nodes.ts';
 import { ENEMIES, LEVELS, ORBS } from '../tuning.ts';
 import { makeKit, type Kit } from './kit.ts';
 
@@ -14,6 +15,10 @@ export interface Hero {
   format: number;
   /** The same for as long as this hero exists, on every device. */
   origin: string;
+  /** Who goes into the next run. The level, the orbs and what was found belong to all of them. */
+  class: ClassId;
+  /** What the others wear and have learnt, until it is their turn again. */
+  others: Partial<Record<ClassId, { worn: Worn; nodes: NodeId[] }>>;
   level: number;
   /** Since that level. */
   xp: number;
@@ -39,7 +44,8 @@ export interface Hero {
 
 export function newHero(origin: string): Hero {
   return {
-    format: FORMAT, origin, level: 0, xp: 0, counted: [], items: { common: 0, chainmail: 0, steel: 0 }, worn: { ...STARTING_GEAR },
+    format: FORMAT, origin, class: 'warrior', others: {}, level: 0, xp: 0, counted: [],
+    items: Object.fromEntries(Object.values(STARTS).flatMap((worn) => Object.values(worn)).map((id) => [id, 0])), worn: { ...STARTS.warrior },
     orbs: { 1: 0, 2: 0, 3: 0, 4: 0 }, meters: { 1: 0, 2: 0, 3: 0, 4: 0 }, nodes: [], burnt: 0, done: [], shortcut: false, king: false, played: 0, lastPlayed: 0,
   };
 }
@@ -58,7 +64,9 @@ export function readHero(text: string): Hero {
   const raw = JSON.parse(text) as Partial<Hero> | null;
   if (typeof raw?.format !== 'number' || typeof raw.origin !== 'string') throw new Error('This is not a save of the dungeon.');
   if (raw.format > FORMAT) throw new Error('This save is from a newer version of Questline. Update the app to play on.');
-  return { ...newHero(raw.origin), ...raw };
+  const fresh = newHero(raw.origin);
+  // A class that came later brings what it starts with.
+  return { ...fresh, ...raw, items: { ...fresh.items, ...raw.items } };
 }
 
 /** What it takes to get from this level to the next. */
@@ -108,7 +116,7 @@ export function find(hero: Hero, item: ItemId): boolean {
 }
 
 export function wear(hero: Hero, item: ItemId): void {
-  if (hero.items[item] !== undefined) hero.worn[ITEMS[item].slot] = item;
+  if (hero.items[item] !== undefined && wearer(item) === hero.class) hero.worn[ITEMS[item].slot] = item;
 }
 
 /** The orb that would make an item rarer, if it can become any rarer. */
@@ -125,11 +133,20 @@ export function raise(hero: Hero, item: ItemId): boolean {
   return true;
 }
 
+/** Lets somebody of another class go on. Everybody keeps what they wear and what they have learnt. */
+export function turnInto(hero: Hero, id: ClassId): void {
+  if (id === hero.class) return;
+  hero.others[hero.class] = { worn: hero.worn, nodes: hero.nodes };
+  const { worn, nodes } = hero.others[id] ?? { worn: { ...STARTS[id] }, nodes: [] };
+  delete hero.others[id];
+  Object.assign(hero, { class: id, worn, nodes });
+}
+
 // Skill tree
 
 export const pointsLeft = (hero: Hero): number => Math.max(0, hero.level - hero.nodes.length);
 export const canOpen = (hero: Hero, id: NodeId): boolean =>
-  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && (id === ROOT || beside(id).some((other) => hero.nodes.includes(other)));
+  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && (TREES[hero.class] as readonly Division[]).includes(NODES[id].division) && (id === ROOTS[hero.class] || beside(id).some((other) => hero.nodes.includes(other)));
 
 export function open(hero: Hero, id: NodeId): boolean {
   if (!canOpen(hero, id)) return false;
@@ -152,6 +169,7 @@ export function close(hero: Hero, id: NodeId): void {
 /** What this hero goes into a run with. */
 export function kitOf(hero: Hero): Kit {
   // Something that another version of the app knew stays in the save, but can't do anything here.
-  const worn = Object.fromEntries((Object.keys(STARTING_GEAR) as Slot[]).map((slot) => [slot, ITEMS[hero.worn[slot]] ? hero.worn[slot] : STARTING_GEAR[slot]])) as Worn;
-  return makeKit(hero.level, worn, hero.items, hero.nodes.filter((id) => NODES[id]));
+  const start = STARTS[hero.class];
+  const worn = Object.fromEntries((Object.keys(start) as Slot[]).map((slot) => [slot, ITEMS[hero.worn[slot]] ? hero.worn[slot] : start[slot]])) as Worn;
+  return makeKit(hero.level, worn, hero.items, hero.nodes.filter((id) => NODES[id]), hero.class);
 }

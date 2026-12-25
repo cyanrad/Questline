@@ -1,5 +1,5 @@
 import type { ItemId } from '../data/items.ts';
-import { ITEMS } from '../data/items.ts';
+import { ITEMS, wearer } from '../data/items.ts';
 import type { Hooks } from './traits.ts';
 import type { World } from './world.ts';
 
@@ -11,11 +11,13 @@ const SILENT = 5;
 const FINISHERS = 10;
 const PULLS = 5;
 const NARROW = 20;
+const REFRACTED = 3;
+const CAUGHT = 4;
 
 const add = (w: World, what: string): number => (w.count[what] = (w.count[what] ?? 0) + 1);
 
 function earn(w: World, item: ItemId): void {
-  if (w.earned.has(item) || w.kit.level < (ITEMS[item].level ?? 0)) return;
+  if (w.earned.has(item) || wearer(item) !== w.kit.class.id || w.kit.level < (ITEMS[item].level ?? 0)) return;
   w.earned.add(item);
   w.tell({ type: 'feat', item, x: w.player.x, y: w.player.y });
 }
@@ -27,6 +29,9 @@ export const FEATS: Hooks = {
     if (add(w, 'deflects') >= DEFLECTS) earn(w, 'warden');
     if (by?.kind === 'ogre' && by.attack.name === 'slam') earn(w, 'plate');
   },
+  banishes: (w, e) => void (e.kind === 'ogre' && earn(w, 'mantle')),
+  refracts: (w, count) => void (count >= REFRACTED && earn(w, 'splinter')),
+  collapses: (w, count) => void (count >= CAUGHT && earn(w, 'horizon')),
   drinks: (w) => void add(w, 'drinks'),
   hurt(w) {
     w.count.finishers = 0;
@@ -40,6 +45,7 @@ export const FEATS: Hooks = {
   },
   kills(w, e, hit) {
     if (e.kind === 'ogre') earn(w, 'headsman');
+    if (e.kind === 'ogre' && hit?.source === 'ray' && hit.finisher) earn(w, 'monolith');
     if (!hit && add(w, 'fires') && ++w.burnt >= FIRES) earn(w, 'apron');
     if (hit?.behind && hit.unaware && add(w, 'silent') >= SILENT) earn(w, 'needle');
     if (e.marks.hooked && e.group && add(w, `hooked from ${e.group}`) >= HOOKED) earn(w, 'fisher');

@@ -25,7 +25,7 @@
 <script lang="ts">
   import PixelNumber from '../../ui/PixelNumber.svelte';
   import { ringPoints } from '../../lib/tree.js';
-  import { ABILITIES, CLASSES } from '../data/abilities.ts';
+  import { ABILITIES, type ClassData } from '../data/abilities.ts';
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
@@ -38,7 +38,7 @@
   import { ENEMIES, RESOLVE, SLOTS, STAMINA } from '../tuning.ts';
   import Lights from './Lights.svelte';
 
-  let { shown, notice, xp }: { shown: Shown; notice: Notice | null; /** How much of the level is there, right after it became more. */ xp: number | null } = $props();
+  let { shown, of, notice, xp }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there, right after it became more. */ xp: number | null } = $props();
 
   const LIGHTS = 12;
   const points = ringPoints(LIGHTS, 15.6, false);
@@ -50,7 +50,7 @@
     {#if abilities.length}
       <div class="abilities">
         {#each abilities as slot (slot)}
-          {const id = $derived(CLASSES.warrior.abilities[slot])}
+          {const id = $derived(of.abilities[slot])}
           {const part = $derived(shown.abilities[slot]!)}
           <span class={{ ready: part >= 1 }} role="img" aria-label="{ABILITIES[id].name}{part >= 1 ? ', ready' : ''}">
             <svg viewBox="-18 -18 36 36">{#each points as p, i (i)}<circle class={{ on: i < part * LIGHTS }} cx={p.x} cy={p.y} r="1.5" />{/each}</svg>

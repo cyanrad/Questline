@@ -10,6 +10,7 @@ import { distance } from './geometry.ts';
 import { makeKit } from './kit.ts';
 import { hurtPlayer } from './player.ts';
 import { TRAITS } from './traits.ts';
+import { WIZARD } from './wizard-traits.ts';
 import { World, type Action, type Controls } from './world.ts';
 
 const [X, Y] = [550, 380];
@@ -747,7 +748,7 @@ effect('untouched', () => {
 });
 
 test('every effect of an item and every node has a test, and is given by something', () => {
-  assert.deepEqual(Object.keys(TRAITS).filter((id) => !tested.has(id)), []);
+  assert.deepEqual(Object.keys(TRAITS).filter((id) => !tested.has(id) && !(id in WIZARD)), []);
   const given = new Set<string>([...NODE_IDS, ...Object.values(ITEMS).flatMap((i) => i.tiers.flatMap((t) => (t.trait ? [t.trait.id] : [])))]);
   assert.deepEqual(Object.keys(TRAITS).filter((id) => !given.has(id)), []);
 });

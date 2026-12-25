@@ -10,6 +10,7 @@ import type { Orb } from '../rules/hero.ts';
 import { BEAM, BLOWS, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once } from './actors.ts';
 import { bench, crown } from './ground.ts';
+import { Arcane, PALE, VIOLET } from './arcane.ts';
 import { Particles } from './particles.ts';
 import { Place } from './place.ts';
 import { chain, glints, marks, stance } from './signs.ts';
@@ -58,6 +59,7 @@ export class Scene {
   #debug = new Graphics();
   #particles = new Particles();
   #place = new Place(this.#particles);
+  #arcane = new Arcane();
   #shaker = new Shaker();
   #warrior!: Warrior;
   #views = new Map<number, Foe>();
@@ -128,11 +130,12 @@ export class Scene {
     this.#crown = null;
     for (const o of this.#orbs) o.sprite.destroy();
     this.#orbs = [];
-    this.#warrior.dress(world.kit.worn);
+    this.#warrior.dress(world.kit.worn, world.kit.class.id);
+    this.#arcane.clear();
     this.#decoy ??= new Sprite({ anchor: 0.5, blendMode: 'add', tint: 0xbcd2ff });
     this.#decoy.texture = once(world.kit.worn.armor, () => paint.warrior(PLAYER.radius, world.kit.worn.armor));
     this.#place.build(world.room);
-    this.#room.addChild(this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#place.over, this.#particles.view, this.#bars, this.#debug);
+    this.#room.addChild(this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
     this.#place.lights.addChildAt(this.#warrior.light, 1);
@@ -178,6 +181,7 @@ export class Scene {
     this.#drawTrail(w, player);
     stance(this.#tells, w, player);
     chain(this.#chain.clear(), w, player, part);
+    this.#arcane.draw(w, player, dt);
     this.#drawDecoy(w);
     this.#drawBlade(w, dt);
     this.#drawOrbs(player, dt);
@@ -356,7 +360,8 @@ export class Scene {
 
   #drawDecoy(w: World): void {
     const [sprite, d] = [this.#decoy!, w.decoy];
-    sprite.visible = !!d;
+    // The wizard's is a prism, which is there anyway.
+    sprite.visible = !!d && w.kit.class.id !== 'wizard';
     if (!d) return;
     sprite.position.set(d.x, d.y);
     sprite.alpha = 0.3 + 0.25 * Math.sin(w.time * 40) * Math.min(1, d.left * 4);
@@ -509,7 +514,8 @@ export class Scene {
       this.#fell = { x: h.x, y: h.y };
       // The light goes out: it breaks into small ones.
       this.#sparks(h.x, h.y, 8 + Math.round(radius * 0.9), h.angle, 1.6, 300, 3 + radius * 0.14, 0.8, [look.color]);
-      this.#stain(h.x + Math.cos(h.angle) * radius, h.y + Math.sin(h.angle) * radius, radius * 5.5, look.color);
+      // Dust leaves nothing on the floor.
+      if (!w.happenings.some((o) => o.type === 'dust' && o.id === h.id)) this.#stain(h.x + Math.cos(h.angle) * radius, h.y + Math.sin(h.angle) * radius, radius * 5.5, look.color);
       this.#particles.add({ x: h.x, y: h.y, size: radius * 7, texture: once('glow', paint.glow), color: look.color, alpha: 0.8, life: 0.3, glows: true });
     } else if (h.type === 'hurt') {
       this.#warrior.flash();
@@ -542,6 +548,48 @@ export class Scene {
     } else if (h.type === 'lane') {
       const [dx, dy] = [Math.cos(h.angle), Math.sin(h.angle)];
       this.#particles.add({ x: h.x + dx * h.reach * 0.55, y: h.y + dy * h.reach * 0.55, vx: dx * 90, vy: dy * 90, size: 14, streak: h.reach / 14, texture: DOT(), color: WHITE, alpha: 0.9, life: 0.24, glows: true });
+    } else if (h.type === 'ray') {
+      this.#arcane.ray(h);
+      const [x, y] = [h.x + Math.cos(h.angle) * h.reach, h.y + Math.sin(h.angle) * h.reach];
+      if (!h.split) this.#shaker.kick(h.stars > 5 ? 15 : h.stars === 5 ? 6 : 1.2 * h.stars);
+      this.#sparks(x, y, 3 + h.stars * 3, h.angle + Math.PI, 1.3, 180 + h.stars * 70, 3.6, 0.4, [PALE, VIOLET]);
+      if (h.stars < 5) return;
+      this.#particles.add({ x, y, size: h.stars > 5 ? 320 : 170, texture: once('glow', paint.glow), color: VIOLET, alpha: 0.9, life: 0.3, glows: true });
+      // Light that comes loose along the way.
+      for (let d = 40; d < h.reach; d += h.stars > 5 ? 12 : 24) this.#sparks(h.x + Math.cos(h.angle) * d, h.y + Math.sin(h.angle) * d, 1, h.angle + (d % 48 ? 1.57 : -1.57), 0.7, h.stars > 5 ? 260 : 130, 3.4, 0.6, [d % 72 ? VIOLET : PALE]);
+    } else if (h.type === 'star') this.#sparks(h.x, h.y - 33, 2 + h.count, -TAU / 4, 1.4, 90 + h.count * 14, 2.4, 0.3, [PALE, VIOLET]);
+    else if (h.type === 'blink' || h.type === 'banish') {
+      const color = h.type === 'blink' ? PALE : VIOLET;
+      for (const at of [{ x: h.x, y: h.y }, h.to]) {
+        this.#wave(at.x, at.y, 18, 2.4, color, 0.8, 0.3);
+        this.#sparks(at.x, at.y, 14, 0, Math.PI, 260, 3.4, 0.4, [PALE, VIOLET]);
+      }
+      const [dx, dy] = [h.to.x - h.x, h.to.y - h.y];
+      const far = Math.hypot(dx, dy) || 1;
+      for (let d = 0; d < far; d += 13) this.#particles.add({ x: h.x + (dx * d) / far, y: h.y + (dy * d) / far, size: 16, texture: once('glow', paint.glow), color, alpha: 0.55, life: 0.16 + 0.2 * (d / far), glows: true });
+      if (h.type === 'blink') this.#warrior.flash();
+    } else if (h.type === 'rift' || h.type === 'shatter') {
+      this.#shaker.kick(5);
+      // It goes inward, not outward.
+      for (let i = 0; i < 34; i++) {
+        const [a, r] = [random(0, TAU), h.reach * random(0.6, 1)];
+        const [way, fast] = h.type === 'rift' ? [a + Math.PI, r * 5] : [a, 380];
+        const from = h.type === 'rift' ? r : 8;
+        this.#particles.add({ x: h.x + Math.cos(a) * from, y: h.y + Math.sin(a) * from, vx: Math.cos(way) * fast, vy: Math.sin(way) * fast, drag: 4, size: random(3, h.type === 'rift' ? 4.6 : 8), streak: h.type === 'rift' ? 3 : 0, texture: DOT(), color: i % 3 ? VIOLET : h.type === 'rift' ? 0x7fe8dc : PALE, life: random(0.25, 0.45), glows: true });
+      }
+      if (h.type === 'shatter') this.#blast(h.x, h.y, h.reach, VIOLET);
+      this.#particles.add({ x: h.x, y: h.y, size: h.reach * 1.6, texture: once('glow', paint.glow), color: VIOLET, alpha: 0.8, life: 0.26, glows: true });
+    } else if (h.type === 'prism') {
+      this.#wave(h.x, h.y, 20, 2.6, VIOLET, 0.8, 0.32);
+      this.#sparks(h.x, h.y + 8, 12, -TAU / 4, 1.1, 260, 3.4, 0.45, [PALE, VIOLET]);
+    } else if (h.type === 'dust') {
+      // For a moment there is still somebody, made of dust. Then it drifts away.
+      const count = Math.round(26 + h.radius * 2);
+      for (let i = 0; i < count; i++) {
+        const [a, r] = [random(0, TAU), h.radius * Math.sqrt(Math.random())];
+        this.#particles.add({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: Math.cos(w.player.angle) * random(10, 120) + random(-24, 24), vy: Math.sin(w.player.angle) * random(10, 120) - random(6, 46), drag: 1.1, size: random(2, 5), texture: DOT(), color: i % 4 ? 0x8b8296 : PALE, life: random(0.7, 1.9), glows: i % 4 === 0 });
+      }
+      this.#wave(h.x, h.y, h.radius * 2, 2.4, PALE, 1, 0.4);
     } else if (h.type === 'beat' || h.type === 'ready') this.#wave(h.x, h.y, 26, 0.9, h.type === 'beat' ? 0xb9a8ff : 0x7fe8dc, 0.8, 0.24);
     else if (h.type === 'strike' && (h.kind === 'ogre' || h.kind === 'king')) {
       const e = w.enemies.find((other) => other.kind === h.kind && Math.hypot(other.x - h.x, other.y - h.y) < 4);

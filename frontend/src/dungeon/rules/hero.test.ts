@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ITEMS, ITEM_IDS, topOf } from '../data/items.ts';
-import { NODE_IDS, ROOT, beside } from '../data/nodes.ts';
+import { NODE_IDS, ROOT, ROOTS, beside, nodesOf } from '../data/nodes.ts';
 import { ENEMIES } from '../tuning.ts';
 import { PRACTICE } from '../data/rooms.ts';
-import { canOpen, close, closing, collect, find, forget, gainXP, kitOf, needed, newHero, open, orbFor, pointsLeft, raise, readHero, readyHero, wear, xpOf } from './hero.ts';
+import type { ClassId } from '../data/abilities.ts';
+import { canOpen, close, closing, collect, find, forget, gainXP, kitOf, needed, newHero, open, orbFor, pointsLeft, raise, readHero, readyHero, turnInto, wear, xpOf } from './hero.ts';
 import { buildVillage } from './map.ts';
 import { World } from './world.ts';
 
@@ -94,7 +95,7 @@ test('nodes open next to each other, one for each level', () => {
   h.level = 20;
   // Every node can be reached, and closing the first one closes everything.
   while (NODE_IDS.some((id) => open(h, id)));
-  assert.equal(h.nodes.length, NODE_IDS.length);
+  assert.deepEqual([...h.nodes].sort(), nodesOf('warrior').sort());
   assert.ok(NODE_IDS.every((id) => beside(id).length > 1), 'no node hangs on a single other one');
   assert.deepEqual(closing(h, 'riposte'), ['riposte'], 'there is another way around');
   close(h, ROOT);
@@ -125,4 +126,32 @@ test('somebody with everything unlocked has everything at its best', () => {
   assert.ok(ITEM_IDS.every((id) => h.items[id] === topOf(ITEMS[id])));
   assert.equal(pointsLeft(h), 100);
   assert.equal(kitOf(h).flasks, 7);
+});
+
+test('every class keeps its own gear and tree, and all share the level', () => {
+  const h = newHero('a');
+  h.level = 20;
+  open(h, ROOT);
+  turnInto(h, 'wizard');
+  assert.deepEqual([h.nodes, kitOf(h).class.id, h.worn.sword, pointsLeft(h)], [[], 'wizard', 'wand', 20]);
+  assert.equal(open(h, ROOT), false, 'the trees have nothing to do with each other');
+  wear(h, 'common');
+  assert.equal(h.worn.sword, 'wand');
+  while (NODE_IDS.some((id) => open(h, id)));
+  assert.deepEqual([...h.nodes].sort(), nodesOf('wizard').sort());
+  close(h, ROOTS.wizard);
+  assert.deepEqual(h.nodes, []);
+  open(h, ROOTS.wizard);
+  for (const [id, nodes] of [['warrior', [ROOT]], ['wizard', [ROOTS.wizard]]] as [ClassId, string[]][]) {
+    turnInto(h, id);
+    assert.deepEqual([h.class, h.nodes, Object.keys(h.others).length], [id, nodes, 1]);
+  }
+});
+
+test('a save from before the wizard gets what he starts with', () => {
+  const { class: _, others: __, ...older } = { ...newHero('a'), items: { common: 2 } };
+  const h = readHero(JSON.stringify(older));
+  assert.deepEqual([h.class, h.items.common, h.items.wand], ['warrior', 2, 0]);
+  turnInto(h, 'wizard');
+  assert.equal(kitOf(h).health, 80);
 });

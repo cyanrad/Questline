@@ -3,7 +3,7 @@
   import { ringPoints } from '../../lib/tree.js';
   import { DIVISIONS, EMBLEMS } from '../data/divisions.ts';
   import { NODE_GLYPHS } from '../data/glyphs.ts';
-  import { LINES, NODES, NODE_IDS, type Division, type NodeId } from '../data/nodes.ts';
+  import { LINES, NODES, TREES, nodesOf, type Division, type NodeId } from '../data/nodes.ts';
   import { canOpen, close, closing, open, type Hero } from '../rules/hero.ts';
   import Glyph from './Glyph.svelte';
 
@@ -13,12 +13,10 @@
   const LIGHTS = 20;
   const tone = (division: Division): string => `var(${DIVISIONS[division].tone})`;
   /** The middle and the size of the emblem behind the nodes of each division. */
-  const PLACES: [Division, x: number, y: number, size: number][] = [
-    ['general', 0, 0, 350],
-    ['paladin', -392, 0, 400],
-    ['duelist', 392, 0, 400],
-    ['berserker', 0, 292, 350],
-  ];
+  const PLACES = [[0, 0, 350], [-392, 0, 400], [392, 0, 400], [0, 292, 350]];
+  const divisions = $derived<readonly Division[]>(TREES[hero.class]);
+  const ids = $derived(nodesOf(hero.class));
+  const lines = $derived(LINES.filter(([a]) => divisions.includes(NODES[a].division)));
   const points = ringPoints(LIGHTS, 25, false);
 
   let tree = $state<HTMLElement>();
@@ -32,7 +30,7 @@
   function line([a, b]: [NodeId, NodeId]): string {
     const [[x1, y1], [x2, y2]] = [at(a), at(b)];
     // The two far ends meet above everything else.
-    if (a === 'judged' && b === 'untouched') return `M${x1} ${y1}V-122Q${x1} -158 ${x1 + 36} -158H${x2 - 36}Q${x2} -158 ${x2} -122V${y2}`;
+    if (x2 - x1 > 800) return `M${x1} ${y1}V-122Q${x1} -158 ${x1 + 36} -158H${x2 - 36}Q${x2} -158 ${x2} -122V${y2}`;
     return `M${x1} ${y1}L${x2} ${y2}`;
   }
 
@@ -47,24 +45,25 @@
 <div class="tree" bind:this={tree}>
   <svg viewBox="-552 -196 1104 640" role="group" aria-label="Skill tree">
     {#if tree}
-      {#each PLACES as [division, x, y, size] (division)}
+      {#each divisions as division, i (division)}
+        {const [x, y, size] = $derived(PLACES[i])}
         {#await inkBitmap(inkImage(division, EMBLEMS[division], DIVISIONS[division].tone, true, tree), size) then src}
           <image class="emblem" href={src} x={x - size / 2} y={y - size / 2} width={size} height={size} />
         {/await}
       {/each}
     {/if}
-    {#each LINES as pair (pair.join())}
-      <g class={['link', { on: isOpen(pair[0]) && isOpen(pair[1]), near: isOpen(pair[0]) !== isOpen(pair[1]) }]} style:--tone={tone(NODES[pair[1]].division === 'general' ? NODES[pair[0]].division : NODES[pair[1]].division)}>
+    {#each lines as pair (pair.join())}
+      <g class={['link', { on: isOpen(pair[0]) && isOpen(pair[1]), near: isOpen(pair[0]) !== isOpen(pair[1]) }]} style:--tone={tone(NODES[pair[1]].division === divisions[0] ? NODES[pair[0]].division : NODES[pair[1]].division)}>
         <path class="lip" d={line(pair)} transform="translate(0 1.5)" />
         <path class="channel" d={line(pair)} />
         <path class="lights" d={line(pair)} />
       </g>
     {/each}
-    {#each NODE_IDS as id (id)}
+    {#each ids as id (id)}
       {const [x, y] = $derived(at(id))}
       {const on = $derived(isOpen(id))}
       <g
-        class={['node', { on, colored: NODES[id].division !== 'general', can: !locked && canOpen(hero, id), falls: falling.includes(id) && falling.length > 1, hovered: hovered === id }]}
+        class={['node', { on, colored: NODES[id].division !== divisions[0], can: !locked && canOpen(hero, id), falls: falling.includes(id) && falling.length > 1, hovered: hovered === id }]}
         transform="translate({x} {y})"
         style:--tone={tone(NODES[id].division)}
         role="button"

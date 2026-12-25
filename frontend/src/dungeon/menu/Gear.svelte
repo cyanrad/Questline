@@ -1,7 +1,7 @@
 <script lang="ts">
   import PixelNumber from '../../ui/PixelNumber.svelte';
   import { RARITY_TONES, describe, figures } from '../data/describe.ts';
-  import { ITEMS, ITEM_IDS, RARITIES, statsAt, topOf, type ItemId, type Rarity, type Slot } from '../data/items.ts';
+  import { ITEMS, ITEM_IDS, RARITIES, statsAt, topOf, wearer, type ItemId, type Rarity, type Slot } from '../data/items.ts';
   import { STYLES } from '../data/styles.ts';
   import { orbFor, raise, wear, type Hero } from '../rules/hero.ts';
   import ItemIcon from './ItemIcon.svelte';
@@ -11,7 +11,7 @@
 
   let { hero, slot, locked, onchange }: { hero: Hero; slot: Slot; locked: boolean; onchange: () => void } = $props();
 
-  const ids = $derived(ITEM_IDS.filter((id) => ITEMS[id].slot === slot));
+  const ids = $derived(ITEM_IDS.filter((id) => ITEMS[id].slot === slot && wearer(id) === hero.class));
   /** What is looked at, which is what is worn until something else is clicked. */
   let picked = $state<ItemId | null>(null);
   const id = $derived(picked && ids.includes(picked) ? picked : hero.worn[slot]);

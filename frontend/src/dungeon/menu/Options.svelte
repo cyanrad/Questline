@@ -1,15 +1,15 @@
 <script lang="ts">
-  import { ABILITIES, CLASSES } from '../data/abilities.ts';
+  import { ABILITIES, CLASSES, type ClassId } from '../data/abilities.ts';
   import { canBind, keyName, type Command } from '../data/keys.ts';
   import { settings } from '../settings.svelte.js';
 
-  let { extras }: { extras?: import('svelte').Snippet } = $props();
+  let { id, extras }: { id: ClassId; extras?: import('svelte').Snippet } = $props();
 
-  const { abilities } = CLASSES.warrior;
-  const GROUPS: [Command, string][][] = [
+  const { abilities } = $derived(CLASSES[id]);
+  const groups: [Command, string][][] = $derived([
     [['up', 'Up'], ['left', 'Left'], ['down', 'Down'], ['right', 'Right'], ['run', 'Run'], ['dash', 'Dash'], ['sneak', 'Sneak']],
     [['slash', ABILITIES[abilities.slash].name], ['defend', ABILITIES[abilities.defend].name], ['move', ABILITIES[abilities.move].name], ['ranged', ABILITIES[abilities.ranged].name], ['special', ABILITIES[abilities.special].name], ['heal', 'Drink'], ['interact', 'Open and enter']],
-  ];
+  ]);
   const STEPS = 10;
 
   function take(e: Event, code: string): void {
@@ -48,7 +48,7 @@
 
 <div class="options">
   <section class="keys">
-    {#each GROUPS as group, i (i)}
+    {#each groups as group, i (i)}
       <ul>
         {#each group as [command, name] (command)}
           <li>

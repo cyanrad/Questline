@@ -2,8 +2,9 @@ import { BLOWS, EFFECTS, FLASK, RESOLVE, STAMINA, STEP, VAULT, type Slash } from
 import type { Hook } from './abilities.ts';
 import { around, gather, heal, heavy, marked, strike, stun, type Hit } from './combat.ts';
 import { provoke, type Enemy } from './enemies.ts';
-import { angleTo, distance } from './geometry.ts';
+import { angleTo, distance, type Vec } from './geometry.ts';
 import { become, push } from './player.ts';
+import { WIZARD, type Ray } from './wizard-traits.ts';
 import type { World } from './world.ts';
 
 /** A slash that is about to begin. Traits can turn it into another one. */
@@ -41,6 +42,13 @@ export interface Hooks {
   plunges?: (w: World) => void;
   pulling?: (w: World, e: Enemy, h: Hook) => void;
   drinks?: (w: World) => void;
+  drank?: (w: World) => void;
+  dashes?: (w: World) => void;
+  /** The wizard: a ray leaves, comes out of a prism and hits so many, a rift catches so many, and somebody is sent away. */
+  fires?: (w: World, ray: Ray) => void;
+  refracts?: (w: World, count: number) => void;
+  collapses?: (w: World, count: number) => void;
+  banishes?: (w: World, e: Enemy, from: Vec) => void;
   step?: (w: World) => void;
 }
 
@@ -70,6 +78,8 @@ function winBack(w: World, hit: Hit): void {
  * data/nodes.ts. Whoever adds one only needs an entry here and one there.
  */
 const all = hooks({
+  ...WIZARD,
+
   // Swords
   unbroken: {},
   fluent: {

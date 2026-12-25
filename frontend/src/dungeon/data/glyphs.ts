@@ -6,6 +6,9 @@ export interface Glyph { line?: string; fill?: string; faintLine?: string; faint
 
 const dot = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 
+/** A star with four points, like the ones that the wizard lights. */
+const star = (x: number, y: number, r: number): string => `M${x} ${y - r}Q${x + r * 0.18} ${y - r * 0.18} ${x + r} ${y} ${x + r * 0.18} ${y + r * 0.18} ${x} ${y + r} ${x - r * 0.18} ${y + r * 0.18} ${x - r} ${y} ${x - r * 0.18} ${y - r * 0.18} ${x} ${y - r}Z`;
+
 export const NODE_GLYPHS: Record<NodeId, Glyph> = {
   // A dash that ends in a wide cut.
   'first step': { fill: `${dot(-3, 3, 3)}M-1-11Q11-8 9.5 9 6.5-3-1-11Z`, faintLine: 'M-12 1h4M-12 5h4M-11 9h7' },
@@ -47,6 +50,39 @@ export const NODE_GLYPHS: Record<NodeId, Glyph> = {
   'meet halfway': { fill: 'M0-12 1.7-6.8 6.6-5.2 1.7-3.6 0 1.6-1.7-3.6-6.6-5.2-1.7-6.8Z', line: 'M-9 6.4Q-8.4.8-5 -1.2M9 6.4Q8.4.8 5-1.2', faintFill: `${dot(-9, 9, 2.2)}${dot(9, 9, 2.2)}` },
   // Cuts through all of them, and none of them touch it.
   untouched: { fill: 'M-12 3.4Q-1-4.4 12-1.4 0-1-12 3.4Z', faintLine: 'M-6-10.4v7M-6 5.4v5M.4-10.4v5M.4 2.6v7.8M6.8-10.4v5.4M6.8 2v8.4' },
+
+  // A star that is carried along.
+  'first light': { fill: star(3, 0, 8), faintLine: 'M-12-4h5M-12 0h6.4M-12 4h5' },
+  // Two are still lit after the blow has gone by.
+  afterglow: { fill: `${star(-5, 3, 5)}${star(6, 3, 5)}`, line: 'M-10.4-4.6Q0-13 10.4-4.6', faintFill: star(0, -4, 2.6) },
+  // One way the ray, and the other way whoever fired it.
+  recoil: { fill: dot(-3.4, 0, 3.6), line: 'M2.4 0H12', faintLine: 'M-8.6-5.4-12 0l3.4 5.4M4-3.4h6M4 3.4h6' },
+  // A flask with a star in it.
+  'liquid light': { line: 'M-2.8-11h5.6M-1.8-11v5.4L-7.4 4.6A4.4 4.4 0 0 0-3.6 11H3.6A4.4 4.4 0 0 0 7.4 4.6L1.8-5.6V-11', fill: star(0, 4.6, 4.6) },
+  // The sand runs back up.
+  'borrowed time': { line: 'M-6.6-10.6H6.6M-6.6 10.6H6.6M-5-10.6Q-5-4 0 0 5-4 5-10.6M-5 10.6Q-5 4 0 0 5 4 5 10.6', fill: 'M-3-7.6H3Q2-4 0-2.4-2-4-3-7.6Z', faintLine: 'M10 5V-5M8-2.6 10-5l2 2.4' },
+
+  slipstream: { fill: star(5.4, 0, 6.2), line: 'M-11.6-6.4Q-4-6.4-1-3M-11.6 6.4Q-4 6.4-1 3', faintLine: 'M-12 0h9' },
+  // Everything goes down the drain.
+  undertow: { line: 'M9.6-5.6A11 11 0 1 0 10.4 4M5.4-3.4A6.2 6.2 0 1 0 5.8 2.4', fill: dot(0, 0, 2.4), faintFill: `${dot(9.6, -5.6, 1.8)}${dot(10.4, 4, 1.8)}` },
+  'return ticket': { line: 'M-6-5.4H4.6A5.4 5.4 0 0 1 4.6 6H-9', fill: 'M-5-10.4V-.4L-11.4-5.4Z', faintFill: dot(-9.6, 6, 2.2) },
+  // Whoever was here isn't.
+  nowhere: { faintLine: 'M-5.6-2.6A5.6 5.6 0 0 1-1.8-5.4M1.8-5.4A5.6 5.6 0 0 1 5.6-2.6M5.6 2.6A5.6 5.6 0 0 1 1.8 5.4M-1.8 5.4A5.6 5.6 0 0 1-5.6 2.6', line: 'M-11 11-6 6M6-6 11-11', fill: 'M11.6-11.6 5.4-10 10-5.4Z' },
+
+  'second facet': { fill: 'M-5.6-9-1.6-3V4L-5.6 9-9.6 4V-3ZM5.6-9 9.6-3V4L5.6 9 1.6 4V-3Z', faintLine: 'M-12 0H12' },
+  // In pieces.
+  shatter: { fill: 'M-1-11 4-5 .6-1-4-4ZM5.4-3 9 2 5 7 2 1.4ZM-5.4-1-1.4 2-2.6 9.6-7.4 5Z', faintLine: 'M-11-8-8.4-5.6M10.6-9.4 8-6.6M10.6 10.4 8 8M-11.4 9.4-9.4 7.8' },
+  // Eyes on the crystal.
+  'false idol': { line: 'M0-11 6.6-3.6V4.4L0 11-6.6 4.4V-3.6Z', fill: `${dot(-2.6, -0.4, 1.6)}${dot(2.6, -0.4, 1.6)}`, faintLine: 'M-12-6-9.4-4.4M12-6 9.4-4.4M-12.4 1h2.6M12.4 1H9.8' },
+  // One goes in, and three come out.
+  'white light': { fill: 'M-1.4-6.4 3.8 3.4H-6.6Z', line: 'M-12 1.6-5.6-.6M2-.6 12-6.4M3 1H12M3.4 2.6 12 8.4' },
+
+  lens: { line: 'M0-10.4Q6.4 0 0 10.4-6.4 0 0-10.4Z', fill: star(9, 0, 3.4), faintLine: 'M-12-6-3.4-3.4M-12 6-3.4 3.4M3.6-2.6 6 0 3.6 2.6' },
+  // Ray after ray into the same eye.
+  staredown: { line: 'M-11 0Q0-9.6 11 0 0 9.6-11 0Z', fill: dot(0, 0, 3.4), faintLine: 'M-7.4-8.8-5.6-6.4M0-11.4v2.6M7.4-8.8 5.6-6.4' },
+  'through and through': { line: 'M-12 0H12', faintFill: `${dot(-6, 0, 3)}${dot(0.6, 0, 4)}`, fill: 'M5.4-5.4 12 0 5.4 5.4Z' },
+  // What is left of somebody.
+  'dust to dust': { fill: 'M-7.6 10.4Q-5 4.4 0 4.4T7.6 10.4Z', faintFill: `${dot(-3.6, 0, 1.8)}${dot(2.4, -1.8, 1.6)}${dot(-1, -5.4, 1.4)}${dot(4.6, -6.8, 1.2)}${dot(1, -10, 1)}` },
 };
 
 export const ABILITY_GLYPHS: Record<AbilityId, Glyph> = {
@@ -55,4 +91,10 @@ export const ABILITY_GLYPHS: Record<AbilityId, Glyph> = {
   vault: { line: 'M-10.4 8.4Q-8.6-9 1-9T9.6 3.4', fill: 'M5.4 2.4h8L9.8 9Z', faintFill: 'M-3.4 2.4h7V10.6h-7Z' },
   hook: { line: 'M3-3.4V3.8A4.2 4.2 0 0 0 11.2 3.8L11.8.4 8.2 2.8', faintLine: 'M-11.6-11.4l3 1.8M-6-8l3 1.8', fill: dot(1.6, -5, 2.2) },
   reckoning: { line: 'M-7.4 0A7.4 7.4 0 1 0 7.4 0 7.4 7.4 0 1 0-7.4 0', fill: dot(0, 0, 2.8), faintLine: 'M0-12v1.6M0 10.4V12M-12 0h1.6M10.4 0H12M-8.5-8.5l1.1 1.1M7.4 7.4l1.1 1.1M8.5-8.5 7.4-7.4M-7.4 7.4l-1.1 1.1' },
+  ray: { fill: star(-6.6, 0, 5.2), line: 'M-1.4 0H12', faintLine: 'M2-3.4h7M2 3.4h7' },
+  // The blow goes in, and whoever it belongs to is gone.
+  banish: { line: 'M4-10.4A10.6 10.6 0 1 1-6.6-8M3.6-5.6A5.8 5.8 0 1 1-3.6-4.6', fill: dot(0, 0, 2.2), faintLine: 'M12-11.4 7.4-6.8' },
+  blink: { fill: star(5.4, -4.6, 6.4), faintLine: 'M-9.4 2.6A4.6 4.6 0 1 0-2 7M-8 9.4-5.8 7.2', line: 'M-3.4 3.4-.8.8' },
+  prism: { line: 'M0-11.4 6.4-4V4.6L0 11.4-6.4 4.6V-4Z', faintLine: 'M-6.4-4 0-1.4 6.4-4M0-1.4V11.4', fill: 'M0-11.4 6.4-4 0-1.4-6.4-4Z' },
+  'death ray': { fill: 'M-6.4-10.6A6.4 6 0 0 1 6.4-10.6Q7.4-5 3.8-3.4V-.6H-3.8V-3.4Q-7.4-5-6.4-10.6ZM-4.2-8.4-1-6.6-3.6-5.2ZM4.2-8.4 1-6.6 3.6-5.2Z', line: 'M0 2.4V12', faintLine: 'M-4 3.4V10M4 3.4V10' },
 };

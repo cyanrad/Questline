@@ -12,6 +12,7 @@ import { King, stepMissiles, type Missile } from './king.ts';
 import { makeKit, type Kit } from './kit.ts';
 import { Paths } from './paths.ts';
 import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
+import { newArcane, stepArcane, type Arcane } from './wizard.ts';
 import { TRAITS, type Hooks, type Trait } from './traits.ts';
 
 export type Action = 'slash' | 'dash' | 'heal' | 'interact' | 'defend' | 'move' | 'ranged' | 'special';
@@ -40,6 +41,12 @@ export type Happening =
   | { type: 'land'; x: number; y: number; hard: boolean }
   | { type: 'plunge' | 'reckoning' | 'burst'; x: number; y: number; reach: number }
   | { type: 'lane'; x: number; y: number; angle: number; reach: number }
+  | { type: 'ray'; x: number; y: number; angle: number; reach: number; /** How many stars it was made of, or six for the Death Ray. */ stars: number; half: number; /** It came out of a prism. */ split: boolean }
+  | { type: 'star'; count: number; x: number; y: number }
+  | { type: 'blink' | 'banish'; x: number; y: number; to: Vec }
+  | { type: 'rift' | 'shatter'; x: number; y: number; reach: number }
+  | { type: 'prism'; x: number; y: number }
+  | { type: 'dust'; id: number; x: number; y: number; radius: number }
   | { type: 'pull'; x: number; y: number; good: boolean }
   | { type: 'feat'; item: ItemId; x: number; y: number }
   | { type: 'splinter'; x: number; y: number; angle: number }
@@ -95,6 +102,8 @@ export class World {
   readonly lately: Record<string, number[]> = {};
   wounds: { at: number; lost: number }[] = [];
   hook: { charges: number; hits: number; needs: number; out: Hook | null };
+  /** What the wizard has put into the world. */
+  arcane: Arcane = newArcane();
   /** What the player left behind for enemies to attack. */
   decoy: (Circle & { left: number }) | null = null;
   grudge: Enemy | null = null;
@@ -282,6 +291,7 @@ export class World {
     }
     stepMissiles(this);
     stepHook(this);
+    stepArcane(this);
     this.#makeRoom();
     for (const [action, left] of this.#pressed) {
       // A dash pressed in the middle of a swing waits for its end, however long that is.

@@ -1,10 +1,11 @@
 import type { Trait } from '../rules/traits.ts';
+import type { ClassId } from './abilities.ts';
 import { COMBOS } from '../tuning.ts';
 
 export type Rarity = 0 | 1 | 2 | 3 | 4;
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
 export type Slot = 'sword' | 'armor' | 'ring';
-export type Style = 'all-round' | 'paladin' | 'berserker' | 'duelist' | 'fire' | 'hook' | 'timing' | 'Reckoning';
+export type Style = 'all-round' | 'paladin' | 'berserker' | 'duelist' | 'fire' | 'hook' | 'timing' | 'Reckoning' | 'annihilator' | 'riftwalker' | 'prismatist';
 
 /** What one rarity changes. Everything that it doesn't mention stays as it was in the one before. */
 export interface Tier {
@@ -27,6 +28,8 @@ export interface Tier {
 
 export interface Item {
   name: string;
+  /** Who can wear it: the warrior, unless it says something else. */
+  for?: ClassId;
   slot: Slot;
   style: Style;
   /** The rarity of the first tier. */
@@ -159,6 +162,65 @@ const items = {
       { more: 5, trait: { id: 'hollow', name: 'Hollow crown', text: 'Reckoning needs half a bar. Being hit empties it, and flasks heal half as much.' } },
     ],
   },
+
+  // The wizard's
+  wand: {
+    name: 'Apprentice’s Staff', for: 'wizard', slot: 'sword', style: 'all-round', from: 0, tiers: [
+      { damage: [2, 5] },
+      { damage: [3, 6] },
+      { damage: [4, 8], trait: { id: 'residue', name: 'Residue', text: 'For 1.5 s after a full ray, rays of one or two stars cost no stamina.' } },
+      { damage: [5, 10] },
+      { damage: [6, 12], trait: { id: 'echo', name: 'Echo', text: 'A full ray comes again a moment later, half as strong, wherever you look by then.' } },
+    ],
+  },
+  monolith: {
+    name: 'Monolith', for: 'wizard', slot: 'sword', style: 'annihilator', from: 1, feat: 'Kill an ogre with a full ray', tiers: [
+      { damage: [5, 9], trait: { id: 'monolith', name: '', text: 'Stars take 40% longer to light, and every ray is more than twice as wide.' } },
+      { damage: [7, 12] },
+      { damage: [9, 15] },
+      { damage: [13, 22], trait: { id: 'keystone', name: 'Keystone', text: 'While you stand still, stars light as fast as with any other staff.' } },
+    ],
+  },
+  splinter: {
+    name: 'Crystal Splinter', for: 'wizard', slot: 'sword', style: 'prismatist', from: 2, feat: 'Hit 3 enemies with one ray through a prism', tiers: [
+      { damage: [4, 8], trait: { id: 'splinter', name: 'Splinter', text: 'Three stars make a full ray. It is a quarter weaker, and costs a quarter less.' } },
+      { damage: [6, 11] },
+      { damage: [9, 17], trait: { id: 'regrowth', name: 'Regrowth', text: 'A full ray through a prism keeps it there for 4 s longer, and lights the first star of your next ray.' } },
+    ],
+  },
+  robe: {
+    name: 'Citadel Robe', for: 'wizard', slot: 'armor', style: 'all-round', from: 0, tiers: [
+      { health: 80, guard: [4, 6] },
+      { health: 88, guard: [7, 9] },
+      { health: 96, guard: [10, 12], trait: { id: 'composure', name: 'Composure', text: 'A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.' } },
+      { health: 108, guard: [14, 16] },
+      { health: 120, guard: [17, 19], trait: { id: 'backlash', name: 'Backlash', text: 'With all stars lit, being hit fires the ray at whoever did it.' } },
+    ],
+  },
+  mantle: {
+    name: 'Mantle of Stone', for: 'wizard', slot: 'armor', style: 'riftwalker', from: 1, feat: 'Banish an ogre', tiers: [
+      { health: 100, guard: [12, 14], dash: 5 },
+      { health: 110, guard: [15, 17], trait: { id: 'anchor', name: 'Anchor', text: 'Whoever you banish leaves a prism where they stood.' } },
+      { health: 120, guard: [19, 21] },
+      { health: 132, guard: [23, 25], trait: { id: 'collision', name: 'Collision', text: 'Whoever you banish lands on the nearest other enemy, and both are stunned.' } },
+    ],
+  },
+  band: {
+    name: 'Apprentice’s Band', for: 'wizard', slot: 'ring', style: 'all-round', from: 0, tiers: [
+      { more: 1 },
+      { more: 2 },
+      { more: 2, trait: { id: 'primed', name: 'Primed', text: 'The first star after a dash is already lit.' } },
+      { more: 3 },
+      { more: 3, trait: { id: 'cascade', name: 'Cascade', text: 'A kill with a ray readies Blink 2 s sooner.' } },
+    ],
+  },
+  horizon: {
+    name: 'Event Horizon', for: 'wizard', slot: 'ring', style: 'riftwalker', from: 2, feat: 'Catch 4 enemies in one rift', tiers: [
+      { more: 1, trait: { id: 'horizon', name: 'Horizon', text: 'The rift reaches 60% further.' } },
+      { more: 3 },
+      { more: 4, trait: { id: 'singularity', name: 'Singularity', text: 'A full ray through the rift makes it fall in at once, twice as strong.' } },
+    ],
+  },
 } satisfies Record<string, Item>;
 
 export type ItemId = keyof typeof items;
@@ -171,4 +233,10 @@ export const tiersAt = (item: Item, rarity: Rarity): Tier[] => item.tiers.slice(
 export const statsAt = (item: Item, rarity: Rarity): Omit<Tier, 'trait'> => Object.assign({}, ...tiersAt(item, rarity), { trait: undefined });
 
 export type Worn = Record<Slot, ItemId>;
-export const STARTING_GEAR: Worn = { sword: 'common', armor: 'chainmail', ring: 'steel' };
+/** What each class has from the start. */
+export const STARTS: Record<ClassId, Worn> = {
+  warrior: { sword: 'common', armor: 'chainmail', ring: 'steel' },
+  wizard: { sword: 'wand', armor: 'robe', ring: 'band' },
+};
+export const STARTING_GEAR: Worn = STARTS.warrior;
+export const wearer = (id: ItemId): ClassId => ITEMS[id].for ?? 'warrior';

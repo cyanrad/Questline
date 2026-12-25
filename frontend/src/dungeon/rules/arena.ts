@@ -1,12 +1,14 @@
 import type { EnemyKind } from '../data/enemies.ts';
-import { ITEMS, topOf, STARTING_GEAR, type ItemId, type Rarity } from '../data/items.ts';
+import { ITEMS, STARTS, topOf, wearer, type ItemId, type Rarity } from '../data/items.ts';
+import type { ClassId } from '../data/abilities.ts';
 import type { NodeId } from '../data/nodes.ts';
-import { DEFLECT, EFFECTS, PLAYER, RECKONING, SLASH, SLOTS, STEP, VAULT } from '../tuning.ts';
+import { BLINK, DEATH, DEFLECT, EFFECTS, PRISM, RAY, PLAYER, RECKONING, SLASH, SLOTS, STEP, VAULT } from '../tuning.ts';
 import { needs, stumbles } from './abilities.ts';
 import { heavy, isBehind, marked } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { TAU, angleTo, distance, inSlice, rad, type Vec } from './geometry.ts';
 import { makeKit, type Kit } from './kit.ts';
+import { canBlink, isFull, starsOf } from './wizard.ts';
 import { World, type Action, type Controls } from './world.ts';
 
 /**
@@ -80,6 +82,7 @@ function danger(w: World): { e: Enemy; left: number } | null {
 }
 
 export function think(w: World, f: Fighter): Controls {
+  if (w.kit.class.id === 'wizard') return conjure(w, f);
   const p = w.player;
   const near = [...w.enemies].sort((a, b) => distance(a, p) - distance(b, p));
   const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= SLOTS[action as keyof typeof SLOTS]);
@@ -178,9 +181,92 @@ export function think(w: World, f: Fighter): Controls {
   return controls;
 }
 
+/** The same for a wizard, who keeps away from everybody. */
+function conjure(w: World, f: Fighter): Controls {
+  const p = w.player;
+  const near = [...w.enemies].sort((a, b) => distance(a, p) - distance(b, p));
+  const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= SLOTS[action as keyof typeof SLOTS]);
+  const target = near[0];
+  const controls: Controls = { move: { x: 0, y: 0 }, aim: target ?? { x: p.x + 1, y: p.y }, run: false, sneak: false, hold: false };
+  if (!target) return controls;
+  const far = distance(target, p);
+  const at = angleTo(p, target);
+  const go = (angle: number): void => void (controls.move = { x: Math.cos(angle), y: Math.sin(angle) });
+
+  if (f.blindly) {
+    if (far > (f.uses.includes('slash') ? 300 : 40)) go(at);
+    for (const action of f.uses) if (action !== 'slash') w.press(action);
+    controls.hold = f.uses.includes('slash') && !isFull(w);
+    if (p.health < p.most * 0.45 && p.act === 'free') w.press('heal');
+    return controls;
+  }
+
+  const threat = danger(w);
+  if (threat && threat.left < 0.11) {
+    const { e, left } = threat;
+    if (f.deflects && uses('defend') && p.act !== 'dash' && left < DEFLECT.window - 0.08 && !e.attack.heavy && p.stamina > 5) {
+      controls.aim = e;
+      w.press('defend');
+      return controls;
+    }
+    if (left < 0.09 && p.act !== 'guard' && p.act !== 'dash') {
+      w.press('dash');
+      go(angleTo(p, e) + (e.id % 2 ? 1.9 : -1.9));
+      return controls;
+    }
+  }
+
+  // Away from the edges of the room, and from everybody close.
+  const away = { x: 0, y: 0 };
+  for (const e of near) if (distance(e, p) < 210) [away.x, away.y] = [away.x + (p.x - e.x) / distance(e, p) ** 2, away.y + (p.y - e.y) / distance(e, p) ** 2];
+  const middle = { x: w.room.width / 2, y: w.room.height / 2 };
+  const pull = Math.max(0, distance(p, middle) - 260) / 26000;
+  const out = { x: away.x + (middle.x - p.x) * pull, y: away.y + (middle.y - p.y) * pull };
+
+  const busy = p.act !== 'free' && p.act !== 'cast';
+  if (uses('move') && !busy && canBlink(w) && p.stamina > BLINK.stamina && near.filter((e) => distance(e, p) < 105).length >= Math.min(2, near.length)) {
+    const angle = Math.atan2(out.y, out.x);
+    controls.aim = { x: p.x + Math.cos(angle) * BLINK.reach, y: p.y + Math.sin(angle) * BLINK.reach };
+    controls.hold = p.act === 'cast';
+    w.press('move');
+    return controls;
+  }
+  if (uses('special') && !busy && p.resolve >= needs(w) && (!threat || threat.left > DEATH.windup)) {
+    const prey = near.find((e) => heavy(e) && e.health > 30) ?? near.find((e) => e.health > 15);
+    if (prey && far > 120) {
+      controls.aim = prey;
+      w.press('special');
+      return controls;
+    }
+  }
+  if (p.act === 'doom') controls.aim = near.find((e) => heavy(e)) ?? target;
+  const [prism] = w.arcane.prisms;
+  if (uses('ranged') && !busy && !prism && w.hook.charges > 0 && near.length > 1 && far < PRISM.reach) {
+    controls.aim = { x: p.x + Math.cos(at) * (far - 45), y: p.y + Math.sin(at) * (far - 45) };
+    w.press('ranged');
+    return controls;
+  }
+  if (p.health < p.most * 0.4 && p.flasks && !threat && far > 190) w.press('heal');
+  if (prism && near.filter((e) => distance(e, prism) < PRISM.leaps).length > 1 && distance(prism, p) < RAY.reach) controls.aim = prism;
+
+  if (uses('slash') && p.act !== 'doom') {
+    // Enough for whoever it is, or whatever there is time for.
+    const [low] = w.kit.damage;
+    const enough = Array.from({ length: starsOf(w) - 1 }, (_, i) => i + 1).find((n) => (low + w.kit.more) * RAY.times[n - 1] >= target.health);
+    const stars = controls.aim === prism ? starsOf(w) : (enough ?? starsOf(w));
+    const hurry = threat && threat.left < 0.2 && p.light >= 1;
+    controls.hold = p.act === 'cast' ? p.light < stars - 1e-6 && !hurry : p.stamina > 34 && far < RAY.reach + 60 && (!threat || threat.left > 0.35);
+  }
+  const stands = w.has('keystone') && p.act === 'cast' && far > 130 && !threat;
+  if ((out.x || out.y) && !stands) go(Math.atan2(out.y, out.x));
+  if (far > RAY.reach - 60) go(at);
+  controls.run = p.act === 'free' && far < 150 && p.stamina > 45;
+  return controls;
+}
+
 /** Everything else is plain, but as good as it gets. */
-export function legend(item: ItemId | null, level = 20, nodes: NodeId[] = []): Kit {
-  const worn = { ...STARTING_GEAR };
+export function legend(item: ItemId | null, level = 20, nodes: NodeId[] = [], id: ClassId = item ? wearer(item) : 'warrior'): Kit {
+  const worn = { ...STARTS[id] };
   if (item) worn[ITEMS[item].slot] = item;
-  return makeKit(level, worn, Object.fromEntries(Object.values(worn).map((id) => [id, topOf(ITEMS[id])])) as Partial<Record<ItemId, Rarity>>, nodes);
+  return makeKit(level, worn, Object.fromEntries(Object.values(worn).map((id) => [id, topOf(ITEMS[id])])) as Partial<Record<ItemId, Rarity>>, nodes, id);
 }

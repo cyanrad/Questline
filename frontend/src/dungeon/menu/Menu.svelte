@@ -1,15 +1,17 @@
 <script lang="ts">
   import Lights from '../screens/Lights.svelte';
   import PixelNumber from '../../ui/PixelNumber.svelte';
-  import { ABILITIES, CLASSES, type AbilitySlot } from '../data/abilities.ts';
+  import { ABILITIES, CLASSES, CLASS_IDS, type AbilitySlot } from '../data/abilities.ts';
   import { RARITY_TONES } from '../data/describe.ts';
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
-  import { ORB_KINDS, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
+  import { ORB_KINDS, needed, orbFor, pointsLeft, turnInto, type Hero } from '../rules/hero.ts';
+  import { TREES } from '../data/nodes.ts';
   import { settings } from '../settings.svelte.js';
   import { LEVELS, SLOTS } from '../tuning.ts';
   import Gear from './Gear.svelte';
+  import Emblem from './Emblem.svelte';
   import Glyph from './Glyph.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import Options from './Options.svelte';
@@ -30,7 +32,7 @@
 
   let page = $state<'tree' | 'options' | Slot>('tree');
   const GEAR: [slot: Slot, name: string][] = [['sword', 'Weapon'], ['armor', 'Armor'], ['ring', 'Accessory']];
-  const abilities = Object.entries(CLASSES.warrior.abilities) as [AbilitySlot, keyof typeof ABILITIES][];
+  const abilities = $derived(Object.entries(CLASSES[hero.class].abilities) as [AbilitySlot, keyof typeof ABILITIES][]);
   const next = $derived(needed(hero.level));
   const points = $derived(pointsLeft(hero));
   /** Whether an orb is waiting for this item. */
@@ -50,6 +52,16 @@
       <PixelNumber value={hero.level} tone="var(--text)" size={6} />
       <span>{hero.level < LEVELS.most ? `${hero.xp.toLocaleString('en')} / ${next.toLocaleString('en')} XP` : 'Highest level'}</span>
       <Lights label="XP" value={hero.level < LEVELS.most ? hero.xp : 1} most={hero.level < LEVELS.most ? next : 1} tone="var(--ember)" count={22} />
+    </div>
+
+    <div class="classes" role="radiogroup" aria-label="Class">
+      {#each CLASS_IDS as id (id)}
+        {const on = $derived(hero.class === id)}
+        <button type="button" class={{ on }} role="radio" aria-checked={on} disabled={running && !on} title={CLASSES[id].name} onclick={() => { turnInto(hero, id); onchange(); }}>
+          <Emblem division={TREES[id][0]} size={56} />
+          <span>{CLASSES[id].name}</span>
+        </button>
+      {/each}
     </div>
 
     <div class="slots">
@@ -107,7 +119,7 @@
     {#if page === 'tree'}
       <Tree {hero} locked={running} {onchange} />
     {:else if page === 'options'}
-      <Options extras={running ? undefined : extras} />
+      <Options id={hero.class} extras={running ? undefined : extras} />
     {:else}
       {#key page}<Gear {hero} slot={page} locked={running} {onchange} />{/key}
     {/if}
@@ -162,6 +174,49 @@
     padding-bottom: 1px;
     color: var(--text-soft);
     font-variant-numeric: tabular-nums;
+  }
+
+  .classes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .classes button {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 46px;
+    padding: 0 8px 0 5px;
+    border-radius: var(--radius-s);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.1;
+    text-align: left;
+    color: var(--text-faint);
+    transition: color var(--quick), background var(--quick);
+  }
+
+  .classes button > :global(img) {
+    opacity: 0.4;
+    transition: opacity var(--quick);
+  }
+
+  .classes button:hover:enabled {
+    color: var(--text);
+  }
+
+  .classes button:hover:enabled > :global(img) {
+    opacity: 0.8;
+  }
+
+  .classes .on {
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--text);
+  }
+
+  .classes .on > :global(img) {
+    opacity: 1;
   }
 
   .slots {
@@ -407,6 +462,10 @@
       height: 60px;
     }
 
+    .classes button {
+      height: 36px;
+    }
+
     .tree {
       padding-block: 6px;
     }
@@ -437,8 +496,8 @@
 
     aside {
       display: grid;
-      grid-template: auto auto auto 1fr / 232px minmax(0, 1fr);
-      gap: 9px 22px;
+      grid-template: auto auto auto auto 1fr / 232px minmax(0, 1fr);
+      gap: 7px 22px;
     }
 
     .pages {
@@ -450,7 +509,7 @@
     }
 
     .abilities {
-      grid-area: 1 / 2 / 4 / 3;
+      grid-area: 1 / 2 / 5 / 3;
       align-content: start;
     }
 
@@ -459,7 +518,7 @@
     }
 
     .go {
-      grid-area: 4 / 2;
+      grid-area: 5 / 2;
       align-self: end;
     }
   }

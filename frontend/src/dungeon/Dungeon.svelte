@@ -161,7 +161,7 @@
     for (let i = got.levels - 1; i >= 0; i--) {
       const level = h.level - i;
       const slot = (Object.keys(SLOTS) as AbilitySlot[]).find((s) => SLOTS[s] === level);
-      tell({ type: 'level', level, ability: slot ? [slot, CLASSES.warrior.abilities[slot]] : null });
+      tell({ type: 'level', level, ability: slot ? [slot, CLASSES[h.class].abilities[slot]] : null });
     }
     if (got.levels) scene.levelUp();
     for (const item of got.items) tell({ type: 'item', item });
@@ -357,7 +357,7 @@
 
   {#if running && !menu}
     <i class="curtain"></i>
-    <Hud {shown} notice={notices[0] ?? null} {xp} />
+    <Hud {shown} of={CLASSES[hero!.class]} notice={notices[0] ?? null} {xp} />
     {#if testing}
       <dl>
         {#each help as [keys, what, on] (keys)}
@@ -369,7 +369,7 @@
     {#if dead || won}
       <End {won} oncontinue={end} />
     {:else if hero && hero.level < 2}
-      <Hints />
+      <Hints of={CLASSES[hero.class]} />
     {/if}
   {/if}
 

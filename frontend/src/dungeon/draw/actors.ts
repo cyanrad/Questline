@@ -1,11 +1,12 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
 import { ARMORS, SWORDS } from '../data/looks.ts';
+import type { ClassId } from '../data/abilities.ts';
 import { STARTING_GEAR, type ItemId, type Worn } from '../data/items.ts';
 import type { Enemy } from '../rules/enemies.ts';
 import { TAU, rad } from '../rules/geometry.ts';
 import { swept, type Player } from '../rules/player.ts';
-import { BLOWS, DASH, PLAYER, RECKONING, SLASH, VAULT } from '../tuning.ts';
+import { BLOWS, DASH, DEATH, PLAYER, RAY, RECKONING, SLASH, VAULT } from '../tuning.ts';
 import * as ground from './ground.ts';
 import * as paint from './textures.ts';
 
@@ -114,6 +115,8 @@ export class Warrior extends Actor {
   #hand = PLAYER.radius;
   #tilt = 0;
   #sword: ItemId = STARTING_GEAR.sword;
+  /** Holds a staff in front of him instead of a sword at his side. */
+  #staff = false;
   /** What is left of a turn around itself, from 1 to 0. */
   #spin = 0;
   /** Where the tip of the blade is in the room. */
@@ -125,7 +128,9 @@ export class Warrior extends Actor {
   }
 
   /** What is worn shows. */
-  dress({ sword, armor }: Worn): void {
+  dress({ sword, armor }: Worn, id: ClassId): void {
+    this.#staff = id === 'wizard';
+    this.light.tint = this.#staff ? 0xe6d2ff : 0xfff1dc;
     this.#sword = sword;
     this.wield(swordTexture(sword));
     this.figure.texture = armorTexture(armor);
@@ -141,7 +146,7 @@ export class Warrior extends Actor {
     const long = paint.swordOf(this.#sword).long;
     const half = rad(s.arc) / 2;
     const rest = PLAYER.radius * 0.8;
-    let [to, hand, tilt, quick, strong, size] = [0.95, rest, 0, 16, 1, 1];
+    let [to, hand, tilt, quick, strong, size] = [this.#staff ? 0.6 : 0.95, rest, 0, 16, 1, 1];
     if (p.act === 'slash') {
       const tip = s.reach - long;
       if (s.arc < 100 && s !== BLOWS.cut) {
@@ -159,7 +164,11 @@ export class Warrior extends Actor {
     else if (p.act === 'reckon') {
       const t = Math.min(1, p.t / RECKONING.windup);
       [to, hand, quick, strong] = [-2.7, rest * (1 + t), 24, 1 + t * 1.8];
-    } else if (p.act === 'land') [to, hand, quick] = [0.2, PLAYER.radius, 30];
+    } else if (p.act === 'cast') [to, hand, quick, strong] = [0.12, rest * 0.6, 26, 1 + (p.light / RAY.stars) * 0.7];
+    // The ray pushes back.
+    else if (p.act === 'spent') [to, hand, quick] = [0, rest * (p.t < 0.12 ? -0.5 : 0.9), p.t < 0.12 ? 90 : 12];
+    else if (p.act === 'doom') [to, hand, quick, strong] = [0, rest * 0.4, 30, 1 + (p.t / DEATH.windup) * 1.6];
+    else if (p.act === 'land') [to, hand, quick] = [0.2, PLAYER.radius, 30];
     let high = 0;
     if (p.act === 'vault') {
       high = Math.sin(Math.min(1, p.t / VAULT.time) * Math.PI);

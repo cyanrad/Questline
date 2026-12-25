@@ -6,6 +6,7 @@ import { angleTo, approach, clear, inSlice, rad, type Vec } from './geometry.ts'
 import type { Kit } from './kit.ts';
 import type { Missile } from './king.ts';
 import type { Swing } from './traits.ts';
+import { dim, startRay } from './wizard.ts';
 import type { Controls, World } from './world.ts';
 
 export type Part = 'windup' | 'active' | 'recovery';
@@ -24,7 +25,7 @@ export interface Player {
   health: number;
   most: number;
   stamina: number;
-  act: 'free' | 'dash' | 'slash' | 'hurt' | 'drink' | 'dead' | 'guard' | 'vault' | 'land' | 'throw' | 'reckon';
+  act: 'free' | 'dash' | 'slash' | 'hurt' | 'drink' | 'dead' | 'guard' | 'vault' | 'land' | 'throw' | 'reckon' | 'cast' | 'spent' | 'doom';
   part: Part;
   /** Seconds in the current part, or in the current act. */
   t: number;
@@ -77,6 +78,9 @@ export interface Player {
   /** What this Reckoning costs, and the attacks that its wind-up has stopped. */
   costs: number;
   braced: number;
+  /** Stars that the wizard has lit for the next ray, and for how long all of them have been. */
+  light: number;
+  full: number;
 }
 
 /** How fast thrust fades. Something thrust at v ends up v / FADE away. */
@@ -87,7 +91,7 @@ export function newPlayer(at: Vec, { health, flasks }: Kit): Player {
     x: at.x, y: at.y, px: at.x, py: at.y, radius: PLAYER.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle: 0,
     health, most: health, stamina: STAMINA.most, act: 'free', part: 'windup', t: 0, combo: 0, slash: COMBO[0], best: false, charging: false, glint: false, at: null, paid: 0, free: false, sinceSlash: 9, sinceStamina: 9, side: 1,
     struck: new Set(), dashAngle: 0, dashFar: DASH.length, next: null, hasty: false, doubled: false, sinceDash: 9, mercy: 0, tired: false, running: false, noise: 0, flasks, burns: 0,
-    resolve: 0, rest: 0, vault: null, lands: 0, guarded: 0, cheap: false, costs: 0, braced: 0,
+    resolve: 0, rest: 0, vault: null, lands: 0, guarded: 0, cheap: false, costs: 0, braced: 0, light: 0, full: 0,
   };
 }
 
@@ -96,7 +100,7 @@ export const uninterruptible = (p: Player): boolean =>
   p.act === 'slash' && (p.slash === BLOWS.overreach || p.part === 'active' || (p.part === 'windup' && p.t >= p.slash.windup * SLASH.cancel));
 
 /** Abilities are never broken off by a dash, except for the throw of the hook. */
-const engaged = (p: Player): boolean => p.act === 'guard' || p.act === 'vault' || p.act === 'land' || p.act === 'reckon';
+const engaged = (p: Player): boolean => p.act === 'guard' || p.act === 'vault' || p.act === 'land' || p.act === 'reckon' || p.act === 'doom';
 
 /** Pushes something so that it ends up some way further. */
 export function push(thing: { thrust: Vec }, angle: number, far: number): void {
@@ -142,7 +146,10 @@ export function stepPlayer(w: World, c: Controls): void {
     become(p, 'drink');
     w.each('drinks');
     w.tell({ type: 'drink', x: p.x, y: p.y });
-  } else if (w.wants('slash') && canPay(w) && (p.act === 'free' || p.act === 'throw' || chains(w))) {
+  } else if (w.kit.class.abilities.slash === 'ray' && (w.wants('slash') || c.hold) && canPay(w) && (p.act === 'free' || p.act === 'throw')) {
+    w.take('slash');
+    startRay(w);
+  } else if (w.kit.class.abilities.slash === 'slash' && w.wants('slash') && canPay(w) && (p.act === 'free' || p.act === 'throw' || chains(w))) {
     const early = w.age('slash');
     w.take('slash');
     slash(w, early);
@@ -154,7 +161,10 @@ export function stepPlayer(w: World, c: Controls): void {
   else if (p.act === 'hurt' && p.t >= PLAYER.hurt) become(p, 'free');
   if (p.act === 'drink') {
     heal(w, w.sip(), w.brim());
-    if (p.t >= FLASK.time) become(p, 'free');
+    if (p.t >= FLASK.time) {
+      become(p, 'free');
+      w.each('drank');
+    }
   }
   if (p.act === 'free' || p.act === 'drink') p.angle = angleTo(p, c.aim);
   stepAbility(w, c);
@@ -232,6 +242,7 @@ function dash(w: World, angle: number): void {
   const p = w.player;
   const { doubleStep } = EFFECTS;
   const double = p.next === 'double';
+  w.each('dashes');
   // Where the combo stands, for those who can go on with it after the dash. A slash that never came doesn't count.
   if (p.act === 'slash') [p.sinceSlash, p.combo] = [0, p.part === 'windup' ? p.combo - 1 : p.combo];
   become(p, 'dash');
@@ -403,15 +414,18 @@ export function hurtPlayer(w: World, damage: number, angle: number, far: number,
   const pain = windup && w.has('through the pain');
   const lost = Math.round(damage * (1 - (low + w.random() * (high - low)) / 100) * (pain ? EFFECTS.pain : 1));
   p.mercy = PLAYER.mercy;
-  if (p.act === 'reckon') gather(w, -p.costs / 2);
+  if (p.act === 'reckon' || p.act === 'doom') gather(w, -p.costs / 2);
   gather(w, -RESOLVE.hurt);
   w.stop(HIT_STOP.hurt);
   w.tell({ type: 'hurt', x: p.x, y: p.y, angle, damage: lost });
-  const holds = pain || (p.charging && w.has('committed') && !!enemy && !heavy(enemy));
+  const composed = p.act === 'cast' && w.has('composure') && !!enemy && !heavy(enemy);
+  if (composed) dim(w);
+  const holds = pain || composed || (p.charging && w.has('committed') && !!enemy && !heavy(enemy));
   lose(w, lost);
   w.each('hurt', lost, enemy);
   if ((p as Player).act === 'dead') return true;
   if (holds) return true;
+  p.light = 0;
   p.velocity = { x: 0, y: 0 };
   p.thrust = { x: 0, y: 0 };
   push(p, angle, far);
