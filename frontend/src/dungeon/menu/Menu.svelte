@@ -1,0 +1,400 @@
+<script lang="ts">
+  import Lights from '../screens/Lights.svelte';
+  import PixelNumber from '../../ui/PixelNumber.svelte';
+  import { ABILITIES, CLASSES, type AbilitySlot } from '../data/abilities.ts';
+  import { RARITY_TONES } from '../data/describe.ts';
+  import { ABILITY_GLYPHS } from '../data/glyphs.ts';
+  import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
+  import { KEY_NAMES } from '../data/keys.ts';
+  import { ORB_KINDS, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
+  import { LEVELS, SLOTS } from '../tuning.ts';
+  import Gear from './Gear.svelte';
+  import Glyph from './Glyph.svelte';
+  import ItemIcon from './ItemIcon.svelte';
+  import OrbIcon from './OrbIcon.svelte';
+  import RarityLights from './Rarity.svelte';
+  import Tree from './Tree.svelte';
+
+  let { hero, running, onchange, onenter, onresume, onleave, extras }: {
+    hero: Hero;
+    running: boolean;
+    onchange: () => void;
+    onenter: () => void;
+    onresume: () => void;
+    onleave: () => void;
+    extras?: import('svelte').Snippet;
+  } = $props();
+
+  let page = $state<'tree' | Slot>('tree');
+  const GEAR: [slot: Slot, name: string][] = [['sword', 'Weapon'], ['armor', 'Armor'], ['ring', 'Accessory']];
+  const abilities = Object.entries(CLASSES.warrior.abilities) as [AbilitySlot, keyof typeof ABILITIES][];
+  const next = $derived(needed(hero.level));
+  const points = $derived(pointsLeft(hero));
+  /** Whether an orb is waiting for this item. */
+  const better = (slot: Slot): boolean => {
+    const orb = orbFor(hero, hero.worn[slot]);
+    return !!orb && hero.orbs[orb] > 0;
+  };
+
+  function focus(node: HTMLButtonElement): void {
+    node.focus({ focusVisible: false } as FocusOptions);
+  }
+</script>
+
+<div class="menu">
+  <aside>
+    <div class="level">
+      <PixelNumber value={hero.level} tone="var(--text)" size={6} />
+      <span>{hero.level < LEVELS.most ? `${hero.xp.toLocaleString('en')} / ${next.toLocaleString('en')} XP` : 'Highest level'}</span>
+      <Lights label="XP" value={hero.level < LEVELS.most ? hero.xp : 1} most={hero.level < LEVELS.most ? next : 1} tone="var(--ember)" count={22} />
+    </div>
+
+    <div class="slots">
+      {#each GEAR as [slot, name] (slot)}
+        {const item = $derived(hero.worn[slot])}
+        {const rarity = $derived(hero.items[item] ?? 0)}
+        <button type="button" class={['well', { on: page === slot, better: better(slot) }]} style:--tone={RARITY_TONES[rarity]} title="{name}: {ITEMS[item].name}, {RARITIES[rarity].toLowerCase()}" aria-pressed={page === slot} onclick={() => (page = page === slot ? 'tree' : slot)}>
+          <ItemIcon {item} size={38} />
+          <RarityLights from={ITEMS[item].from} to={topOf(ITEMS[item])} {rarity} />
+        </button>
+      {/each}
+      <span class="well empty" title="Consumable">
+        <svg viewBox="0 0 12 16"><path d="M4.4 1h3.2M5 1v4.2L2.2 10a3.4 3.4 0 0 0 3 5h1.6a3.4 3.4 0 0 0 3-5L7 5.2V1" /></svg>
+      </span>
+    </div>
+
+    <button type="button" class={['tree', { on: page === 'tree', some: points }]} aria-pressed={page === 'tree'} onclick={() => (page = 'tree')}>
+      <svg viewBox="0 0 16 16"><path d="M6.3 3.5a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M8 5.2V8M8 8l-3.6 2.6M8 8l3.6 2.6M1.6 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M11 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0" /></svg>
+      Skill tree
+      {#if points}<b>{points}</b>{/if}
+    </button>
+
+    <ul class="abilities">
+      {#each abilities as [slot, id] (slot)}
+        {const open = $derived(hero.level >= SLOTS[slot])}
+        <li class={{ open }} title={ABILITIES[id].text}>
+          <span class="round"><Glyph glyph={ABILITY_GLYPHS[id]} size={19} /></span>
+          {ABILITIES[id].name}
+          <em>{open ? KEY_NAMES[slot] : `Level ${SLOTS[slot]}`}</em>
+        </li>
+      {/each}
+    </ul>
+
+    <div class="orbs">
+      {#each ORB_KINDS as orb (orb)}
+        <span class={{ none: !hero.orbs[orb] }} title="{RARITIES[orb]} orbs"><OrbIcon {orb} dim={!hero.orbs[orb]} />{hero.orbs[orb]}</span>
+      {/each}
+    </div>
+
+    <div class="go">
+      {@render extras?.()}
+      {#if running}
+        <button type="button" class="main" onclick={onresume} {@attach focus}>Resume</button>
+        <button type="button" class="other" onclick={onleave}>Leave dungeon</button>
+      {:else}
+        <button type="button" class="main" onclick={onenter} {@attach focus}>Enter</button>
+      {/if}
+    </div>
+  </aside>
+
+  <main>
+    {#if page === 'tree'}
+      <Tree {hero} locked={running} {onchange} />
+    {:else}
+      {#key page}<Gear {hero} slot={page} locked={running} {onchange} />{/key}
+    {/if}
+  </main>
+</div>
+
+<style>
+  .menu {
+    position: absolute;
+    inset: 0;
+    z-index: 2;
+    display: grid;
+    grid-template-columns: 268px minmax(0, 1fr);
+    background: var(--bg);
+    border-radius: inherit;
+    animation: show 160ms ease;
+  }
+
+  @keyframes show {
+    from { opacity: 0; }
+  }
+
+  aside {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-height: 0;
+    padding: 24px 0 22px 24px;
+    overflow: auto;
+    scrollbar-width: none;
+  }
+
+  main {
+    display: flex;
+    min-width: 0;
+    min-height: 0;
+    padding: 24px 66px 20px 34px;
+  }
+
+  .level {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: end;
+    gap: 15px 18px;
+  }
+
+  .level :global(.lights) {
+    grid-column: 1 / -1;
+  }
+
+  .level span {
+    padding-bottom: 1px;
+    color: var(--text-soft);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .slots {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 8px;
+  }
+
+  .slots .well {
+    position: relative;
+    display: grid;
+    align-content: center;
+    justify-items: center;
+    gap: 5px;
+    height: 68px;
+    transition: border-color var(--quick);
+  }
+
+  button.well:hover {
+    border-color: color-mix(in srgb, var(--tone) 45%, var(--edge));
+  }
+
+  button.well.on {
+    border-color: var(--tone);
+  }
+
+  /* An orb would fit. */
+  .better::after {
+    content: '';
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ember);
+    box-shadow: 0 0 6px var(--ember);
+  }
+
+  aside svg {
+    width: 17px;
+    height: 17px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .slots :global(svg) {
+    width: 38px;
+    height: 38px;
+  }
+
+  .empty {
+    color: var(--led-off);
+  }
+
+  .empty svg {
+    width: 24px;
+    height: 24px;
+    stroke-width: 1;
+  }
+
+  .tree {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    border-radius: var(--radius-s);
+    font-weight: 500;
+    color: var(--text-soft);
+    text-align: left;
+    transition: background var(--quick), color var(--quick);
+  }
+
+  .tree:hover,
+  .tree.on {
+    background: var(--tint);
+    color: var(--text);
+  }
+
+  .tree b {
+    margin-left: auto;
+    min-width: 22px;
+    padding: 0 6px;
+    border-radius: 11px;
+    background: var(--ember);
+    color: var(--edge);
+    font-weight: 700;
+    line-height: 22px;
+    text-align: center;
+  }
+
+  ul {
+    display: grid;
+    gap: 7px;
+    margin: 0;
+    padding: 0 12px 0 5px;
+    list-style: none;
+  }
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    color: var(--text-faint);
+    font-weight: 500;
+  }
+
+  .round {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--well);
+    box-shadow: inset 0 1px 3px var(--recess), 0 0 0 1px var(--edge), 0 1px 0 1px var(--bevel);
+    color: var(--groove);
+  }
+
+  .open,
+  .open .round {
+    color: var(--text);
+  }
+
+  .abilities :global(svg) {
+    width: 19px;
+    height: 19px;
+    stroke: none;
+  }
+
+  em {
+    margin-left: auto;
+    font-style: normal;
+    font-weight: 400;
+    color: var(--text-faint);
+  }
+
+  .orbs {
+    display: flex;
+    gap: 17px;
+    padding: 2px 0 0 8px;
+  }
+
+  .orbs span {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .none {
+    color: var(--text-faint);
+  }
+
+  .go {
+    display: grid;
+    gap: 8px;
+    margin-top: auto;
+  }
+
+  .main,
+  .other {
+    height: 42px;
+    border-radius: var(--radius-m);
+    font-weight: 600;
+    font-size: 15px;
+    outline-offset: 2px;
+    transition: background var(--quick), color var(--quick), box-shadow var(--quick);
+  }
+
+  .main {
+    border: 1px solid var(--edge);
+    background: var(--plate);
+    box-shadow: var(--shadow-plate), 0 1px 0 var(--bevel) inset, 0 0 0 1px color-mix(in srgb, var(--ember) 45%, transparent);
+  }
+
+  .main:hover {
+    background: color-mix(in srgb, var(--ember) 16%, var(--plate));
+    box-shadow: var(--shadow-plate), 0 1px 0 var(--bevel) inset, 0 0 0 1px var(--ember), 0 0 18px color-mix(in srgb, var(--ember) 30%, transparent);
+  }
+
+  .other {
+    height: 34px;
+    color: var(--text-faint);
+    font-size: 14px;
+    font-weight: 500;
+  }
+
+  .other:hover {
+    color: var(--danger);
+  }
+
+  @media (max-width: 1000px) {
+    .menu {
+      grid-template-columns: 252px minmax(0, 1fr);
+    }
+
+    main {
+      padding: 42px 18px 14px 22px;
+    }
+
+    .orbs {
+      gap: 0;
+      justify-content: space-between;
+      padding-inline: 4px;
+    }
+
+    .orbs span {
+      gap: 5px;
+    }
+  }
+
+  @media (max-height: 640px) {
+    aside {
+      gap: 9px;
+      padding-block: 14px 12px;
+    }
+
+    .slots .well {
+      height: 60px;
+    }
+
+    .tree {
+      padding-block: 6px;
+    }
+
+    ul {
+      gap: 2px;
+    }
+
+    .round {
+      width: 28px;
+      height: 28px;
+    }
+
+    .main {
+      height: 36px;
+    }
+  }
+</style>

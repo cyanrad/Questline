@@ -54,15 +54,15 @@ const items = {
     name: 'Headsman', slot: 'sword', style: 'berserker', from: 1, combo: 'heavy', feat: 'Kill an ogre', tiers: [
       { damage: [4, 9], trait: { id: 'heavy', name: '', text: 'Two slashes to a combo. They take 40% longer and reach 25% further.' } },
       { damage: [5, 11], trait: { id: 'drop', name: 'The drop', text: 'Hold the finisher to charge it. Let go on the glint for double damage.' } },
-      { damage: [7, 15] },
-      { damage: [9, 18], trait: { id: 'committed', name: 'Committed', text: 'Goblets and goblins can’t interrupt a charge. A kill on the glint gives all stamina back.' } },
+      { damage: [6, 13] },
+      { damage: [8, 15], trait: { id: 'committed', name: 'Committed', text: 'Goblets and goblins can’t interrupt a charge. A kill on the glint gives all stamina back.' } },
     ],
   },
   needle: {
     name: 'Needle', slot: 'sword', style: 'duelist', from: 2, combo: 'thrust', feat: 'Kill 5 enemies from behind that never noticed you, in one run', tiers: [
       { damage: [3, 5], trait: { id: 'point', name: 'Point', text: 'Long, narrow thrusts. From behind they deal double, from the front a quarter less.' } },
       { damage: [4, 7] },
-      { damage: [5, 9], trait: { id: 'threaded', name: 'Threaded', text: 'Vaulting over an enemy marks its back for 3 s. Hitting the mark readies Vault again.' } },
+      { damage: [7, 11], trait: { id: 'threaded', name: 'Threaded', text: 'Vaulting over an enemy marks its back for 3 s. Hitting the mark readies Vault again.' } },
     ],
   },
   warden: {
@@ -75,7 +75,7 @@ const items = {
   },
   chain: {
     name: 'Long Chain', slot: 'sword', style: 'hook', from: 4, level: 20, feat: 'Kill the king with 5 good pulls in the fight', tiers: [
-      { damage: [4, 9], charges: 3, trait: { id: 'leash', name: 'Leash', text: 'The hook holds 3 charges. For 2 s after a pull, slashes deal 75% more to that enemy. All others take 25% less.' } },
+      { damage: [5, 11], charges: 3, trait: { id: 'leash', name: 'Leash', text: 'The hook holds 3 charges. For 2 s after a pull, slashes deal 75% more to that enemy. All others take 25% less.' } },
     ],
   },
 
@@ -118,7 +118,7 @@ const items = {
       { health: 105, guard: [9, 11], trait: { id: 'fireproof', name: '', text: 'Fire hurts you half as much.' } },
       { health: 115, guard: [12, 14], trait: { id: 'quench', name: 'Quench', text: 'Crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire.' } },
       { health: 130, guard: [16, 18] },
-      { health: 145, guard: [19, 21], trait: { id: 'forge', name: 'Forge', text: 'A Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword.' } },
+      { health: 135, guard: [18, 20], trait: { id: 'forge', name: 'Forge', text: 'A Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword.' } },
     ],
   },
 
@@ -128,35 +128,35 @@ const items = {
       { more: 1 },
       { more: 2 },
       { more: 2, trait: { id: 'whetted', name: 'Whetted', text: 'The first slash after a dash rolls its highest damage.' } },
-      { more: 4 },
-      { more: 4, trait: { id: 'variety', name: 'Variety', text: 'An ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve.' } },
+      { more: 3 },
+      { more: 3, trait: { id: 'variety', name: 'Variety', text: 'An ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve.' } },
     ],
   },
   fisher: {
     name: 'Fisher’s Ring', slot: 'ring', style: 'hook', from: 1, feat: 'Hook 3 enemies out of one group and kill them', tiers: [
-      { reach: 0.15 },
+      { more: 1, reach: 0.15 },
       { trait: { id: 'bowling', name: 'Bowling', text: 'Whoever is being pulled knocks over those in the way, which stuns them.' } },
-      { reach: 0.3, hits: 3 },
-      { trait: { id: 'reel in', name: 'Reel in', text: 'A pull that makes a heavy enemy stumble carries you to him, straight into a Plunge.' } },
+      { more: 2, reach: 0.3, hits: 3 },
+      { more: 4, trait: { id: 'reel in', name: 'Reel in', text: 'A pull that makes a heavy enemy stumble carries you to him, straight into a Plunge.' } },
     ],
   },
   signet: {
     name: 'Signet of Grudges', slot: 'ring', style: 'berserker', from: 2, feat: 'Kill the king with less than 20 health', tiers: [
       { more: 1, trait: { id: 'grudge', name: 'Grudge', text: 'Whoever hit you last is marked. Kill it before hitting anyone else to win back 12 health.' } },
       { more: 3 },
-      { trait: { id: 'settled', name: 'Settled', text: 'A settled grudge fills 40 Resolve. Heavy enemies are settled by three finishers in a row without being hit.' } },
+      { more: 7, trait: { id: 'settled', name: 'Settled', text: 'A settled grudge fills 40 Resolve. Heavy enemies are settled by three finishers in a row without being hit.' } },
     ],
   },
   metronome: {
     name: 'Metronome', slot: 'ring', style: 'timing', from: 2, feat: 'Land 10 finishers without being hit', tiers: [
-      { trait: { id: 'beat', name: 'On the beat', text: 'The sword glints when the next slash can start. Clicking right then costs no stamina.' } },
-      { more: 2 },
-      { trait: { id: 'three in time', name: 'Three in time', text: 'A combo entirely on the beat ends in a finisher that cuts 100 units through everything ahead.' } },
+      { more: 1, trait: { id: 'beat', name: 'On the beat', text: 'The sword glints when the next slash can start. Clicking right then costs no stamina.' } },
+      { more: 3 },
+      { more: 5, trait: { id: 'three in time', name: 'Three in time', text: 'A combo entirely on the beat ends in a finisher that cuts 100 units through everything ahead.' } },
     ],
   },
   crown: {
     name: 'The Goblin Crown', slot: 'ring', style: 'Reckoning', from: 4, level: 20, feat: 'Kill the king without being hit in his second phase', tiers: [
-      { more: 2, trait: { id: 'hollow', name: 'Hollow crown', text: 'Reckoning needs half a bar. Being hit empties it, and flasks heal half as much.' } },
+      { more: 5, trait: { id: 'hollow', name: 'Hollow crown', text: 'Reckoning needs half a bar. Being hit empties it, and flasks heal half as much.' } },
     ],
   },
 } satisfies Record<string, Item>;

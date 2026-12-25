@@ -74,13 +74,13 @@ export class Keeper {
 
   /**
    * Brings this device and the server together. Fails if the server can't be reached, and then nothing has changed.
-   * `take` puts another hero in the place of this one, and is left out while somebody plays.
+   * `take` puts another hero in the place of this one, and tells whether it did, which it doesn't while somebody plays.
    */
-  sync(remote: Remote, device: string, take?: (hero: Hero) => void): Promise<void> {
+  sync(remote: Remote, device: string, take: (hero: Hero) => boolean): Promise<void> {
     return (this.#talking ??= this.#sync(remote, device, take).finally(() => (this.#talking = null)));
   }
 
-  async #sync(remote: Remote, device: string, take?: (hero: Hero) => void): Promise<void> {
+  async #sync(remote: Remote, device: string, take: (hero: Hero) => boolean): Promise<void> {
     const f = this.#file;
     const { latest, known } = await remote.state(f.sent.map((s) => s.id));
     this.#arrived(known);
@@ -93,9 +93,8 @@ export class Keeper {
         return this.#write();
       }
       f.apart = null;
-      if (!take) return;
+      if (!take(theirs)) return this.#write();
       Object.assign(f, { base: latest.id, hero: theirs, synced: f.changes, sent: [] });
-      take(theirs);
       return this.#write();
     }
     f.apart = null;

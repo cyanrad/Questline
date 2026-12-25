@@ -1,0 +1,45 @@
+import type { ItemId } from '../data/items.ts';
+import { find, collect, gainXP, kitOf, xpOf, type Hero, type Orb } from './hero.ts';
+import type { World } from './world.ts';
+
+/** What the last moments of a run have given. */
+export interface Harvest {
+  /** Whether anything about the hero is different now. */
+  changed: boolean;
+  xp: number;
+  levels: number;
+  items: ItemId[];
+  orbs: { orb: Orb; x: number; y: number }[];
+}
+
+/** Takes in what happened in the world since the last time, before the screen forgets it. `run` has to be another name for every run. */
+export function reap(w: World, hero: Hero, run: string): Harvest {
+  const got: Harvest = { changed: false, xp: 0, levels: 0, items: [], orbs: [] };
+  for (const h of w.happenings) {
+    if (h.type === 'feat') {
+      if (find(hero, h.item)) got.items.push(h.item);
+    } else if (h.type === 'die') {
+      const before = hero.counted.length;
+      got.levels += gainXP(hero, xpOf(h.kind), run, String(h.id));
+      if (hero.counted.length === before) continue;
+      got.xp += xpOf(h.kind);
+      got.orbs.push(...collect(hero, h.kind).map((orb) => ({ orb, x: h.x, y: h.y })));
+    }
+  }
+  got.changed = got.xp > 0 || got.items.length > 0;
+  const note = <K extends 'burnt' | 'shortcut' | 'king'>(what: K, now: Hero[K]): void => {
+    if (hero[what] === now) return;
+    hero[what] = now;
+    got.changed = true;
+  };
+  note('burnt', w.burnt);
+  if (w.shortcut) note('shortcut', true);
+  // He has stood up, or is dead already.
+  if (w.won || (w.king && w.king.stage !== 'sits' && w.king.risen > 0.75)) note('king', true);
+  if (w.won && !hero.done.includes('village')) {
+    hero.done.push('village');
+    got.changed = true;
+  }
+  if (got.levels) w.learn(kitOf(hero));
+  return got;
+}

@@ -41,7 +41,7 @@ class Device implements Disk {
     gainXP(hero, xp, 'run', name());
     await this.keeper.save(hero);
   }
-  sync = (server: Server): Promise<void> => this.keeper.sync(server, 'device', () => {});
+  sync = (server: Server): Promise<void> => this.keeper.sync(server, 'device', () => true);
   get xp(): number {
     return this.keeper.hero.xp;
   }
@@ -169,8 +169,10 @@ test('nothing is taken over while somebody plays', async () => {
   const [a, b] = [await device(), await device()];
   await a.play(10);
   await a.sync(server);
-  await b.keeper.sync(server, 'device');
+  await b.keeper.sync(server, 'device', () => false);
   assert.equal(b.xp, 0);
+  await b.sync(server);
+  assert.equal(b.xp, 10);
 });
 
 test('a save by a newer app is left alone', async () => {

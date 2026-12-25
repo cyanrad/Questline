@@ -68,8 +68,7 @@ export class Input {
     e.preventDefault();
     this.#point(e as PointerEvent);
     const command = KEYS[`Mouse${e.button}`];
-    if (!this.#on.active()) this.#on.other(`Mouse${e.button}`);
-    else if (command) {
+    if (command && this.#on.active()) {
       this.held.add(command);
       this.#on.press(command);
     }

@@ -1,7 +1,8 @@
 # Dungeon game: design
 
-Status: the design is approved, phases 1 and 2 are done, and phase 3 is ready for review.
-Every number here is a starting point for tuning, and all of them will live in one file.
+Status: the design is approved, phases 1 to 3 are done, and phase 4 is ready for review.
+Every number here is a starting point for tuning.
+The general ones live in `tuning.ts`, those of items and nodes in `data/`.
 
 ## 0. Decided
 
@@ -158,7 +159,12 @@ Being hit during the wind-up cancels it and costs half the bar.
 - The hook alone is one throw.
 - Reckoning alone never fills.
 
-This will be tested, not assumed: simple bots that each repeat one thing play the dungeon in the tests, and none of them may clear it.
+Simple bots that each repeat one thing fight every group and the king in the tests, and none of them may clear it all.
+A bot that uses everything it has does.
+
+One thing to know: enemies don't grow with your level, so good gear makes the village easier.
+With rare gear from about level 14, somebody who does nothing but click still fails at some of the groups.
+But whoever runs straight to the king with it can beat him by clicking.
 
 ---
 
@@ -191,8 +197,8 @@ A specialized item used in the wrong way is allowed to be worse, and that is its
 |---|---|---|
 | Uncommon | 4-9 | Swings take 40% longer and reach 25% further. |
 | Rare | 5-11 | **The drop:** hold the finisher to charge it. Release on the glint, 0.8 s in, for double damage. Too early or too late is a normal hit. |
-| Epic | 7-15 | |
-| Legendary | 9-18 | **Committed:** goblets and goblins can't interrupt a charge, though they still hurt. A kill on the glint gives all stamina back. |
+| Epic | 6-13 | |
+| Legendary | 8-15 | **Committed:** goblets and goblins can't interrupt a charge, though they still hurt. A kill on the glint gives all stamina back. |
 
 **3. Needle** (rare to legendary) - duelist, a long and narrow thrust
 
@@ -200,7 +206,7 @@ A specialized item used in the wrong way is allowed to be worse, and that is its
 |---|---|---|
 | Rare | 3-5 | **Point:** hits from behind deal double instead of 50% more, and hits from the front a quarter less. |
 | Epic | 4-7 | |
-| Legendary | 5-9 | **Threaded:** vaulting over an enemy marks its back for 3 s. Hitting the mark readies Vault again. |
+| Legendary | 7-11 | **Threaded:** vaulting over an enemy marks its back for 3 s. Hitting the mark readies Vault again. |
 
 **4. Warden's Edge** (uncommon to legendary) - paladin
 
@@ -215,7 +221,7 @@ A specialized item used in the wrong way is allowed to be worse, and that is its
 
 | Rarity | Damage | |
 |---|---|---|
-| Legendary | 4-9 | **Leash:** the hook holds 3 charges. For 2 s after being pulled, an enemy takes 75% more from slashes. Everything else takes 25% less. |
+| Legendary | 5-11 | **Leash:** the hook holds 3 charges. For 2 s after being pulled, an enemy takes 75% more from slashes. Everything else takes 25% less. |
 
 The hook still recharges only with melee hits, so it can't be used from afar.
 
@@ -268,7 +274,7 @@ Health grows with rarity, so an upgrade is always felt.
 | Uncommon | 105 | 9-11% | Fire hurts you half as much. |
 | Rare | 115 | 12-14% | **Quench:** crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire. |
 | Epic | 130 | 16-18% | |
-| Legendary | 145 | 19-21% | **Forge:** a Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword. |
+| Legendary | 135 | 18-20% | **Forge:** a Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword. |
 
 The legendary effect brings its own fire, so the apron also works in worlds without any.
 
@@ -281,17 +287,17 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Common | +1 | |
 | Uncommon | +2 | |
 | Rare | +2 | **Whetted:** the first slash after a dash rolls its highest damage. |
-| Epic | +4 | |
-| Legendary | +4 | **Variety:** an ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve. |
+| Epic | +3 | |
+| Legendary | +3 | **Variety:** an ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve. |
 
 **2. Fisher's Ring** (uncommon to legendary) - hook
 
 | Rarity | | |
 |---|---|---|
-| Uncommon | Reach +15% | |
+| Uncommon | +1 damage, reach +15% | |
 | Rare | | **Bowling:** whoever is being pulled knocks over those in the way, which stuns them. |
-| Epic | Reach +30%, recharges after 3 hits | |
-| Legendary | | **Reel in:** a pull that makes a heavy enemy stumble carries you to him, straight into a Plunge. |
+| Epic | +2 damage, reach +30%, recharges after 3 hits | |
+| Legendary | +4 damage | **Reel in:** a pull that makes a heavy enemy stumble carries you to him, straight into a Plunge. |
 
 **3. Signet of Grudges** (rare to legendary) - berserker
 
@@ -299,21 +305,21 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 |---|---|---|
 | Rare | +1 damage | **Grudge:** whoever hit you last is marked. Kill it before hitting anyone else to win back 12 health. |
 | Epic | +3 damage | |
-| Legendary | | **Settled:** a settled grudge also fills 40 Resolve. Ogres and the king are settled by three finishers in a row without being hit. |
+| Legendary | +7 damage | **Settled:** a settled grudge also fills 40 Resolve. Ogres and the king are settled by three finishers in a row without being hit. |
 
 **4. Metronome** (rare to legendary) - for good timing
 
 | Rarity | | |
 |---|---|---|
-| Rare | | **On the beat:** the sword glints as each slash ends. Pressing the next one within 0.08 s of it costs no stamina. |
-| Epic | +2 damage | |
-| Legendary | | **Three in time:** a combo entirely on the beat ends in a finisher that cuts 100 units through everything ahead. |
+| Rare | +1 damage | **On the beat:** the sword glints as each slash ends. Pressing the next one within 0.08 s of it costs no stamina. |
+| Epic | +3 damage | |
+| Legendary | +5 damage | **Three in time:** a combo entirely on the beat ends in a finisher that cuts 100 units through everything ahead. |
 
 **5. The Goblin Crown** (legendary only) - built for nothing but Reckoning
 
 | Rarity | | |
 |---|---|---|
-| Legendary | +2 damage | **Hollow crown:** Reckoning needs only half a bar. Being hit empties the bar completely, and flasks heal half as much. |
+| Legendary | +5 damage | **Hollow crown:** Reckoning needs only half a bar. Being hit empties the bar completely, and flasks heal half as much. |
 
 ### How they are found (default)
 
@@ -325,7 +331,7 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Warden's Edge | Deflect 10 attacks in one run |
 | Town Guard Plate | Deflect an ogre's slam |
 | Smith's Apron | Kill 5 enemies with fire |
-| Fisher's Ring | Hook 3 goblets out of one group and kill them all |
+| Fisher's Ring | Hook 3 enemies out of one group and kill them |
 | Needle | Kill 5 enemies from behind that never noticed you, in one run |
 | Metronome | Land 10 finishers without being hit |
 | Signet of Grudges | Kill the king with less than 20 health |
@@ -469,7 +475,6 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
   A test builds hundreds of maps and walks through all of them.
 - **The shortcut** is the grate between the outskirts and the vaults.
   It only opens from the inside, and then stays open **in later runs too**.
-  Until phase 4 brings the save file, the browser of the app remembers it.
 - The way from start to king takes about 5 minutes if you know it, and clearing everything about 20.
 - What is behind a wall or a closed door lies in shade: the place still shows a little, but nobody in it does.
 - A fire basket blocks the way but not the view, for you and for enemies.
@@ -492,6 +497,9 @@ Its edge on the ground is exactly where it starts to hurt.
 
 After chainmail, the ogre's slam takes about 46 of 100 health.
 Hit counts were worked out with 40,000 simulated kills each, and the prototype will show whether they feel right.
+
+Their numbers are the same at every level.
+The village doesn't grow with you, so getting stronger is felt, and harder fights are what later worlds are for.
 
 ### XP
 
@@ -672,3 +680,7 @@ The app never installs an update while a run is going on.
 **Phase 2** is one plain room with movement, stamina, dash, slash, and one goblet, goblin and ogre.
 It has keys to place enemies, to slow time down, and to show the real hitboxes.
 **Phase 3** is the whole dungeon: the map, enemy groups, fire, the king, death and victory.
+**Phase 4** is everything that lasts: XP and levels, the four abilities, 15 items, orbs, 20 nodes, the menu and the save.
+Until phase 5 brings the island, the menu is also the start screen.
+
+**Later:** a map that is new every time, instead of the same places with other rooms in them.

@@ -1,9 +1,11 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
+import { ARMORS, SWORDS } from '../data/looks.ts';
+import { STARTING_GEAR, type ItemId, type Worn } from '../data/items.ts';
 import type { Enemy } from '../rules/enemies.ts';
-import { rad } from '../rules/geometry.ts';
+import { TAU, rad } from '../rules/geometry.ts';
 import { swept, type Player } from '../rules/player.ts';
-import { COMBO, DASH, PLAYER, SLASH } from '../tuning.ts';
+import { BLOWS, DASH, PLAYER, RECKONING, SLASH, VAULT } from '../tuning.ts';
 import * as ground from './ground.ts';
 import * as paint from './textures.ts';
 
@@ -17,6 +19,8 @@ export function once(name: string, make: () => Texture): Texture {
   if (!t) cache.set(name, (t = make()));
   return t;
 }
+const swordTexture = (id: ItemId): Texture => once(id, () => paint.sword(id));
+const armorTexture = (id: ItemId): Texture => once(id, () => paint.warrior(PLAYER.radius, id));
 /** All pictures there are, so that none has to be made in the middle of a fight. */
 export function allTextures(): Texture[] {
   return [
@@ -24,6 +28,7 @@ export function allTextures(): Texture[] {
     ...[0, 1, 2, 3].map((i) => once(`splash ${i}`, () => paint.splash(i))),
     ...(Object.keys(ENEMY) as EnemyKind[]).flatMap((kind) => [once(kind, () => paint.enemy(ENEMY[kind])), once(ENEMY[kind].look.weapon, paint.WEAPONS[ENEMY[kind].look.weapon])]),
     once('timber weapon', paint.WEAPONS.timber),
+    ...(Object.keys(SWORDS) as ItemId[]).map(swordTexture), ...(Object.keys(ARMORS) as ItemId[]).map(armorTexture),
     ...(Object.keys(ground.FLOORS) as (keyof typeof ground.FLOORS)[]).map((floor) => once(floor, ground.FLOORS[floor])),
     ...(['roof', 'coals', 'flame', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown', 'key'] as const).map((name) => once(name, ground[name])),
   ];
@@ -83,11 +88,11 @@ class Actor {
     this.view.alpha = this.seen;
   }
 
-  /** Looks in one direction, and holds the weapon in another, some way from the middle. */
-  protected pose(looks: number, angle: number, hand: number, size = 1): void {
+  /** Looks in one direction, and holds the weapon in another, some way from the middle. It can be tilted there. */
+  protected pose(looks: number, angle: number, hand: number, size = 1, tilt = 0): void {
     this.figure.rotation = looks - this.body.rotation;
     const turn = angle - this.body.rotation;
-    this.#weapon.rotation = turn;
+    this.#weapon.rotation = turn + tilt;
     this.#weapon.position.set(Math.cos(turn) * hand, Math.sin(turn) * hand);
     this.#weapon.scale.set(size);
   }
@@ -103,42 +108,86 @@ class Actor {
   }
 }
 
-const SWORD = paint.LENGTH.sword;
-
 export class Warrior extends Actor {
   /** Where the blade points, relative to where the player looks. */
   #blade = 0.9;
   #hand = PLAYER.radius;
+  #tilt = 0;
+  #sword: ItemId = STARTING_GEAR.sword;
+  /** What is left of a turn around itself, from 1 to 0. */
+  #spin = 0;
+  /** Where the tip of the blade is in the room. */
+  readonly tip = { x: 0, y: 0 };
 
   constructor() {
-    super(PLAYER.radius, 0xf4f4f5, 800, once('warrior', () => paint.warrior(PLAYER.radius)), once('sword', paint.sword));
+    super(PLAYER.radius, 0xf4f4f5, 800, armorTexture(STARTING_GEAR.armor), swordTexture(STARTING_GEAR.sword));
     this.light.tint = 0xfff1dc;
+  }
+
+  /** What is worn shows. */
+  dress({ sword, armor }: Worn): void {
+    this.#sword = sword;
+    this.wield(swordTexture(sword));
+    this.figure.texture = armorTexture(armor);
+  }
+
+  spin(): void {
+    this.#spin = 1;
   }
 
   update(p: Player, x: number, y: number, dt: number): void {
     this.view.position.set(x, y);
-    const s = COMBO[p.combo];
+    const s = p.slash;
+    const long = paint.swordOf(this.#sword).long;
     const half = rad(s.arc) / 2;
     const rest = PLAYER.radius * 0.8;
-    let [to, hand, quick] = [0.95, rest, 16];
+    let [to, hand, tilt, quick, strong, size] = [0.95, rest, 0, 16, 1, 1];
     if (p.act === 'slash') {
-      const tip = s.reach - SWORD;
-      if (p.part === 'windup') [to, hand, quick] = [-p.side * (half + 0.45), rest, 45];
+      const tip = s.reach - long;
+      if (s.arc < 100 && s !== BLOWS.cut) {
+        // Drawn back, and thrust straight ahead.
+        if (p.part === 'windup') [to, hand, quick] = [p.side * 0.25, -PLAYER.radius, 40];
+        else if (p.part === 'active') [to, hand, quick] = [0, tip * Math.min(1, swept(p) * 2), Infinity];
+        else if (p.t < s.recovery * SLASH.chain) [to, hand, quick] = [0.15, tip * 0.6, 18];
+      } else if (p.part === 'windup') [to, hand, quick] = [-p.side * (half + 0.45), rest, 45];
       else if (p.part === 'active') [to, hand, quick] = [p.side * (-half + 2 * half * swept(p)), tip, Infinity];
       else if (p.t < s.recovery * SLASH.chain) [to, hand, quick] = [p.side * (half + 0.2), tip * 0.8, 18];
     } else if (p.act === 'dash') [to, hand] = [2.6, rest];
-    this.#blade = mix(this.#blade, to, 1 - Math.exp(-dt * quick));
-    this.#hand = mix(this.#hand, hand, 1 - Math.exp(-dt * quick));
+    // Held across, in front.
+    else if (p.act === 'guard') [to, hand, tilt, quick] = [0.95, 26, -Math.PI / 2 - 0.95, 70];
+    else if (p.act === 'throw') [to, quick] = [2.2, 40];
+    else if (p.act === 'reckon') {
+      const t = Math.min(1, p.t / RECKONING.windup);
+      [to, hand, quick, strong] = [-2.7, rest * (1 + t), 24, 1 + t * 1.8];
+    } else if (p.act === 'land') [to, hand, quick] = [0.2, PLAYER.radius, 30];
+    let high = 0;
+    if (p.act === 'vault') {
+      high = Math.sin(Math.min(1, p.t / VAULT.time) * Math.PI);
+      if (p.vault?.plunge || p.vault?.sweep) [to, hand, quick, size] = [0, -PLAYER.radius * 0.4, 30, 1 + 0.2 * high];
+    }
+    const part = 1 - Math.exp(-dt * quick);
+    this.#blade = mix(this.#blade, to, part);
+    this.#hand = mix(this.#hand, hand, part);
+    this.#tilt = mix(this.#tilt, tilt, part);
+    this.#spin = Math.max(0, this.#spin - dt * 3.6);
 
     const dashing = p.act === 'dash' && p.t <= DASH.time;
     const far = dashing ? Math.sin((p.t / DASH.time) * Math.PI) : 0;
     this.body.rotation = dashing ? p.dashAngle : 0;
     const gathers = p.act === 'slash' && s.finisher && p.part === 'windup' ? ease(p.t / s.windup) : 0;
-    this.body.scale.set(1 + far * 0.45 - gathers * 0.1, 1 - far * 0.3 - gathers * 0.1);
+    if (gathers) strong = 1 + gathers * (p.charging ? 1.4 : 0.8);
+    // Closer to whoever looks from above.
+    const near = 1 + high * 0.55;
+    this.body.scale.set(near * (1 + far * 0.45 - gathers * 0.1), near * (1 - far * 0.3 - gathers * 0.1));
     // Nothing can touch it now, and that has to show.
     this.lit = dashing ? 0.45 : p.mercy > 0 && Math.sin(p.mercy * 60) > 0 ? 0.45 : 1;
-    this.pose(p.angle, p.angle + this.#blade, this.#hand);
-    this.shine(dt, 1 + gathers * 0.8);
+    const turned = this.#spin ? (1 - ease(1 - this.#spin)) * -TAU : 0;
+    const aim = p.angle + this.#blade + turned;
+    const reach = this.#spin ? RECKONING.reach * 0.55 : this.#hand;
+    this.pose(p.angle + turned, aim, reach, size, this.#tilt);
+    this.tip.x = x + (Math.cos(aim) * reach + Math.cos(aim + this.#tilt) * long * size * 0.96) * near;
+    this.tip.y = y + (Math.sin(aim) * reach + Math.sin(aim + this.#tilt) * long * size * 0.96) * near;
+    this.shine(dt, strong);
     this.view.visible = this.light.visible = p.act !== 'dead';
   }
 }

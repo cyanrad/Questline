@@ -142,6 +142,8 @@ export class World {
 
   /** A new level can come in the middle of a run. */
   learn(kit: Kit): void {
+    // A new flask comes full.
+    if (this.player) this.player.flasks += kit.flasks - this.kit.flasks;
     this.kit = kit;
     this.#hooks = [...[...kit.traits].map((id) => TRAITS[id]), FEATS];
   }

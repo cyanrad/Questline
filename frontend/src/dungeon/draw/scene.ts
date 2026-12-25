@@ -5,16 +5,20 @@ import { AIMS_UNTIL, type Enemy } from '../rules/enemies.ts';
 import { TAU, clamp, clear, rad, type Vec } from '../rules/geometry.ts';
 import { swept } from '../rules/player.ts';
 import type { Happening, World } from '../rules/world.ts';
-import { BEAM, COMBO, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
+import { RARITY_TONES } from '../data/describe.ts';
+import type { Orb } from '../rules/hero.ts';
+import { BEAM, BLOWS, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once } from './actors.ts';
 import { bench, crown } from './ground.ts';
 import { Particles } from './particles.ts';
 import { Place } from './place.ts';
+import { chain, glints, marks, stance } from './signs.ts';
 import * as paint from './textures.ts';
 
 const DANGER = 0xff3b3b;
 const EMBER = 0xff7a45;
 const GOLD = 0xffd08a;
+const WHITE = 0xffffff;
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
 const DOT = (): Texture => once('dot', paint.dot);
 /** The glass that everything glows on. */
@@ -40,10 +44,16 @@ export class Scene {
   #missiles = new Container();
   /** Rolls to the feet of whoever has beaten the king. */
   #crown: { sprite: Sprite; from: Vec; t: number } | null = null;
+  /** What the dead dropped, which comes to the player. */
+  #orbs: { sprite: Sprite; from: Vec; t: number }[] = [];
+  /** What a perfect dodge left behind. */
+  #decoy: Sprite | null = null;
+  #glinted = false;
   #room = new Container();
   #tells = new Graphics();
   #foes = new Container();
   #trail = new Graphics();
+  #chain = new Graphics();
   #bars = new Graphics();
   #debug = new Graphics();
   #particles = new Particles();
@@ -109,8 +119,13 @@ export class Scene {
     this.#stains = [];
     this.#crown?.sprite.destroy();
     this.#crown = null;
+    for (const o of this.#orbs) o.sprite.destroy();
+    this.#orbs = [];
+    this.#warrior.dress(world.kit.worn);
+    this.#decoy ??= new Sprite({ anchor: 0.5, blendMode: 'add', tint: 0xbcd2ff });
+    this.#decoy.texture = once(world.kit.worn.armor, () => paint.warrior(PLAYER.radius, world.kit.worn.armor));
     this.#place.build(world.room);
-    this.#room.addChild(this.#tells, this.#foes, this.#missiles, this.#trail, this.#warrior.view, this.#place.over, this.#particles.view, this.#bars, this.#debug);
+    this.#room.addChild(this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
     this.#place.lights.addChildAt(this.#warrior.light, 1);
@@ -154,6 +169,11 @@ export class Scene {
     if (w.player.burns && Math.random() < dt * 40) this.#particles.add({ x: player.x + random(-10, 10), y: player.y + random(-10, 10), vy: random(-80, -35), size: random(2, 5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
     if (w.player.act === 'drink' && Math.random() < dt * 34) this.#particles.add({ x: player.x + random(-16, 16), y: player.y + 12, vy: random(-60, -30), size: random(1.8, 3.4), texture: DOT(), color: 0xffffff, life: 0.6, glows: true });
     this.#drawTrail(w, player);
+    stance(this.#tells, w, player);
+    chain(this.#chain.clear(), w, player, part);
+    this.#drawDecoy(w);
+    this.#drawBlade(w, dt);
+    this.#drawOrbs(player, dt);
     this.#drawGhosts(w, player, dt);
     this.#drawMarks(w, dt);
     this.#drawBeams(w);
@@ -219,6 +239,7 @@ export class Scene {
       view.update(e, x, y, dt);
       if (e.burns && Math.random() < dt * 26) this.#particles.add({ x: x + random(-e.radius, e.radius), y: y + random(-e.radius, e.radius), vy: random(-70, -30), size: random(2, 4.5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
       if (e.act === 'attack' && e.part !== 'recovery') this.#drawTell(e, x, y);
+      marks(this.#bars, w, e, x, y);
       const most = ENEMY[e.kind].health;
       if (e.health >= most || e.kind === 'king') continue;
       // What is left of it, as a ring that runs out.
@@ -280,9 +301,10 @@ export class Scene {
     const g = this.#trail.clear();
     const p = w.player;
     if (p.act !== 'slash' || p.part === 'windup') return;
-    const s = COMBO[p.combo];
+    const s = p.slash;
     const fade = p.part === 'active' ? 1 : 1 - p.t / 0.13;
     if (fade <= 0) return;
+    if (s.arc < 100 && s !== BLOWS.cut) return this.#drawThrust(g, at, p.angle, s.reach, fade, s.finisher);
     const half = rad(s.arc) / 2;
     const steps = 22;
     const inner = s.finisher ? 20 : 30;
@@ -296,6 +318,78 @@ export class Scene {
       g.poly(ring(inner + (s.reach - inner) * 0.3 * (1 - strong), s.reach)).fill({ color: s.finisher ? EMBER : 0xffffff, alpha: strong * (s.finisher ? 0.5 : 0.3) });
       g.poly(ring(s.reach - (s.finisher ? 8 : 5), s.reach)).fill({ color: s.finisher ? GOLD : 0xffffff, alpha: strong });
     }
+  }
+
+  /** A thrust is one line of light, thin at both ends. */
+  #drawThrust(g: Graphics, at: Vec, angle: number, reach: number, fade: number, finisher: boolean): void {
+    const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+    const line = (from: number, wide: number): number[] => {
+      const middle = from + (reach - from) * 0.72;
+      return [at.x + cos * from, at.y + sin * from, at.x + cos * middle - sin * wide, at.y + sin * middle + cos * wide, at.x + cos * reach, at.y + sin * reach, at.x + cos * middle + sin * wide, at.y + sin * middle - cos * wide];
+    };
+    g.poly(line(10, finisher ? 13 : 9)).fill({ color: finisher ? EMBER : WHITE, alpha: 0.35 * fade });
+    g.poly(line(24, finisher ? 5 : 3)).fill({ color: finisher ? GOLD : WHITE, alpha: fade });
+  }
+
+  /** Fire on the blade, and the glint that says when. */
+  #drawBlade(w: World, dt: number): void {
+    const { tip } = this.#warrior;
+    const p = w.player;
+    if (w.on('alight') && p.act !== 'dead' && Math.random() < dt * 70) {
+      const t = Math.random() * 0.7;
+      this.#particles.add({ x: tip.x + (p.x - tip.x) * t, y: tip.y + (p.y - tip.y) * t, vy: random(-60, -20), size: random(2.5, 5.5), texture: DOT(), color: Math.random() < 0.4 ? GOLD : EMBER, life: 0.35, glows: true });
+    }
+    const now = glints(w);
+    if (now && !this.#glinted) {
+      this.#particles.add({ x: tip.x, y: tip.y, size: 62, texture: once('glow', paint.glow), color: WHITE, alpha: 1, life: 0.22, glows: true });
+      this.#wave(tip.x, tip.y, 8, 2.6, WHITE, 0.9, 0.2);
+    }
+    this.#glinted = now;
+  }
+
+  #drawDecoy(w: World): void {
+    const [sprite, d] = [this.#decoy!, w.decoy];
+    sprite.visible = !!d;
+    if (!d) return;
+    sprite.position.set(d.x, d.y);
+    sprite.alpha = 0.3 + 0.25 * Math.sin(w.time * 40) * Math.min(1, d.left * 4);
+  }
+
+  /** Drops an orb where somebody fell. */
+  orb(orb: Orb, x: number, y: number): void {
+    const color = Number.parseInt(RARITY_TONES[orb].slice(1), 16);
+    const sprite = new Sprite({ texture: DOT(), anchor: 0.5, tint: color, position: { x, y } });
+    sprite.setSize(13);
+    const glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: color, blendMode: 'add' });
+    glow.setSize(700);
+    sprite.addChild(glow);
+    this.#room.addChild(sprite);
+    this.#orbs.push({ sprite, from: { x: x + random(-26, 26), y: y + random(-26, 26) }, t: 0 });
+    this.#wave(x, y, 20, 3, color, 0.8, 0.5);
+  }
+
+  /** It jumps out, lies there for a moment, and then comes along. */
+  #drawOrbs(player: Vec, dt: number): void {
+    this.#orbs = this.#orbs.filter((o) => {
+      o.t += dt;
+      const out = Math.min(1, o.t / 0.3);
+      const back = clamp((o.t - 0.9) / 0.45, 0, 1) ** 2;
+      const hop = Math.sin(out * Math.PI) * 18 + Math.sin(o.t * 5) * 1.6;
+      o.sprite.position.set(o.from.x + (player.x - o.from.x) * back, o.from.y - hop * (1 - back) + (player.y - o.from.y) * back);
+      if (back > 0 && back < 1) this.#particles.add({ x: o.sprite.x, y: o.sprite.y, size: 9, texture: DOT(), color: o.sprite.tint, life: 0.25, alpha: 0.6, glows: true });
+      if (back < 1) return true;
+      this.#wave(player.x, player.y, 24, 1.6, o.sprite.tint, 0.9, 0.35);
+      o.sprite.destroy({ children: true });
+      return false;
+    });
+  }
+
+  levelUp(): void {
+    const p = this.#world?.player;
+    if (!p) return;
+    this.#warrior.flash();
+    for (const [grow, life] of [[5, 0.6], [9, 1]]) this.#wave(p.x, p.y, 30, grow, GOLD, 0.9, life);
+    for (let i = 0; i < 26; i++) this.#particles.add({ x: p.x + random(-30, 30), y: p.y + random(-14, 26), vy: random(-130, -40), drag: 0.8, size: random(2, 4.5), texture: DOT(), color: i % 3 ? GOLD : WHITE, life: random(0.6, 1.3), glows: true });
   }
 
   /** Like on an old screen, whoever is fast leaves some light behind. */
@@ -383,6 +477,14 @@ export class Scene {
     }
   }
 
+  /** A blow all around, which reaches exactly this far. */
+  #blast(x: number, y: number, reach: number, color: number): void {
+    const size = 40;
+    this.#wave(x, y, size, (reach * 2) / size - 1, color, 1, 0.34);
+    this.#wave(x, y, size, (reach * 1.5) / size - 1, WHITE, 0.5, 0.26);
+    this.#sparks(x, y, Math.round(12 + reach / 6), 0, Math.PI, reach * 6, 4, 0.45, [color, WHITE]);
+  }
+
   #wave(x: number, y: number, size: number, grow: number, color: number, alpha: number, life: number): void {
     this.#particles.add({ x, y, size, texture: once('circle', paint.circle), grow, color, alpha, life, glows: true });
   }
@@ -408,7 +510,33 @@ export class Scene {
       this.#sparks(h.x, h.y, 12, h.angle, 1, 380, 3.6, 0.4, [DANGER, 0xffffff]);
     } else if (h.type === 'dodge') {
       this.#wave(h.x, h.y, 26, 2.6, 0xbcd2ff, 0.9, 0.34);
-    } else if (h.type === 'strike' && (h.kind === 'ogre' || h.kind === 'king')) {
+    } else if (h.type === 'deflect') {
+      this.#warrior.flash();
+      this.#shaker.kick(5);
+      this.#particles.add({ x: h.x, y: h.y, size: 120, texture: once('glow', paint.glow), color: WHITE, alpha: 1, life: 0.16, glows: true });
+      this.#wave(h.x, h.y, 16, 3.4, WHITE, 0.9, 0.28);
+      for (const side of [-1, 1]) this.#sparks(h.x, h.y, 9, h.angle + side * 1.5, 0.45, 620, 3.4, 0.4, [WHITE, GOLD]);
+    } else if (h.type === 'throw') this.#sparks(h.x, h.y, 4, w.player.angle, 0.3, 260, 2.6, 0.2, [0xc4c6d2]);
+    else if (h.type === 'caught') this.#sparks(h.x, h.y, 9, 0, Math.PI, 260, 3, 0.3, [WHITE, 0xc4c6d2]);
+    else if (h.type === 'pull') {
+      this.#sparks(h.x, h.y, h.good ? 18 : 6, 0, Math.PI, h.good ? 380 : 160, 3.4, 0.4, [h.good ? GOLD : 0x8a8a94]);
+      if (h.good) this.#wave(h.x, h.y, 40, 1.6, GOLD, 0.8, 0.35);
+    } else if (h.type === 'vault') this.#wave(h.x, h.y, 22, 1.4, WHITE, 0.35, 0.3);
+    else if (h.type === 'land') {
+      if (!h.hard) this.#wave(h.x, h.y, 24, 1, WHITE, 0.3, 0.25);
+    } else if (h.type === 'plunge' || h.type === 'burst') {
+      this.#shaker.kick(7);
+      this.#blast(h.x, h.y, h.reach, h.type === 'burst' ? EMBER : WHITE);
+    } else if (h.type === 'reckoning') {
+      this.#warrior.spin();
+      this.#shaker.kick(12);
+      this.#blast(h.x, h.y, h.reach, GOLD);
+      this.#particles.add({ x: h.x, y: h.y, size: h.reach * 3, texture: once('glow', paint.glow), color: GOLD, alpha: 0.8, life: 0.4, glows: true });
+    } else if (h.type === 'lane') {
+      const [dx, dy] = [Math.cos(h.angle), Math.sin(h.angle)];
+      this.#particles.add({ x: h.x + dx * h.reach * 0.55, y: h.y + dy * h.reach * 0.55, vx: dx * 90, vy: dy * 90, size: 14, streak: h.reach / 14, texture: DOT(), color: WHITE, alpha: 0.9, life: 0.24, glows: true });
+    } else if (h.type === 'beat' || h.type === 'ready') this.#wave(h.x, h.y, 26, 0.9, h.type === 'beat' ? 0xb9a8ff : 0x7fe8dc, 0.8, 0.24);
+    else if (h.type === 'strike' && (h.kind === 'ogre' || h.kind === 'king')) {
       const e = w.enemies.find((other) => other.kind === h.kind && Math.hypot(other.x - h.x, other.y - h.y) < 4);
       if (!e || !('ahead' in e.attack.shape) || h.attack === 'shove') return;
       const { ahead, radius } = e.attack.shape;
@@ -453,7 +581,7 @@ export class Scene {
     g.circle(p.x, p.y, p.radius).stroke({ color: 0x4ade80, width: 1 });
     if (p.noise) g.circle(p.x, p.y, p.noise).stroke({ color: 0x60a5fa, width: 1, alpha: 0.7 });
     if (p.act === 'slash') {
-      const s = COMBO[p.combo];
+      const s = p.slash;
       const half = rad(s.arc) / 2;
       g.moveTo(p.x, p.y).arc(p.x, p.y, s.reach, p.angle - half, p.angle + half).closePath().stroke({ color: p.part === 'active' ? 0xffffff : 0x6b6b76, width: 1 });
     }

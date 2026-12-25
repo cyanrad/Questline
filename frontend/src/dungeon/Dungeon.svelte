@@ -1,107 +1,219 @@
+<script lang="ts" module>
+  import type { World as Place } from './rules/world.ts';
+
+  /** The run that is going on. It is still there after looking at another page. */
+  let session: { world: Place; id: string } | null = null;
+</script>
+
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
+  import { Status, connection } from '../shell/connection.svelte.js';
+  import IconButton from '../ui/IconButton.svelte';
   import type { EnemyKind } from './data/enemies.ts';
+  import { CLASSES, type AbilitySlot } from './data/abilities.ts';
   import { PRACTICE } from './data/rooms.ts';
   import { Scene } from './draw/scene.ts';
   import { Input } from './input.ts';
-  import { makeKit } from './rules/kit.ts';
+  import Apart from './menu/Apart.svelte';
+  import Menu from './menu/Menu.svelte';
+  import { needs } from './rules/abilities.ts';
+  import { ORB_KINDS, forget, gainXP, kitOf, needed } from './rules/hero.ts';
   import { buildVillage } from './rules/map.ts';
-  import { World, type Controls } from './rules/world.ts';
+  import { reap, type Harvest } from './rules/reap.ts';
+  import { World, type Action, type Controls } from './rules/world.ts';
   import { run } from './run.svelte.js';
-  import Lights from './screens/Lights.svelte';
-  import { ENEMIES, FLASK, SQUARE, STAMINA, STEP } from './tuning.ts';
+  import { progress } from './save/progress.svelte.js';
+  import Hud, { type Notice, type Shown } from './screens/Hud.svelte';
+  import { SLOTS, SQUARE, STAMINA, STEP, VAULT } from './tuning.ts';
 
   /** After a longer break than this, the time in between is dropped instead of made up for. */
   const LONGEST = 0.1;
   const SLOW = 0.25;
+  /** How often a save goes to the server in the middle of a run, and how long to wait for one from there before it. */
+  const SYNC_EVERY = 60_000;
+  const PATIENCE = 2000;
+  const NOTICE_FOR = 3100;
+  /** Test builds have keys to try things out with. */
+  const testing = import.meta.env.MODE === 'development';
 
   let box: HTMLElement;
   let canvas: HTMLCanvasElement;
   let world: World;
+  let input: Input;
   const scene = new Scene();
 
-  let most = $state(makeKit().health);
-  let health = $state(makeKit().health);
-  let stamina = $state<number>(STAMINA.most);
-  let paused = $state(false);
+  let running = $state(!!session);
+  /** Whether the menu takes the place of the game. */
+  let menu = $state(true);
+  let ready = $state(false);
   let dead = $state(false);
   let won = $state(false);
-  let flasks = $state<number>(FLASK.count);
-  /** The health of the king, once he has stood up. */
-  let king = $state<number | null>(null);
+  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, king: null });
+  let notices = $state.raw<Notice[]>([]);
+  let xp = $state<number | null>(null);
   let trouble = $state('');
   let slow = $state(false);
   let shapes = $state(false);
   let safe = $state(false);
   let frames = $state(0);
-
   /** Which place to start in. The practice room and the hall are for testing. */
   let place = $state<'village' | 'king' | 'practice'>('village');
 
-  /** What stays between runs lives in the browser until the dungeon has a save file of its own. */
-  const known = (what: string): boolean => localStorage.getItem(`dungeon.${what}`) === 'yes';
-  const learnt = new Set<string>();
-  function learn(what: string): void {
-    // Asked in every frame, but writing it down once is enough.
-    if (learnt.has(what)) return;
-    learnt.add(what);
-    localStorage.setItem(`dungeon.${what}`, 'yes');
+  const hero = $derived(progress.hero);
+  const frozen = $derived(!!progress.apart && progress.slot === 'real');
+  const playing = $derived(running && ready && !menu && !frozen && !dead && !won);
+
+  let counted = 0;
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
+  let xpTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Notices come one after the other. */
+  function tell(notice: { [K in Notice['type']]: Omit<Extract<Notice, { type: K }>, 'id'> }[Notice['type']]): void {
+    notices = [...notices, { ...notice, id: ++counted } as Notice];
+    if (noticeTimer) return;
+    const next = (): void => {
+      noticeTimer = undefined;
+      notices = notices.slice(1);
+      if (notices.length) noticeTimer = setTimeout(next, NOTICE_FOR);
+    };
+    noticeTimer = setTimeout(next, NOTICE_FOR);
   }
 
-  /** What to show changes with every frame, so the world itself isn't a state. */
-  function restart(): void {
-    const seed = Date.now();
-    if (place === 'practice') world = new World(PRACTICE, seed);
-    else {
-      const room = buildVillage(seed);
-      const { hall } = room.places;
-      // Right in front of the door of the hall, for testing.
-      if (place === 'king') room.start = { x: hall.x - SQUARE * 3.5, y: hall.y + hall.h / 2 };
-      world = new World(room, seed, undefined, { shortcut: known('shortcut'), king: known('king') });
-    }
+  function show(next: World): void {
+    world = next;
     world.safe = safe;
     // Only in test builds, to look at things that take long to get to.
-    if (import.meta.env.MODE === 'development') Object.assign(window, { dungeon: world });
-    won = false;
+    if (testing) Object.assign(window, { dungeon: world, hero: progress });
+    dead = won = false;
     scene.show(world);
-    most = world.player.most;
-    dead = false;
   }
 
+  function start(): void {
+    const h = progress.hero;
+    if (!h || !ready) return;
+    const seed = Date.now();
+    const room = place === 'practice' ? PRACTICE : buildVillage(seed);
+    const { hall } = room.places;
+    // Right in front of the door of the hall, for testing.
+    if (place === 'king') room.start = { x: hall.x - SQUARE * 3.5, y: hall.y + hall.h / 2 };
+    session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, king: h.king, burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
+    h.lastPlayed = Date.now();
+    progress.running = running = true;
+    progress.changed();
+    show(session.world);
+    go(true);
+  }
+
+  let entering = false;
+  async function enter(): Promise<void> {
+    if (entering) return;
+    entering = true;
+    // What was played elsewhere comes first, but not for long.
+    await Promise.race([progress.sync(), new Promise((done) => setTimeout(done, PATIENCE))]);
+    entering = false;
+    if (!progress.apart) start();
+  }
+
+  /** Dying, winning and leaving are all the same: what was earned stays. */
+  function end(): void {
+    if (!session) return;
+    if (progress.hero) forget(progress.hero, session.id);
+    session = null;
+    progress.running = running = false;
+    progress.changed();
+    go(false);
+    void progress.sync();
+  }
+
+  /** Goes on with the run, or opens the menu instead of it. */
+  function go(on: boolean): void {
+    menu = !on;
+    run.active = on;
+    input?.held.clear();
+    if (on) (document.activeElement as HTMLElement | null)?.blur();
+    else void progress.flush();
+  }
+
+  function gained(got: Harvest): void {
+    const h = progress.hero!;
+    if (got.changed) progress.changed();
+    if (got.xp) {
+      xp = got.levels ? 1 : h.xp / needed(h.level);
+      clearTimeout(xpTimer);
+      xpTimer = setTimeout(() => (xp = null), 1600);
+    }
+    for (let i = got.levels - 1; i >= 0; i--) {
+      const level = h.level - i;
+      const slot = (Object.keys(SLOTS) as AbilitySlot[]).find((s) => SLOTS[s] === level);
+      tell({ type: 'level', level, ability: slot ? [slot, CLASSES.warrior.abilities[slot]] : null });
+    }
+    if (got.levels) scene.levelUp();
+    for (const item of got.items) tell({ type: 'item', item });
+    for (const { orb, x, y } of got.orbs) {
+      scene.orb(orb, x, y);
+      tell({ type: 'orb', orb });
+    }
+  }
+
+  /** Only what is different, or the page would be busy with it in every frame. */
+  function read(): void {
+    const p = world.player;
+    const { kit, hook } = world;
+    const step = (part: number): number => Math.floor(Math.min(1, Math.max(0, part)) * 12 + 1e-6) / 12;
+    const open = (slot: AbilitySlot, part: number): number | null => (kit.level >= SLOTS[slot] ? step(part) : null);
+    const he = world.king;
+    const now: Shown = {
+      health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
+      abilities: {
+        defend: open('defend', 1),
+        move: open('move', world.on('second wind') ? 1 : 1 - p.rest / VAULT.rest),
+        ranged: open('ranged', hook.out || hook.charges ? 1 : hook.hits / hook.needs),
+        special: open('special', p.resolve / needs(world)),
+      },
+      hooks: hook.charges,
+      king: he && he.stage !== 'sits' && he.risen > 0.75 ? Math.ceil(Math.max(0, he.enemy.health)) : null,
+    };
+    if (JSON.stringify(now) !== JSON.stringify(shown)) shown = now;
+  }
+
+  // The server was reached, or reached again.
+  $effect(() => {
+    if (connection.state.status === Status.Online && connection.round) untrack(() => void progress.load().then(() => progress.sync()));
+  });
+
   onMount(() => {
-    const input = new Input(box, { active: () => run.active, press, other });
+    input = new Input(canvas, { active: () => run.active, press, other });
     const offs = [input.attach()];
     let frame = 0;
     let last = 0;
     let owed = 0;
     let deadFor = 0;
-    let counted = 0;
+    let drawn = 0;
     let since = 0;
     let closed = false;
 
-    const pause = (yes: boolean): void => {
-      paused = yes;
-      run.active = !yes;
-      input.held.clear();
-    };
-
     function press(command: string): void {
       if (dead || won) {
-        if (deadFor > 0.8 && (command === 'slash' || command === 'interact')) restart();
-      } else if (command === 'slash' || command === 'dash' || command === 'heal' || command === 'interact') world.press(command);
+        if (deadFor > 0.8 && (command === 'slash' || command === 'interact')) end();
+      } else if (!['up', 'down', 'left', 'right', 'run', 'sneak'].includes(command)) world.press(command as Action);
     }
 
     const starts: Record<string, typeof place> = { KeyN: 'village', KeyK: 'king', KeyP: 'practice' };
 
-    /** Keys to try things out with. */
     function other(code: string): boolean {
-      if (code === 'Escape' || (paused && code === 'Mouse0')) {
-        pause(!paused);
+      if (code === 'Escape' || code === 'KeyI') {
+        if (!running || frozen) return false;
+        if (dead || won) end();
+        else go(menu);
         return true;
       }
-      if (paused) return false;
+      return testing && !menu && !frozen && test(code);
+    }
+
+    /** Keys to try things out with. */
+    function test(code: string): boolean {
       const at = scene.toRoom(input.pointer.x, input.pointer.y);
       const put = (kind: EnemyKind, x = 0, y = 0) => world.add(kind, at.x + x, at.y + y, Math.random() * 6);
+      const h = progress.hero!;
       if (code === 'Digit1') put('goblet');
       else if (code === 'Digit2') put('goblin');
       else if (code === 'Digit3') put('ogre');
@@ -111,12 +223,19 @@
       else if (code === 'KeyT') slow = !slow;
       else if (code === 'KeyH') scene.shapes = shapes = !shapes;
       else if (code === 'KeyG') world.safe = safe = !safe;
-      else if (code === 'Backspace') restart();
-      else if (code in starts) {
-        place = starts[code];
-        restart();
-      }
-      else return false;
+      else if (code === 'KeyL') {
+        const levels = gainXP(h, needed(h.level) - h.xp, 'test', crypto.randomUUID());
+        forget(h, 'test');
+        if (levels) world.learn(kitOf(h));
+        gained({ changed: true, xp: 1, levels, items: [], orbs: [] });
+      } else if (code === 'KeyO') {
+        for (const orb of ORB_KINDS) h.orbs[orb]++;
+        gained({ changed: true, xp: 0, levels: 0, items: [], orbs: ORB_KINDS.map((orb, i) => ({ orb, x: at.x + i * 26 - 39, y: at.y })) });
+      } else if (code === 'Backspace' || code in starts) {
+        if (code in starts) place = starts[code];
+        end();
+        start();
+      } else return false;
       return true;
     }
 
@@ -127,6 +246,7 @@
         aim: scene.toRoom(input.pointer.x, input.pointer.y),
         run: !!on('run'),
         sneak: !!on('sneak'),
+        hold: !!on('slash'),
       };
     };
 
@@ -134,12 +254,14 @@
       frame = requestAnimationFrame(draw);
       const passed = Math.min((now - last) / 1000, LONGEST);
       last = now;
-      if (paused) return;
-      counted++;
+      if (!run.active || !session) return;
+      if (frozen) return go(false);
+      drawn++;
       since += passed;
       if (since >= 1) {
-        frames = Math.round(counted / since);
-        counted = since = 0;
+        frames = Math.round(drawn / since);
+        progress.hero!.played += Math.round(since);
+        drawn = since = 0;
       }
       const dt = passed * (slow ? SLOW : 1);
       owed += dt;
@@ -148,36 +270,31 @@
         world.step(c);
         owed -= STEP;
       }
+      // Before the scene forgets what has happened.
+      if (world.happenings.length || world.won) gained(reap(world, progress.hero!, session.id));
       scene.draw(dt, owed / STEP, { x: input.pointer.x - box.clientWidth / 2, y: input.pointer.y - box.clientHeight / 2 });
-      health = world.player.health;
-      // Whole numbers are enough for the lights, and spare the page most of the work.
-      stamina = Math.round(world.player.stamina);
-      flasks = world.player.flasks;
-      const { king: he } = world;
-      king = he && he.stage !== 'sits' && he.risen > 0.75 ? Math.max(0, he.enemy.health) : null;
-      if (king !== null) learn('king');
-      if (world.shortcut) learn('shortcut');
+      read();
       deadFor = world.player.act === 'dead' || world.won ? deadFor + dt : 0;
       dead = world.player.act === 'dead' && deadFor > 0.5;
       // The crown gets to roll first.
       won = world.won && deadFor > 3.4;
     }
 
-    const away = (): void => pause(true);
+    const away = (): void => void (playing && go(false));
     window.addEventListener('blur', away);
     const resizes = new ResizeObserver(() => scene.resize(box.clientWidth, box.clientHeight));
-    offs.push(() => window.removeEventListener('blur', away), () => resizes.disconnect());
+    const syncs = setInterval(() => running && void progress.sync(), SYNC_EVERY);
+    offs.push(() => window.removeEventListener('blur', away), () => resizes.disconnect(), () => clearInterval(syncs), () => clearTimeout(noticeTimer), () => clearTimeout(xpTimer));
 
-    // Whatever was clicked to get here would otherwise be pressed again by the space bar.
-    (document.activeElement as HTMLElement | null)?.blur();
+    void progress.load().then(() => progress.sync());
     void scene.open(canvas).then(
       () => {
         if (closed) return scene.close();
         input.pointer = { x: box.clientWidth / 2 + 100, y: box.clientHeight / 2 };
         scene.resize(box.clientWidth, box.clientHeight);
-        restart();
         resizes.observe(box);
-        run.active = true;
+        ready = true;
+        if (session) show(session.world);
         last = performance.now();
         frame = requestAnimationFrame(draw);
       },
@@ -188,6 +305,7 @@
       run.active = false;
       cancelAnimationFrame(frame);
       offs.forEach((off) => off());
+      void progress.sync();
       scene.close();
     };
   });
@@ -196,56 +314,56 @@
     ['1 2 3', 'Goblet, goblin, ogre'],
     ['4 5', 'A pack of either'],
     ['0', 'Remove all'],
+    ['L', 'Gain a level'],
+    ['O', 'One orb of each'],
     ['T', 'Slow motion', () => slow],
     ['H', 'Hitboxes', () => shapes],
     ['G', 'No damage', () => safe],
     ['⌫', 'Start over'],
-    ['Esc', 'Pause'],
     ['N', 'New village', () => place === 'village'],
     ['K', 'To the king', () => place === 'king'],
     ['P', 'Practice room', () => place === 'practice'],
+    ['I', 'Menu'],
   ];
 </script>
 
-<div class={['box limelight', { low: health > 0 && health <= 30, playing: !paused && !dead && !won }]} bind:this={box} data-frames={frames}>
+<div class={['box limelight', { low: running && shown.health > 0 && shown.health <= shown.most * 0.3, playing }]} bind:this={box} data-frames={frames}>
   <canvas bind:this={canvas}></canvas>
   <i class="edge"></i>
 
-  <div class="bars">
-    <div class="mine">
-      <div class="rows">
-        <Lights label="Health" value={health} {most} tone="#f4f4f5" />
-        <Lights label="Stamina" value={stamina} most={STAMINA.most} tone="#4ade80" />
-      </div>
-      <div class="flasks" role="img" aria-label="{flasks} flasks">
-        {#each { length: FLASK.count }, i}
-          <svg viewBox="0 0 12 16" class={{ empty: i >= flasks }}><path d="M4.4 1h3.2M5 1v4.2L2.2 10a3.4 3.4 0 0 0 3 5h1.6a3.4 3.4 0 0 0 3-5L7 5.2V1" /><path class="drink" d="M3 10.2h6a2.4 2.4 0 0 1-2.2 3.6H5.2A2.4 2.4 0 0 1 3 10.2" /></svg>
+  {#if running && !menu}
+    <Hud {shown} notice={notices[0] ?? null} {xp} />
+    {#if testing}
+      <dl>
+        {#each help as [keys, what, on] (keys)}
+          <div class={{ on: on?.() }}><dt>{keys}</dt><dd>{what}</dd></div>
         {/each}
-      </div>
-    </div>
-    {#if king !== null}
-      <div class="king">
-        <span>Ogre King</span>
-        <Lights label="Ogre King" value={king} most={ENEMIES.king.health} tone="#ff9a3c" count={48} />
-      </div>
+        <div><dt>{frames || ''}</dt><dd>Frames per second</dd></div>
+      </dl>
     {/if}
-  </div>
+    {#if dead}
+      <p class="over">You died</p>
+    {:else if won}
+      <p class="over won">The Ogre King is dead</p>
+    {/if}
+  {/if}
 
-  <dl>
-    {#each help as [keys, what, on] (keys)}
-      <div class={{ on: on?.() }}><dt>{keys}</dt><dd>{what}</dd></div>
-    {/each}
-    <div><dt>{frames || ''}</dt><dd>Frames per second</dd></div>
-  </dl>
+  {#if trouble || progress.trouble}
+    <p class="over trouble">{trouble || progress.trouble}</p>
+  {:else if frozen}
+    <Apart mine={hero!} theirs={progress.apart!} />
+  {:else if menu && hero}
+    <Menu {hero} {running} onchange={() => progress.changed()} onenter={() => void enter()} onresume={() => go(true)} onleave={end}>
+      {#snippet extras()}
+        {#if testing && !running}
+          <label class="test"><input type="checkbox" checked={progress.slot === 'test'} onchange={(e) => void progress.load(e.currentTarget.checked ? 'test' : 'real')} />Everything unlocked</label>
+        {/if}
+      {/snippet}
+    </Menu>
+  {/if}
 
-  {#if trouble}
-    <p class="over">{trouble}</p>
-  {:else if paused}
-    <p class="over still">Paused</p>
-  {:else if dead}
-    <p class="over">You died</p>
-  {:else if won}
-    <p class="over won">The Ogre King is dead</p>
+  {#if running && !frozen && !dead && !won}
+    <div class="button"><IconButton icon="hero" label="Menu (I)" lit={menu} onclick={() => go(menu)} /></div>
   {/if}
 </div>
 
@@ -265,7 +383,7 @@
   }
 
   /* The pointer of the system, so that it is never a frame behind. */
-  .playing {
+  .playing canvas {
     cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='25' height='25'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M12.5 3v5M12.5 17v5M3 12.5h5M17 12.5h5' stroke='%2309090b' stroke-width='4'/%3E%3Cpath d='M12.5 3v5M12.5 17v5M3 12.5h5M17 12.5h5' stroke='%23fff' stroke-width='1.8'/%3E%3C/g%3E%3Ccircle cx='12.5' cy='12.5' r='1.4' fill='%23fff' stroke='%2309090b'/%3E%3C/svg%3E") 12 12, crosshair;
   }
 
@@ -298,96 +416,17 @@
     opacity: 1;
   }
 
-  .bars {
-    isolation: isolate;
+  /* Always in the same place, whatever the box shows. */
+  .button {
     position: absolute;
-    top: 18px;
-    left: 0;
-    right: 0;
-    display: grid;
-    justify-items: center;
-    justify-content: center;
-    gap: 7px;
-    pointer-events: none;
-  }
-
-  /* So that nothing that burns behind them makes them hard to read. */
-  .bars::before {
-    content: '';
-    position: absolute;
-    z-index: -1;
-    inset: -60px 0 -34px;
-    background: radial-gradient(closest-side, #060607f2, #060607a6 55%, transparent);
-    width: 760px;
-    margin: auto;
-  }
-
-  .mine {
-    position: relative;
-  }
-
-  .rows {
-    display: grid;
-    gap: 7px;
-  }
-
-  .flasks {
-    position: absolute;
-    left: calc(100% + 14px);
-    top: 50%;
-    translate: 0 -50%;
-    display: flex;
-    gap: 5px;
-  }
-
-  svg {
-    width: 13px;
-    height: 17px;
-    fill: none;
-    stroke: #a1a1aa;
-    stroke-width: 1.1;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-
-  .drink {
-    fill: #ff7a45;
-    stroke: none;
-    filter: drop-shadow(0 0 3px #ff7a4599);
-    transition: opacity 300ms;
-  }
-
-  .empty {
-    opacity: 0.4;
-  }
-
-  .empty .drink {
-    opacity: 0;
-  }
-
-  /* It burns in from the middle. */
-  .king {
-    display: grid;
-    justify-items: center;
-    gap: 6px;
-    margin-top: 10px;
-    animation: burn 1.1s ease-out;
-  }
-
-  .king span {
-    font-size: 13px;
-    font-weight: 600;
-    color: #ffd9a8;
-  }
-
-  @keyframes burn {
-    from { opacity: 0; clip-path: inset(-10px 50%); filter: brightness(3); }
-    to { clip-path: inset(-10px -10px); }
+    z-index: 3;
+    top: 12px;
+    right: 12px;
   }
 
   dl {
     position: absolute;
-    top: 14px;
+    top: 50px;
     right: 16px;
     display: grid;
     gap: 3px;
@@ -441,6 +480,12 @@
     pointer-events: none;
   }
 
+  .trouble {
+    padding: 0 12%;
+    text-align: center;
+    font-size: 18px;
+  }
+
   .won {
     background: #06060755;
     color: #ffe2b0;
@@ -449,5 +494,20 @@
 
   @keyframes appear {
     from { opacity: 0; }
+  }
+
+  .test {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 0 6px 4px;
+    color: var(--text-faint);
+    font-size: 13px;
+    cursor: pointer;
+  }
+
+  .test input {
+    margin: 0;
+    accent-color: var(--ember);
   }
 </style>

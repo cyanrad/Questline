@@ -1,5 +1,7 @@
 import { CanvasSource, Texture } from 'pixi.js';
 import type { EnemyData } from '../data/enemies.ts';
+import type { ItemId } from '../data/items.ts';
+import { ARMORS, SWORDS, type Stroke } from '../data/looks.ts';
 
 const TAU = Math.PI * 2;
 
@@ -86,26 +88,32 @@ const ball = (g: CanvasRenderingContext2D, x: number, y: number, r: number): voi
   g.fill();
 };
 
-/** Rows of rings that hook into each other, and a helmet with a slit to look through. */
-export const warrior = (radius: number): Texture => figure(radius, '#f4f4f5', () => {}, (g) => {
-  const ring = radius * 0.3;
-  g.lineWidth = radius * 0.09;
-  g.strokeStyle = '#a5a5b0';
-  for (let row = 0, y = -radius; y < radius; row++, y += ring * 1.2) {
-    for (let x = -radius + (row % 2) * ring; x < radius; x += ring * 2) {
-      g.beginPath();
-      g.arc(x, y, ring, 0.1 * Math.PI, 0.9 * Math.PI);
-      g.stroke();
+/** Paints the same strokes that the menu shows. */
+function strokes(g: CanvasRenderingContext2D, all: Stroke[]): void {
+  g.lineCap = 'round';
+  for (const { d, fill, line, width } of all) {
+    const path = new Path2D(d);
+    if (fill) {
+      g.fillStyle = fill;
+      g.fill(path);
     }
+    if (!line) continue;
+    g.strokeStyle = line;
+    g.lineWidth = width ?? 1;
+    g.stroke(path);
   }
-  g.fillStyle = '#ffffff';
-  ball(g, radius * 0.14, 0, radius * 0.66);
-  g.lineWidth = radius * 0.2;
-  g.strokeStyle = '#27272a';
-  g.beginPath();
-  g.arc(radius * 0.14, 0, radius * 0.46, -0.8, 0.8);
-  g.stroke();
-});
+}
+
+/** The player in one of their armors. */
+export function warrior(radius: number, armor: ItemId): Texture {
+  const { body, under, over } = ARMORS[armor] ?? ARMORS.chainmail!;
+  const drawn = (all: Stroke[]): Paint => (g) => {
+    g.scale(radius / 10, radius / 10);
+    strokes(g, all);
+    g.scale(10 / radius, 10 / radius);
+  };
+  return figure(radius, body, drawn(under ?? []), drawn(over));
+}
 
 const WEARS: Record<EnemyData['look']['wears'], (radius: number, color: number) => Paint> = {
   skin: (radius, color) => (g) => {
@@ -165,26 +173,12 @@ export const enemy = ({ radius, look }: EnemyData): Texture => figure(radius, cs
 });
 
 /** Weapons lie along the x axis with the hand at the left end, which is where they are held. */
-export const LENGTH = { sword: 46, knife: 14, cleaver: 27, trunk: 56, club: 92, timber: 100 };
+export const LENGTH = { knife: 14, cleaver: 27, trunk: 56, club: 92, timber: 100 };
 
-export const sword = (): Texture => texture(LENGTH.sword, 14, (g) => {
-  g.translate(0, 7);
-  g.fillStyle = '#8a5a35';
-  g.fillRect(1, -1.3, 9, 2.6);
-  g.fillStyle = '#c9a45c';
-  ball(g, 1.6, 0, 1.6);
-  g.fillRect(9, -4.6, 2.2, 9.2);
-  for (const [side, color] of [[-1, '#ffffff'], [1, '#aeb0bd']] as const) {
-    g.beginPath();
-    g.moveTo(11.2, 0);
-    g.lineTo(11.2, side * 2.2);
-    g.lineTo(39, side * 1.8);
-    g.lineTo(46, 0);
-    g.fillStyle = color;
-    g.fill();
-  }
-  g.fillStyle = '#5b5d6a';
-  g.fillRect(12, -0.35, 22, 0.7);
+export const swordOf = (id: ItemId): { long: number; strokes: Stroke[] } => SWORDS[id] ?? SWORDS.common!;
+export const sword = (id: ItemId): Texture => texture(swordOf(id).long, 18, (g) => {
+  g.translate(0, 9);
+  strokes(g, swordOf(id).strokes);
 }, FINE);
 
 /** A tree that somebody pulled out, with nails in it that still glow. */
