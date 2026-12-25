@@ -243,6 +243,7 @@
     right: 0;
     display: grid;
     justify-items: center;
+    justify-content: center;
     gap: 7px;
     pointer-events: none;
   }

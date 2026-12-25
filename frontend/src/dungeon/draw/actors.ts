@@ -1,5 +1,5 @@
-import { Container, Sprite, Texture } from 'pixi.js';
-import { ENEMY, type EnemyData, type EnemyKind } from '../data/enemies.ts';
+import { Container, Sprite, type Texture } from 'pixi.js';
+import { ENEMY, type EnemyKind } from '../data/enemies.ts';
 import type { Enemy } from '../rules/enemies.ts';
 import { rad } from '../rules/geometry.ts';
 import { swept, type Player } from '../rules/player.ts';
@@ -21,32 +21,33 @@ export function forgetTextures(): void {
   cache.clear();
 }
 
-/** A glowing dot with a line of light for a weapon. */
+/** A figure that glows, and what it holds. */
 class Actor {
   readonly view = new Container();
+  /** What it throws on the ground around it. It belongs to the lights of the room. */
+  readonly light: Sprite;
   /** Stretches without the glow. */
   protected body = new Container();
+  protected figure: Sprite;
   protected lit = 1;
-  #core: Sprite;
+  #white: Sprite;
   #glow: Sprite;
-  /** Where it is so bright that it has no color anymore. */
-  #heart: Sprite;
   #weapon: Sprite;
-  #long: number;
-  #thick: number;
   #radius: number;
-  #color: number;
+  #reach: number;
   #flash = 0;
 
-  constructor(radius: number, color: number, long: number, thick: number) {
-    [this.#radius, this.#color, this.#long, this.#thick] = [radius, color, long, thick];
-    this.#glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: color, blendMode: 'add' });
-    this.#weapon = new Sprite({ texture: Texture.WHITE, anchor: { x: 0, y: 0.5 }, tint: color });
-    this.#core = new Sprite({ texture: once('dot', paint.dot), anchor: 0.5, tint: color });
-    this.#core.setSize(radius * 2);
-    this.#heart = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5 });
-    this.#heart.setSize(radius * 2);
-    this.body.addChild(this.#weapon, this.#core, this.#heart);
+  constructor(radius: number, color: number, reach: number, figure: Texture, weapon: Texture) {
+    [this.#radius, this.#reach] = [radius, reach];
+    const glow = once('glow', paint.glow);
+    this.light = new Sprite({ texture: glow, anchor: 0.5, tint: color, blendMode: 'add' });
+    this.light.setSize(reach);
+    this.#glow = new Sprite({ texture: glow, anchor: 0.5, tint: color, blendMode: 'add' });
+    this.#weapon = new Sprite({ texture: weapon, anchor: { x: 0, y: 0.5 } });
+    this.figure = new Sprite({ texture: figure, anchor: 0.5 });
+    this.#white = new Sprite({ texture: once('dot', paint.dot), anchor: 0.5, alpha: 0 });
+    this.#white.setSize(radius * 2.2);
+    this.body.addChild(this.#weapon, this.figure, this.#white);
     this.view.addChild(this.#glow, this.body);
   }
 
@@ -57,27 +58,31 @@ class Actor {
   /** `strong` is how brightly it shines, where 1 is normal. */
   protected shine(dt: number, strong = 1): void {
     this.#flash = Math.max(0, this.#flash - dt * 8);
-    this.#core.tint = this.#weapon.tint = this.#flash > 0.35 ? 0xffffff : this.#color;
-    this.#glow.setSize(this.#radius * (7 + 3 * this.#flash + (strong - 1) * 2.5));
-    this.#glow.alpha = Math.min(1, (0.72 + 0.4 * this.#flash) * strong) * this.lit;
-    this.#heart.alpha = 0.6 * Math.min(1, strong);
+    this.#white.alpha = this.#flash;
+    this.#glow.setSize(this.#radius * (6 + 2.5 * this.#flash + (strong - 1) * 2.5));
+    this.#glow.alpha = Math.min(1, (0.5 + 0.4 * this.#flash) * strong) * this.lit;
+    this.light.position.copyFrom(this.view.position);
+    this.light.setSize(this.#reach * (0.85 + 0.15 * strong));
+    this.light.alpha = Math.min(1, 0.48 * strong + 0.4 * this.#flash);
     this.body.alpha = this.lit;
   }
 
-  /** Holds the weapon in some direction, some way from the middle. */
-  protected hold(angle: number, hand: number, size = 1): void {
+  /** Looks in one direction, and holds the weapon in another, some way from the middle. */
+  protected pose(looks: number, angle: number, hand: number, size = 1): void {
+    this.figure.rotation = looks - this.body.rotation;
     const turn = angle - this.body.rotation;
     this.#weapon.rotation = turn;
     this.#weapon.position.set(Math.cos(turn) * hand, Math.sin(turn) * hand);
-    this.#weapon.setSize(this.#long * size, this.#thick * size);
+    this.#weapon.scale.set(size);
   }
 
   destroy(): void {
+    this.light.destroy();
     this.view.destroy({ children: true });
   }
 }
 
-const SWORD = 44;
+const SWORD = paint.LENGTH.sword;
 
 export class Warrior extends Actor {
   /** Where the blade points, relative to where the player looks. */
@@ -85,7 +90,8 @@ export class Warrior extends Actor {
   #hand = PLAYER.radius;
 
   constructor() {
-    super(PLAYER.radius, 0xf4f4f5, SWORD, 2);
+    super(PLAYER.radius, 0xf4f4f5, 640, once('warrior', () => paint.warrior(PLAYER.radius)), once('sword', paint.sword));
+    this.light.tint = 0xfff1dc;
   }
 
   update(p: Player, x: number, y: number, dt: number): void {
@@ -110,14 +116,12 @@ export class Warrior extends Actor {
     this.body.scale.set(1 + far * 0.45 - gathers * 0.1, 1 - far * 0.3 - gathers * 0.1);
     // Nothing can touch it now, and that has to show.
     this.lit = dashing ? 0.45 : p.mercy > 0 && Math.sin(p.mercy * 60) > 0 ? 0.45 : 1;
-    this.hold(p.angle + this.#blade, this.#hand);
+    this.pose(p.angle, p.angle + this.#blade, this.#hand);
     this.shine(dt, 1 + gathers * 0.8);
-    this.view.visible = p.act !== 'dead';
+    this.view.visible = this.light.visible = p.act !== 'dead';
   }
 }
 
-/** Length and thickness of what they hold. */
-const WEAPONS: Record<EnemyData['look']['weapon'], [long: number, thick: number]> = { knife: [10, 1.6], cleaver: [19, 2.6], trunk: [50, 6] };
 /** How long somebody that was hit stays swollen. */
 const POP = 0.16;
 
@@ -131,7 +135,7 @@ export class Foe extends Actor {
 
   constructor(kind: EnemyKind) {
     const { radius, look } = ENEMY[kind];
-    super(radius, look.color, ...WEAPONS[look.weapon]);
+    super(radius, look.color, 90 + radius * 9, once(kind, () => paint.enemy(ENEMY[kind])), once(look.weapon, paint.WEAPONS[look.weapon]));
     this.kind = kind;
   }
 
@@ -162,7 +166,7 @@ export class Foe extends Actor {
       } else {
         const half = rad(a.shape.arc) / 2;
         if (e.part === 'windup') [to, hand, quick] = [-(half + 0.7) * ease(t * 1.6), r, 30];
-        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - WEAPONS[ENEMY[this.kind].look.weapon][0], Infinity];
+        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - paint.LENGTH[ENEMY[this.kind].look.weapon], Infinity];
         else [to, hand, quick] = [half, r, 10];
       }
     } else if (e.act === 'flinch') [to, strong] = [1.7, 0.6];
@@ -173,7 +177,7 @@ export class Foe extends Actor {
     this.#size = mix(this.#size, size, part);
     this.#swell = mix(this.#swell, swell, part);
     this.body.scale.set(this.#swell * (1 + 0.25 * (this.#pop / POP)));
-    this.hold(e.angle + this.#blade, this.#hand, this.#size);
+    this.pose(e.angle, e.angle + this.#blade, this.#hand, this.#size);
     this.shine(dt, strong);
   }
 }

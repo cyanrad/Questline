@@ -480,7 +480,7 @@ Its edge on the ground is exactly where it starts to hurt.
 
 | | Goblet | Goblin | Ogre |
 |---|---|---|---|
-| Looks | a small lime dot (radius 7.5) with a short line | a green dot (radius 11) with a longer line | a large amber dot (radius 24) with a thick line |
+| Looks | radius 7.5, lime, spotted, with ears and a bent knife | radius 11, green, with ears, a leather strap and a cleaver | radius 24, amber, with scrap plates and a tree trunk full of nails |
 | Health | 4 | 22 | 86 |
 | Starting gear kills it in | 1-2 slashes | 4-6 slashes | usually 15-19 slashes |
 | Speed | 240 | 192 | 102 |
@@ -566,14 +566,16 @@ Then the island returns with the world marked as complete, and its houses no lon
 - **Bars:** health, stamina and Resolve are rows of small lights at the top, in the middle, without a panel around them.
   Abilities and flasks are next to them.
   Nothing covers the middle.
-- **The look of the game itself** is analog, as if it were one more instrument in the app's panel: black glass, and lamps that glow behind it.
-  The ground is only black, everybody is a plain glowing dot with a thin line of light for a weapon, and walls are rows of lamps that are off.
-  Fast movement leaves some light behind, like on an old screen.
-  This counts for the village and the dungeon, but not for menus, the island and other screens.
+- **The look of the game itself** is dark and analog, and light does the drawing.
+  Everybody is a softly glowing circle with a few bold details: chainmail and a helmet, ears, a strap, scrap plates.
+  Nobody has arms or hands, and weapons float at their side.
+  The ground is black until light falls on it, and then it shows stone slabs.
+  Torches flicker on brick walls whose edges are rows of small lamps.
+  Whoever falls leaves a stain, and fast movement leaves some light behind.
+  Menus, the island and other screens have their own look.
 - **Colors:** kinds of enemies differ by color and size.
   Bright red is only ever used for an attack that is about to land.
-- **The warrior** is a white dot.
-  Swords differ by the length and color of their line, and the armor only shows in the menu.
+- **The warrior** is a white circle, and every sword and armor has its own look on him.
 - **There is no audio.**
   Everything that a sound would tell is shown instead: every attack has its tell on the ground and in the body, and enemies that notice something get a mark over their head.
 - **Options** also hold the keys, the strength of the shake, and the developer toggle.

@@ -1,6 +1,7 @@
-import { Application, Container, Graphics, Sprite, type Texture } from 'pixi.js';
+import { Application, Container, Graphics, RenderTexture, Sprite, TilingSprite, type Texture } from 'pixi.js';
 import { Shaker } from '../../reward/shake.ts';
 import { ENEMY } from '../data/enemies.ts';
+import type { Room } from '../data/rooms.ts';
 import { AIMS_UNTIL, type Enemy } from '../rules/enemies.ts';
 import { TAU, clamp, rad, type Vec } from '../rules/geometry.ts';
 import { swept } from '../rules/player.ts';
@@ -18,6 +19,9 @@ const DOT = (): Texture => once('dot', paint.dot);
 /** The glass that everything glows on, and a lamp that is off. */
 const BLACK = 0x060607;
 const OFF = 0x3f3f47;
+/** How much of the ground shows where no light is. */
+const DARK = 0x1a1a20;
+const MOST_STAINS = 40;
 /** The upper wall stays this many pixels below the edge, or it would run through the bars. */
 const BARS = 60;
 
@@ -26,6 +30,13 @@ export class Scene {
   /** Draws the shapes that the rules use. */
   shapes = false;
   #app = new Application();
+  #ground = new Container();
+  #floor = new Container();
+  #lights = new Container();
+  #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5 });
+  #stains: Sprite[] = [];
+  #torches: { at: Vec; light: Sprite; flame: Sprite; heart: Sprite; turn: number }[] = [];
+  #time = 0;
   #room = new Container();
   #tells = new Graphics();
   #foes = new Container();
@@ -52,19 +63,23 @@ export class Scene {
       resolution: Math.min(devicePixelRatio, 2), autoDensity: true, width: canvas.clientWidth || 800, height: canvas.clientHeight || 600,
     });
     this.#warrior = new Warrior();
-    this.#app.stage.addChild(this.#room);
+    this.#app.stage.addChild(this.#ground, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room);
+    this.resize(canvas.clientWidth, canvas.clientHeight, true);
     this.#ready = true;
   }
 
   close(): void {
     if (!this.#ready) return;
     this.#ready = false;
+    this.#lit.destroy(true);
     this.#app.destroy({ removeView: false }, { children: true });
     forgetTextures();
   }
 
-  resize(width: number, height: number): void {
-    if (this.#ready && width && height) this.#app.renderer.resize(width, height);
+  resize(width: number, height: number, first = false): void {
+    if (!(this.#ready || first) || !width || !height) return;
+    this.#app.renderer.resize(width, height);
+    this.#lit.resize(width, height);
   }
 
   /** Where a point of the screen is in the room. The shake doesn't count, or the aim would shake as well. */
@@ -82,14 +97,38 @@ export class Scene {
     this.#marks = [];
     this.#room.removeChildren();
     this.#over.removeChildren().forEach((c) => c.destroy());
-    // The ground is nothing but black, and walls are rows of lamps that are off.
-    const { width, height, walls } = world.room;
-    const built = new Graphics();
+    this.#warrior.light.removeFromParent();
+    this.#build(world.room);
+    this.#room.addChild(this.#tells, this.#over, this.#foes, this.#trail, this.#warrior.view, this.#particles.view, this.#bars, this.#debug);
+    this.#camera = { x: world.player.x, y: world.player.y };
+    this.#placed = false;
+    this.#lights.addChild(this.#warrior.light);
+  }
+
+  /** Stone that is black until some light falls on it, and the torches that do that. */
+  #build({ width, height, walls, torches }: Room): void {
+    for (const layer of [this.#ground, this.#lights]) layer.removeChildren().forEach((c) => c.destroy());
+    this.#stains = [];
+    this.#torches = [];
+    this.#ground.addChild(new TilingSprite({ texture: once('slabs', paint.slabs), width, height }));
+    this.#ground.addChild(this.#floor = new Container());
+    const edges = new Graphics();
+    const lamps = new Graphics();
+    for (const w of walls) {
+      const top = new TilingSprite({ texture: once('bricks', paint.bricks), width: w.w, height: w.h });
+      top.position.set(w.x, w.y);
+      // It stands on the floor, so there is a dark seam around it, and its edge catches the light.
+      edges.rect(w.x - 7, w.y - 7, w.w + 14, w.h + 14).fill({ color: 0x000000, alpha: 0.55 });
+      this.#ground.addChild(top);
+    }
+    this.#ground.addChildAt(edges, 2);
+    const rims = new Graphics();
     const row = (x0: number, y0: number, x1: number, y1: number): void => {
       const count = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 14));
-      for (let i = 0; i < count; i++) built.circle(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count, 2.2);
+      for (let i = 0; i < count; i++) lamps.circle(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count, 1.7);
     };
     const outline = (x: number, y: number, w: number, h: number): void => {
+      rims.rect(x, y, w, h);
       row(x, y, x + w, y);
       row(x + w, y, x + w, y + h);
       row(x + w, y + h, x, y + h);
@@ -97,11 +136,48 @@ export class Scene {
     };
     outline(-3, -3, width + 6, height + 6);
     for (const w of walls) if (w.x >= 0 && w.y >= 0 && w.x < width && w.y < height) outline(w.x + 3, w.y + 3, w.w - 6, w.h - 6);
-    built.fill(OFF);
-    this.#over.addChild(built);
-    this.#room.addChild(this.#tells, this.#over, this.#foes, this.#trail, this.#warrior.view, this.#particles.view, this.#bars, this.#debug);
-    this.#camera = { x: world.player.x, y: world.player.y };
-    this.#placed = false;
+    this.#ground.addChild(rims.stroke({ color: 0xffffff, width: 2, alpha: 0.5 }));
+    this.#over.addChild(lamps.fill(OFF));
+    for (const at of torches) {
+      const light = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff9a4a, blendMode: 'add', position: at });
+      const flame = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff8a3c, blendMode: 'add', position: at });
+      const heart = new Sprite({ texture: once('dot', paint.dot), anchor: 0.5, tint: 0xffdca0, position: at });
+      this.#lights.addChild(light);
+      this.#over.addChild(flame, heart);
+      this.#torches.push({ at, light, flame, heart, turn: Math.random() * 9 });
+    }
+  }
+
+  #burn(dt: number): void {
+    this.#time += dt;
+    for (const t of this.#torches) {
+      // Several slow waves together look like a flame, and never jitter.
+      const now = this.#time + t.turn;
+      const high = 1 + 0.09 * Math.sin(now * 5.3) + 0.06 * Math.sin(now * 8.9 + 1) + 0.04 * Math.sin(now * 2.1);
+      t.light.setSize(620 * high);
+      t.light.alpha = 0.85 * high;
+      t.flame.setSize(64 * high);
+      t.heart.setSize(9 * high, 11 * high * high);
+      if (Math.random() < dt * 2.4) this.#particles.add({ x: t.at.x + random(-4, 4), y: t.at.y, vx: random(-10, 14), vy: random(-46, -18), size: random(1.6, 3), texture: DOT(), color: EMBER, life: random(0.9, 2), glows: true });
+    }
+    for (const s of this.#stains) s.alpha = Math.max(0.16, s.alpha - dt * 0.12);
+  }
+
+  #stain(x: number, y: number, size: number, color: number): void {
+    const stain = new Sprite({ texture: once(`splash ${this.#stains.length % 4}`, () => paint.splash(this.#stains.length % 4)), anchor: 0.5, tint: color, alpha: 0.95, position: { x, y }, rotation: Math.random() * 6 });
+    stain.setSize(size);
+    this.#floor.addChild(stain);
+    this.#stains.push(stain);
+    if (this.#stains.length > MOST_STAINS) this.#stains.shift()!.destroy();
+  }
+
+  /** What the lights reach is worked out in a picture of its own, and the ground is darkened by it. */
+  #shine(): void {
+    for (const layer of [this.#ground, this.#lights]) {
+      layer.scale.copyFrom(this.#room.scale);
+      layer.position.copyFrom(this.#room.position);
+    }
+    this.#app.renderer.render({ container: this.#lights, target: this.#lit, clear: true, clearColor: DARK });
   }
 
   /**
@@ -124,7 +200,9 @@ export class Scene {
     this.#drawTrail(w, player);
     this.#drawGhosts(w, player, dt);
     this.#drawMarks(w, dt);
+    this.#burn(dt);
     this.#particles.step(dt);
+    this.#shine();
     this.#debug.clear();
     if (this.shapes) this.#drawShapes(w);
     this.#app.render();
@@ -157,6 +235,7 @@ export class Scene {
         view = new Foe(e.kind);
         this.#views.set(e.id, view);
         this.#foes.addChild(view.view);
+        this.#lights.addChild(view.light);
       }
       const { x, y } = at(e);
       view.update(e, x, y, dt);
@@ -235,8 +314,8 @@ export class Scene {
         at.x + Math.cos(a) * from, at.y + Math.sin(a) * from, at.x + Math.cos(a) * to, at.y + Math.sin(a) * to,
         at.x + Math.cos(b) * to, at.y + Math.sin(b) * to, at.x + Math.cos(b) * from, at.y + Math.sin(b) * from,
       ];
-      g.poly(ring(inner + (s.reach - inner) * 0.3 * (1 - strong), s.reach)).fill({ color: s.finisher ? EMBER : 0xffffff, alpha: strong * (s.finisher ? 0.3 : 0.16) });
-      g.poly(ring(s.reach - (s.finisher ? 4.5 : 3), s.reach)).fill({ color: s.finisher ? GOLD : 0xffffff, alpha: strong });
+      g.poly(ring(inner + (s.reach - inner) * 0.3 * (1 - strong), s.reach)).fill({ color: s.finisher ? EMBER : 0xffffff, alpha: strong * (s.finisher ? 0.5 : 0.3) });
+      g.poly(ring(s.reach - (s.finisher ? 8 : 5), s.reach)).fill({ color: s.finisher ? GOLD : 0xffffff, alpha: strong });
     }
   }
 
@@ -296,6 +375,7 @@ export class Scene {
       if (h.type === 'hit') return;
       // The light goes out: it breaks into small ones.
       this.#sparks(h.x, h.y, 8 + Math.round(radius * 0.9), h.angle, 1.6, 300, 3 + radius * 0.14, 0.8, [look.color]);
+      this.#stain(h.x + Math.cos(h.angle) * radius, h.y + Math.sin(h.angle) * radius, radius * 5.5, look.color);
       this.#particles.add({ x: h.x, y: h.y, size: radius * 7, texture: once('glow', paint.glow), color: look.color, alpha: 0.8, life: 0.3, glows: true });
     } else if (h.type === 'hurt') {
       this.#warrior.flash();

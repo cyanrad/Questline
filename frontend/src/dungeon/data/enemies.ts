@@ -6,12 +6,11 @@ export type EnemyKind = keyof typeof ENEMIES;
 export interface EnemyData extends EnemyNumbers {
   /** Prefers the back of the player, and runs for a moment once the others are dead. */
   sneaky?: boolean;
-  /** Barely anything: a color, and how long the line in its hand is. */
-  look: { color: number; weapon: 'knife' | 'cleaver' | 'trunk' };
+  look: { color: number; wears: 'skin' | 'leather' | 'scrap'; ears: boolean; weapon: 'knife' | 'cleaver' | 'trunk' };
 }
 
 export const ENEMY: Record<EnemyKind, EnemyData> = {
-  goblet: { ...ENEMIES.goblet, sneaky: true, look: { color: 0xc3ee62, weapon: 'knife' } } as EnemyData,
-  goblin: { ...ENEMIES.goblin, look: { color: 0x3ecf72, weapon: 'cleaver' } } as EnemyData,
-  ogre: { ...ENEMIES.ogre, look: { color: 0xe3a25c, weapon: 'trunk' } } as EnemyData,
+  goblet: { ...ENEMIES.goblet, sneaky: true, look: { color: 0xc3ee62, wears: 'skin', ears: true, weapon: 'knife' } } as EnemyData,
+  goblin: { ...ENEMIES.goblin, look: { color: 0x3ecf72, wears: 'leather', ears: true, weapon: 'cleaver' } } as EnemyData,
+  ogre: { ...ENEMIES.ogre, look: { color: 0xe3a25c, wears: 'scrap', ears: false, weapon: 'trunk' } } as EnemyData,
 };
