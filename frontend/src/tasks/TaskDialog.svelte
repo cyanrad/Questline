@@ -80,6 +80,21 @@
     await game.save(task?.id ?? null, $state.snapshot(input));
   }
 
+  /** Saves the task as it is on screen, and makes another like it that is still to be done. */
+  async function duplicate(): Promise<void> {
+    await save();
+    const copy = $state.snapshot(input);
+    await game.save(null, {
+      ...copy,
+      // A copy earns nothing and no timer runs on it. Only being blocked comes along.
+      status: copy.status === Status.Blocked ? Status.Blocked : Status.Todo,
+      expectedMinutes: copy.actualMinutes ?? copy.expectedMinutes,
+      actualMinutes: null,
+      // A finished task may still name skills that are gone.
+      tagIds: copy.tagIds!.filter((id) => game.tags.some((t) => t.id === id)),
+    });
+  }
+
   async function createProject(name: string): Promise<void> {
     try {
       form.projectId = (await game.createProject(name)).id;
@@ -95,6 +110,7 @@
   bind:error
   {dirty}
   {save}
+  duplicate={task ? duplicate : undefined}
   remove={task ? () => game.remove(task.id) : undefined}
   {onclose}
 >

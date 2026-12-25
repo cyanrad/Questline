@@ -35,6 +35,7 @@ export const ICONS = {
   left: 'M10 3 5 8l5 5',
   right: 'M6 3l5 5-5 5',
   up: 'M3 10l5-5 5 5',
+  copy: 'M6 6h7.5v7.5H6ZM10 6V2.5H2.5V10H6',
   lock: 'M3.5 7.5h9v6h-9ZM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5',
   history: 'M2.6 5.5A6 6 0 1 1 2 8M2.4 2.5v3.2h3.2M8 5v3.2l2.2 1.4',
   back: 'M9.5 3.5 5 8l4.5 4.5',

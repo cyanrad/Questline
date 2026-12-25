@@ -13,6 +13,7 @@
     error = $bindable(),
     dirty,
     save,
+    duplicate,
     remove,
     askRemove,
     saveIcon = 'check',
@@ -27,6 +28,8 @@
     /** Whether closing now would lose something. */
     dirty: boolean;
     save: () => Promise<void>;
+    /** Leave out for what can't be copied. */
+    duplicate?: () => Promise<void>;
     /** Leave out for something that doesn't exist yet. */
     remove?: () => Promise<void>;
     /** Takes over from the second click when deleting needs more than a yes. */
@@ -98,6 +101,9 @@
           if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault();
         }}
       />
+      {#if duplicate}
+        <IconButton icon="copy" label="Duplicate" disabled={busy} onclick={() => void run(duplicate)} />
+      {/if}
       {#if remove}
         <ConfirmButton icon="trash" openIcon="trashOpen" label="Delete" disabled={busy} sure={!!askRemove} confirm={() => (askRemove ? askRemove() : void run(remove))} />
       {/if}
