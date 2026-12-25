@@ -16,7 +16,7 @@
 
   const base = {
     id: 0, projectId: 0, title: '.', description: '', importance: 1, impedance: 1, status: Status.Todo,
-    expectedMinutes: 1, actualMinutes: null, tagIds: [], coins: 1, xp: 1, timerMs: 0, runningSince: null, createdAt: 0, updatedAt: 0,
+    expectedMinutes: 1, actualMinutes: null, tagIds: [], coins: 1, bonus: 0, xp: 1, timerMs: 0, runningSince: null, createdAt: 0, updatedAt: 0,
   };
   const cast = [
     { ...base, boss: '', shine: 0 },

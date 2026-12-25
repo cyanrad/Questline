@@ -20,7 +20,7 @@
 
   function initial(): Input {
     if (task) {
-      const { id: _id, coins: _coins, shine: _shine, boss: _boss, xp: _xp, timerMs: _timer, runningSince: _since, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
+      const { id: _id, coins: _coins, bonus: _bonus, shine: _shine, boss: _boss, xp: _xp, timerMs: _timer, runningSince: _since, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
@@ -61,7 +61,7 @@
   const dirty = $derived(JSON.stringify(input) !== JSON.stringify(before));
 
   const estimate = preview(
-    untrack(() => ({ coins: task?.coins ?? 0, bonus: 0, words: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
+    untrack(() => ({ coins: task?.coins ?? 0, bonus: task?.bonus ?? 0, words: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
     () => Tasks.Preview(task?.id ?? 0, $state.snapshot(input)),
   );
 

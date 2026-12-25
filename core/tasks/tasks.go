@@ -59,6 +59,7 @@ type Task struct {
 	ID int64 `json:"id"`
 	// Coins is what a Done task earned, or what an unfinished one is expected to earn.
 	Coins int64 `json:"coins"`
+	Bonus int   `json:"bonus"`
 	// Shine is how much the coin value shows off. Finished tasks have had their moment, so theirs is 0.
 	Shine int `json:"shine"`
 	// XP is what the task's skills earned, or are expected to earn, in whole points. Untagged tasks have none.
@@ -404,14 +405,14 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 			return nil, fmt.Errorf("read task tags: %w", err)
 		}
 		t.Coins, t.XP = earned.Int64, int(learned.Int64/config.XPScale)
+		t.Bonus = config.LengthBonus(words.Count(t.Description))
 		minutes := t.ExpectedMinutes
 		if t.Status == Done {
 			minutes = *t.ActualMinutes
 		} else {
-			bonus := config.LengthBonus(words.Count(t.Description))
-			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, bonus)
+			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, t.Bonus)
 			t.Shine = config.Shine(t.Coins)
-			t.XP = xp(minutes, config.XPBonus(bonus), t.TagIDs)
+			t.XP = xp(minutes, config.XPBonus(t.Bonus), t.TagIDs)
 		}
 		t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 		list = append(list, t)

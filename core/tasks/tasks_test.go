@@ -419,7 +419,33 @@ func TestDescriptionsAddTwiceAsMuchToXP(t *testing.T) {
 	f.wantXP(map[int64]int64{5: 80_000})
 }
 
-func TestRenamePreservesAwardFromBeforeXPBonus(t *testing.T) {
+func TestStartupAppliesMissingDescriptionBonuses(t *testing.T) {
+	f := setup(t)
+	in := input(2)
+	in.Impedance, in.Description = 4, strings.Repeat("word ", 35)
+	task := f.create(in)
+	f.exec(`UPDATE tasks SET status = 'done', actual_minutes = 40 WHERE id = ?`, task.ID)
+	f.exec(`INSERT INTO awards (id, source_type, source_id, source_part, basis, granted_at)
+		VALUES (1, 'task', ?, 0, '{"importance":3,"impedance":4,"minutes":40,"lineages":[[2,1]]}', 0)`, task.ID)
+	f.exec(`INSERT INTO ledger (award_id, currency, tag_id, amount, created_at)
+		VALUES (1, 'coin', NULL, 44, 0), (1, 'xp', 2, 30000, 0), (1, 'xp', 1, 10000, 0)`)
+	for range 2 {
+		if err := ledger.SettleSkills(t.Context(), f.db, 1); err != nil {
+			t.Fatal(err)
+		}
+		list, err := f.List(t.Context())
+		if err != nil || len(list) != 1 || list[0].Bonus != 10 || list[0].Coins != 48 || list[0].XP != 48 {
+			t.Fatalf("card %+v (%v), want 10%% bonus, 48 coins and 48 XP", list, err)
+		}
+		f.wantBalance(48, 0)
+		f.wantXP(map[int64]int64{2: 36_000, 1: 12_000})
+	}
+	f.move(task.ID, Todo, nil)
+	f.wantBalance(0, 0)
+	f.wantXP(map[int64]int64{})
+}
+
+func TestStartupAddsXPWithoutDoublingCoinBonus(t *testing.T) {
 	f := setup(t)
 	in := input(5)
 	in.Description = strings.Repeat("word ", 25)
@@ -429,11 +455,11 @@ func TestRenamePreservesAwardFromBeforeXPBonus(t *testing.T) {
 		VALUES (1, 'task', ?, 0, '{"importance":3,"impedance":3,"minutes":60,"bonus":10,"lineages":[[5]]}', 0)`, task.ID)
 	f.exec(`INSERT INTO ledger (award_id, currency, tag_id, amount, created_at)
 		VALUES (1, 'coin', NULL, 59, 0), (1, 'xp', 5, 60000, 0)`)
-	task.Status, task.ActualMinutes, task.Title = Done, minutes(60), "renamed"
-	if got := f.update(task); got.XP != 60 {
-		t.Errorf("renamed task shows %d XP, want original 60", got.XP)
+	if err := ledger.SettleSkills(t.Context(), f.db, 1); err != nil {
+		t.Fatal(err)
 	}
-	f.wantXP(map[int64]int64{5: 60_000})
+	f.wantBalance(59, 0)
+	f.wantXP(map[int64]int64{5: 72_000})
 }
 
 func TestDescriptionBonusPreservesFractionalContributions(t *testing.T) {

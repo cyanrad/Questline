@@ -90,7 +90,7 @@ type taskBasis struct {
 	Impedance  int `json:"impedance"`
 	Minutes    int `json:"minutes"`
 	Bonus      int `json:"bonus,omitempty"`
-	// XPBonus is missing in awards from before descriptions added to XP, which keep what they gave.
+	// Older awards omit XPBonus until startup applies the description bonus.
 	XPBonus  int              `json:"xpBonus,omitempty"`
 	Lineages []config.Lineage `json:"lineages,omitempty"`
 }
@@ -130,12 +130,10 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 		if want.Lineages, err = taskLineages(ctx, tx, taskID, held.Lineages); err != nil {
 			return nil, err
 		}
-		// Keep the original rate unless an input to the award actually changed.
-		want.XPBonus = held.XPBonus
+		want.XPBonus = config.XPBonus(want.Bonus)
 		if awardID != 0 && reflect.DeepEqual(want, held) {
 			return nil, nil
 		}
-		want.XPBonus = config.XPBonus(want.Bonus)
 	} else if awardID == 0 {
 		return nil, nil
 	}
@@ -350,10 +348,48 @@ func taskLineages(ctx context.Context, tx *sql.Tx, taskID int64, held []config.L
 	return lineages, rows.Err()
 }
 
+// Old awards can predate either bonus. Use the saved description and actual time,
+// keeping the original tag paths. SyncTask reverses and replaces each award atomically.
+func applyMissingBonuses(ctx context.Context, tx *sql.Tx, now int64) error {
+	rows, err := tx.QueryContext(ctx, `
+		SELECT t.id, t.description FROM tasks t JOIN awards a ON a.source_id = t.id
+		WHERE a.source_type = 'task' AND a.source_part = 0 AND a.reversed_at IS NULL
+		  AND t.status = 'done' AND t.deleted_at IS NULL AND t.description <> ''
+		  AND json_extract(a.basis, '$.xpBonus') IS NULL
+		ORDER BY a.id`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		var description string
+		if err := rows.Scan(&id, &description); err != nil {
+			return err
+		}
+		if config.LengthBonus(words.Count(description)) > 0 {
+			ids = append(ids, id)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		if _, err := SyncTask(ctx, tx, id, now); err != nil {
+			return fmt.Errorf("update task %d bonus: %w", id, err)
+		}
+	}
+	return nil
+}
+
 // SettleSkills settles the levels of every skill. Skills do that whenever their XP changes, but a new version can
 // also change how much XP a level takes.
 func SettleSkills(ctx context.Context, db *store.Store, now int64) error {
 	return db.Tx(ctx, func(tx *sql.Tx) error {
+		if err := applyMissingBonuses(ctx, tx, now); err != nil {
+			return err
+		}
 		skills, err := ReadSkills(ctx, tx)
 		if err != nil {
 			return err

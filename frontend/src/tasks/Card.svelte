@@ -49,6 +49,9 @@
   </span>
   {#if task.xp}<span class="xp">{task.xp} XP</span>{/if}
   <span class="coins shine-{task.shine}" data-shine={task.shine ? '' : undefined}>
+    {#if task.bonus}
+      <span class="bonus" title="From the length of the description">×{(1 + task.bonus / 100).toFixed(2).replace(/0$/, '')}</span>
+    {/if}
     <span class="coin"><Currency kind="coin" size={11} /></span>
     {#if task.shine}
       <b><Sheen text={task.coins} sweep={task.shine === 3 ? SWEEP : 0} /></b>
@@ -142,6 +145,12 @@
     color: var(--coin);
     line-height: 1;
     font-variant-numeric: tabular-nums;
+  }
+
+  .bonus {
+    color: var(--status-done);
+    font-size: 11.5px;
+    font-weight: 600;
   }
 
   b {
