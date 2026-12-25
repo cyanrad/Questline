@@ -6,6 +6,8 @@ interface Phone {
   look(light: boolean): void;
   /** A short buzz. */
   tick(): void;
+  /** Installs the newer version that was downloaded. */
+  install(): void;
 }
 
 declare global {

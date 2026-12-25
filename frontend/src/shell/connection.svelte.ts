@@ -2,12 +2,13 @@ import { Events } from '@wailsio/runtime';
 import { Connection as App } from '../../bindings/questline/client/index.js';
 import { Status, type State } from '../../bindings/questline/client/models.js';
 import { forgetPictures } from '../home/art.js';
+import { phone } from '../lib/phone.js';
 
 export { Status };
 
 /** Where the server can be found and whether it answers. This is the only part that isn't on the server. */
 class Connection {
-  state = $state.raw<State>({ server: '', servers: [], status: Status.Connecting, message: '', loggedIn: false });
+  state = $state.raw<State>({ server: '', servers: [], status: Status.Connecting, message: '', loggedIn: false, update: '' });
   /** Goes up every time the server is reached, because whatever was announced in between was missed. */
   round = $state(0);
   /** Whether the settings are open. */
@@ -33,6 +34,8 @@ class Connection {
   login = (): Promise<void> => App.Login();
   logout = (): Promise<void> => App.Logout();
   retry = (): Promise<void> => App.Retry();
+  /** Becomes the newer version that is ready. A phone asks its user first. */
+  update = async (): Promise<void> => (phone ? phone.install() : App.Update());
 }
 
 export const connection = new Connection();

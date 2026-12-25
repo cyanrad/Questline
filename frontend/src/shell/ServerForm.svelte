@@ -6,7 +6,7 @@
 
   // The addresses of the server with the preferred one first, how the one in use is doing, and its login.
   let address = $state('');
-  let busy = $state<'connect' | 'login' | ''>('');
+  let busy = $state<'connect' | 'login' | 'update' | ''>('');
   let error = $state('');
 
   const link = $derived(connection.state);
@@ -22,7 +22,7 @@
   // An address typed without http or https is in use as either.
   const used = (server: string): boolean => link.server === server || link.server.endsWith(`://${server}`);
 
-  async function run(what: 'connect' | 'login', action: () => Promise<void>): Promise<void> {
+  async function run(what: typeof busy, action: () => Promise<void>): Promise<void> {
     if (busy) return;
     busy = what;
     error = '';
@@ -75,6 +75,9 @@
     <button type="button" class="login" disabled={!!busy} onclick={() => void run('login', connection.login)}>Log in with Cloudflare</button>
   {:else if link.loggedIn}
     <button type="button" class="logout" onclick={() => void run('login', connection.logout)}>Log out of Cloudflare</button>
+  {/if}
+  {#if link.update}
+    <button type="button" class="update" disabled={!!busy} onclick={() => void run('update', connection.update)}>Update to {link.update}</button>
   {/if}
 </form>
 
@@ -162,7 +165,8 @@
     color: var(--danger);
   }
 
-  .login {
+  .login,
+  .update {
     justify-self: start;
     padding: 9px 16px;
     border: 1px solid var(--line-strong);
@@ -172,11 +176,13 @@
     transition: border-color var(--quick);
   }
 
-  .login:hover:enabled {
+  .login:hover:enabled,
+  .update:hover:enabled {
     border-color: var(--led);
   }
 
-  .login:disabled {
+  .login:disabled,
+  .update:disabled {
     opacity: 0.5;
     cursor: default;
   }

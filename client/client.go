@@ -63,6 +63,8 @@ type State struct {
 	Message string   `json:"message"`
 	// LoggedIn tells whether there is a login that could be ended.
 	LoggedIn bool `json:"loggedIn"`
+	// Update is a newer version of this app that only has to be installed, if there is one.
+	Update string `json:"update"`
 }
 
 var (
@@ -89,6 +91,8 @@ type Client struct {
 	emit   func(name string, data any)
 	http   *http.Client
 	id     string
+	// updates is nil in an app that has none.
+	updates *Updates
 
 	mu     sync.Mutex
 	server *url.URL

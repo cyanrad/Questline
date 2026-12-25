@@ -57,6 +57,10 @@ func run() error {
 	}
 	server := client.New(config, client.Keychain{App: appName}, platform.Uptime, func(name string, data any) { app.Event.Emit(name, data) })
 
+	hidden := func() bool { return window == nil || !window.IsVisible() }
+	updates := client.NewUpdates(server, folder, "questline.exe", func(file string) error { return installer(app, server, hidden)(file) })
+	startHidden, tried := slices.Contains(os.Args[1:], hiddenFlag) || os.Getenv(hiddenEnv) != "", os.Getenv(triedEnv)
+
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
@@ -74,7 +78,18 @@ func run() error {
 			WebviewUserDataPath:           filepath.Join(folder, "webview"),
 		},
 	})
-	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) { go server.Run(ctx) })
+	// Only now, because the process that installs an update gets no further than New, and passes them on.
+	os.Unsetenv(hiddenEnv)
+	os.Unsetenv(triedEnv)
+	if tried != "" {
+		awaitRelease(filepath.Join(folder, "webview"))
+	}
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		failed := func(err error) { app.Logger.Error("update", "error", err) }
+		go server.Run(ctx)
+		go updates.Run(ctx, failed)
+		go installAtRest(ctx, server, updates, hidden, tried, failed)
+	})
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Title:            appName,
@@ -83,7 +98,7 @@ func run() error {
 		MinWidth:         860,
 		MinHeight:        560,
 		Frameless:        true,
-		Hidden:           slices.Contains(os.Args[1:], hiddenFlag),
+		Hidden:           startHidden,
 		BackgroundColour: application.NewRGB(24, 24, 27), // --bg of the default theme, so there is no white flash.
 		URL:              "/",
 	})

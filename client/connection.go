@@ -146,6 +146,14 @@ func (c *Client) SetAutostart(on bool) error {
 	return c.config.Save()
 }
 
+// Update restarts the app as the newer version that is ready. A phone installs it from the screen instead.
+func (n *Connection) Update() error {
+	if n.client.updates == nil {
+		return errors.New("there is no update")
+	}
+	return n.client.updates.Install()
+}
+
 // Retry doesn't wait for the next try.
 func (n *Connection) Retry() { n.client.restart() }
 

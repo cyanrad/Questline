@@ -72,7 +72,12 @@
     {#if game.medal}
       <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
-    <IconButton icon="server" label="Server" lit={connection.settings} onclick={() => (connection.settings = true)} />
+    <span class={['server', { fresh: connection.state.update }]}><IconButton
+      icon="server"
+      label={connection.state.update ? `Server (version ${connection.state.update} of the app is ready)` : 'Server'}
+      lit={connection.settings}
+      onclick={() => (connection.settings = true)}
+    /></span>
     {#if !phone}
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
@@ -133,7 +138,8 @@
     margin-left: 8px;
   }
 
-  [data-tab] {
+  [data-tab],
+  .server {
     position: relative;
   }
 
@@ -238,7 +244,7 @@
       height: 21px;
     }
 
-    .fresh::after {
+    [data-tab].fresh::after {
       top: 12px;
       right: calc(50% - 17px);
     }

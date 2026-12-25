@@ -8,7 +8,7 @@ vars:
 
 tasks:
   build:
-    summary: Builds the desktop app for Windows. DEV=true builds the dev version with its own settings.
+    summary: Builds the desktop app for Windows. DEV=true builds the dev version with its own settings. Only a build with a QUESTLINE_VERSION updates itself.
     deps:
       - generate:icons
       - task: build:frontend
@@ -22,7 +22,7 @@ tasks:
       - go build {{.BUILD_FLAGS}} -o "{{.OUT}}"
       - powershell -NoProfile -Command 'Remove-Item *.syso'
     vars:
-      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui"{{end}}'
+      BUILD_FLAGS: '{{if eq .DEV "true"}}-buildvcs=false -gcflags=all="-l"{{else}}-tags production -trimpath -buildvcs=false -ldflags="-w -s -H windowsgui -X questline/client.Version={{.QUESTLINE_VERSION}}"{{end}}'
       OUT: '{{if eq .DEV "true"}}{{.DEV_EXE}}{{else}}{{.RELEASE_EXE}}{{end}}'
     env:
       GOOS: windows
