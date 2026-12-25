@@ -368,6 +368,11 @@ The number in the middle of each node is replaced by a small picture, and all 20
 First Step sits in the middle of the other four general nodes, and the divisions grow outward from those.
 They also touch at their far ends, so a warrior can cross from one to the next without going back.
 
+Each division has a color, which its nodes show even when closed: blue for the Paladin, red for the Berserker, green for the Duelist.
+The general nodes are silver.
+Behind each of the four groups lies a faded ink splat with a helm in its color, in the style of the bosses.
+The groups are far enough apart that the splats never touch.
+
 ```
       P5 ─────────────────────── D5
      /  \                       /  \

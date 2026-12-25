@@ -1,5 +1,7 @@
 <script lang="ts">
+  import { inkBitmap, inkImage } from '../../bosses/image.js';
   import { ringPoints } from '../../lib/tree.js';
+  import { DIVISIONS, EMBLEMS } from '../data/divisions.ts';
   import { NODE_GLYPHS } from '../data/glyphs.ts';
   import { LINES, NODES, NODE_IDS, type Division, type NodeId } from '../data/nodes.ts';
   import { canOpen, close, closing, open, type Hero } from '../rules/hero.ts';
@@ -9,10 +11,17 @@
 
   const UNIT = 72;
   const LIGHTS = 20;
-  const TONES: Record<Division, string> = { general: 'var(--led)', paladin: 'var(--skill-blue)', berserker: 'var(--skill-red)', duelist: 'var(--skill-teal)' };
-  const NAMES: Record<Division, string> = { general: '', paladin: 'Paladin', berserker: 'Berserker', duelist: 'Duelist' };
+  const tone = (division: Division): string => `var(${DIVISIONS[division].tone})`;
+  /** The middle and the size of the emblem behind the nodes of each division. */
+  const PLACES: [Division, x: number, y: number, size: number][] = [
+    ['general', 0, 0, 350],
+    ['paladin', -392, 0, 400],
+    ['duelist', 392, 0, 400],
+    ['berserker', 0, 292, 350],
+  ];
   const points = ringPoints(LIGHTS, 25, false);
 
+  let tree = $state<HTMLElement>();
   let hovered = $state<NodeId | null>(null);
   const shown = $derived(hovered ? NODES[hovered] : null);
   const isOpen = (id: NodeId): boolean => hero.nodes.includes(id);
@@ -23,7 +32,7 @@
   function line([a, b]: [NodeId, NodeId]): string {
     const [[x1, y1], [x2, y2]] = [at(a), at(b)];
     // The two far ends meet above everything else.
-    if (a === 'judged' && b === 'untouched') return `M${x1} ${y1}V-214Q${x1} -250 ${x1 + 36} -250H${x2 - 36}Q${x2} -250 ${x2} -214V${y2}`;
+    if (a === 'judged' && b === 'untouched') return `M${x1} ${y1}V-122Q${x1} -158 ${x1 + 36} -158H${x2 - 36}Q${x2} -158 ${x2} -122V${y2}`;
     return `M${x1} ${y1}L${x2} ${y2}`;
   }
 
@@ -35,10 +44,17 @@
   }
 </script>
 
-<div class="tree">
-  <svg viewBox="-552 -262 1104 598" role="group" aria-label="Skill tree">
+<div class="tree" bind:this={tree}>
+  <svg viewBox="-552 -196 1104 640" role="group" aria-label="Skill tree">
+    {#if tree}
+      {#each PLACES as [division, x, y, size] (division)}
+        {#await inkBitmap(inkImage(division, EMBLEMS[division], DIVISIONS[division].tone, true, tree), size) then src}
+          <image class="emblem" href={src} x={x - size / 2} y={y - size / 2} width={size} height={size} />
+        {/await}
+      {/each}
+    {/if}
     {#each LINES as pair (pair.join())}
-      <g class={['link', { on: isOpen(pair[0]) && isOpen(pair[1]), near: isOpen(pair[0]) !== isOpen(pair[1]) }]} style:--tone={TONES[NODES[pair[1]].division === 'general' ? NODES[pair[0]].division : NODES[pair[1]].division]}>
+      <g class={['link', { on: isOpen(pair[0]) && isOpen(pair[1]), near: isOpen(pair[0]) !== isOpen(pair[1]) }]} style:--tone={tone(NODES[pair[1]].division === 'general' ? NODES[pair[0]].division : NODES[pair[1]].division)}>
         <path class="lip" d={line(pair)} transform="translate(0 1.5)" />
         <path class="channel" d={line(pair)} />
         <path class="lights" d={line(pair)} />
@@ -48,9 +64,9 @@
       {const [x, y] = $derived(at(id))}
       {const on = $derived(isOpen(id))}
       <g
-        class={['node', { on, can: !locked && canOpen(hero, id), falls: falling.includes(id) && falling.length > 1, hovered: hovered === id }]}
+        class={['node', { on, colored: NODES[id].division !== 'general', can: !locked && canOpen(hero, id), falls: falling.includes(id) && falling.length > 1, hovered: hovered === id }]}
         transform="translate({x} {y})"
-        style:--tone={TONES[NODES[id].division]}
+        style:--tone={tone(NODES[id].division)}
         role="button"
         tabindex="0"
         aria-label={NODES[id].name}
@@ -73,7 +89,7 @@
 
   <div class="about" aria-live="polite">
     {#if shown}
-      <h3 style:--tone={TONES[shown.division]}>{shown.name}{#if NAMES[shown.division]}<small>{NAMES[shown.division]}</small>{/if}</h3>
+      <h3 style:--tone={tone(shown.division)}>{shown.name}{#if DIVISIONS[shown.division].name}<small>{DIVISIONS[shown.division].name}</small>{/if}</h3>
       <p>{shown.text}</p>
     {/if}
   </div>
@@ -92,6 +108,11 @@
     min-height: 0;
     width: 100%;
     overflow: visible;
+  }
+
+  .emblem {
+    opacity: 0.4;
+    pointer-events: none;
   }
 
   path {
@@ -130,6 +151,15 @@
     outline: 0;
     color: var(--groove);
     transition: color 200ms;
+  }
+
+  /* Even closed nodes show whose they are. */
+  .colored {
+    color: color-mix(in srgb, var(--tone) 42%, var(--groove));
+  }
+
+  .colored .led {
+    fill: color-mix(in srgb, var(--tone) 24%, var(--led-off));
   }
 
   .can,
