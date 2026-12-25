@@ -20,6 +20,9 @@ import (
 	"questline/platform"
 )
 
+// version is set when an image is built.
+var version = "dev"
+
 // config is all that can be set, and only from the environment. Everything has a default that works.
 type config struct {
 	listen string
@@ -90,7 +93,7 @@ func run(log *slog.Logger) error {
 	defer game.Close()
 	handler := api.New(game, events, access, log)
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	log.Info("questline is ready", "listen", listener.Addr().String(), "data", c.data, "cloudflare", c.team != "", "zone", time.Local.String())
+	log.Info("questline is ready", "version", version, "listen", listener.Addr().String(), "data", c.data, "cloudflare", c.team != "", "zone", time.Local.String())
 
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()

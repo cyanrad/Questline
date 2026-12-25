@@ -16,7 +16,8 @@ COPY api api
 COPY cmd cmd
 COPY --from=art /src/core/home/art core/home/art
 COPY --from=art /src/core/drawing/medals.json core/drawing/medals.json
-RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-w -s" -o /questline-server ./cmd/server
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -buildvcs=false -ldflags="-w -s -X main.version=$VERSION" -o /questline-server ./cmd/server
 
 # The robot talks to its models through their command line programs, and those are why there is a Node in here.
 FROM docker.io/library/node:24-trixie-slim
@@ -26,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
  && npm install -g "@anthropic-ai/claude-code@$CLAUDE_CODE" "@openai/codex@$CODEX" && npm cache clean --force \
  && install -d -o node -g node /data /data/home
 COPY --from=server /questline-server /usr/local/bin/questline-server
+# By this deploy/questline-update.service knows which old images are its own.
+LABEL org.opencontainers.image.title=questline-server org.opencontainers.image.source=https://github.com/cyanrad/Questline
 # Everything that has to last is in /data, the logins of the robot included.
 ENV QUESTLINE_LISTEN=:8080 QUESTLINE_DATA=/data HOME=/data/home DISABLE_AUTOUPDATER=1
 USER node

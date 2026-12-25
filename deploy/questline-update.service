@@ -1,0 +1,16 @@
+# Looks for a newer image of the server, and restarts into it if there is one. See questline.container.
+
+[Unit]
+Description=Update of the Questline server
+
+[Service]
+Type=oneshot
+Environment=IMAGE=ghcr.io/cyanrad/questline-server:latest
+# Without a connection the pull fails, and nothing else happens. Afterwards old images of this server are cleared
+# away, and only those.
+ExecStart=/bin/sh -euc '\
+  podman pull --quiet "$$IMAGE"; \
+  if [ "$$(podman container inspect --format "{{.Image}}" questline)" != "$$(podman image inspect --format "{{.Id}}" "$$IMAGE")" ]; then \
+    systemctl --user try-restart questline; \
+    podman image prune --force --filter label=org.opencontainers.image.title=questline-server; \
+  fi'

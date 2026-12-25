@@ -64,7 +64,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Build the image
-        run: podman build --tag "$IMAGE:latest" .
+        run: podman build --build-arg VERSION="$(sh build/version.sh)" --tag "$IMAGE:latest" .
 
       # With the same restrictions as in deploy/questline.container.
       - name: Try it out
@@ -89,18 +89,54 @@ jobs:
           for _ in $(seq 30); do podman exec questline questline-server health && break; sleep 1; done
           curl --fail --silent -H 'X-Questline: 1' --data '{"method":"Projects.List","args":[]}' http://127.0.0.1:8080/api/call | grep Kept
 
+      # Runs it with the files in deploy/, and with a registry in here that a newer image appears in.
+      - name: Try an update
+        run: |
+          podman rm --force --time 10 questline
+          sudo loginctl enable-linger "$USER"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          podman run --detach --name registry --publish 127.0.0.1:5000:5000 docker.io/library/registry:2
+          here=localhost:5000/questline-server:latest
+          units=~/.config/systemd/user containers=~/.config/containers
+          mkdir -p "$units" "$containers/systemd" "$containers/registries.conf.d"
+          printf '[[registry]]\nlocation = "localhost:5000"\ninsecure = true\n' > "$containers/registries.conf.d/here.conf"
+          sed "s#^Image=.*#Image=$here#" deploy/questline.container > "$containers/systemd/questline.container"
+          sed "s#^Environment=IMAGE=.*#Environment=IMAGE=$here#" deploy/questline-update.service > "$units/questline-update.service"
+          cp deploy/questline-update.timer "$units/"
+          make() { printf 'FROM %s\nLABEL try=%s\n' "$IMAGE:latest" "$1" | podman build --tag "$here" - && podman push "$here"; }
+          running() { podman container inspect --format '{{.Id}} {{.Image}} {{index .Config.Labels "try"}}' questline; }
+          alive() { for _ in $(seq 30); do podman exec questline questline-server health && return; sleep 1; done; return 1; }
+          make one
+          systemctl --user daemon-reload
+          systemd-analyze --user verify "$units/questline-update.service" "$units/questline-update.timer"
+          systemctl --user start questline
+          alive
+          before=$(running)
+          echo "$before" | grep one
+          echo "Nothing newer, so nothing happens"
+          systemctl --user start questline-update.service
+          test "$before" = "$(running)"
+          echo "Something newer, which the timer finds by itself"
+          make two
+          systemctl --user enable --now questline-update.timer
+          for _ in $(seq 60); do running | grep two && break; sleep 1; done
+          journalctl --user --unit questline-update --no-pager | tail
+          running | grep two
+          alive
+          curl --fail --silent -H 'X-Questline: 1' --data '{"method":"Projects.List","args":[]}' http://127.0.0.1:8080/api/call | grep Kept
+          old=$(echo "$before" | cut -d' ' -f2)
+          for _ in $(seq 20); do podman image exists "$old" || exit 0; sleep 1; done
+          echo '::error::The old image is still there, and would fill the disk with time.'
+          exit 1
+
+      # Servers update themselves to "latest", so it only moves when everything else worked out too. See the release.
       - name: Publish the image
         if: github.event_name == 'push'
         env:
           TOKEN: ${{ github.token }}
         run: |
           echo "$TOKEN" | podman login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-          tags=("sha-${GITHUB_SHA::7}")
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tags+=("$GITHUB_REF_NAME"); else tags+=(latest); fi
-          for tag in "${tags[@]}"; do
-            podman tag "$IMAGE:latest" "$IMAGE:$tag"
-            podman push "$IMAGE:$tag"
-          done
+          podman push "$IMAGE:latest" "docker://$IMAGE:sha-${GITHUB_SHA::7}"
 
   client:
     name: Desktop app (Windows)
@@ -143,6 +179,8 @@ jobs:
 
       - name: Build
         run: |
+          $env:QUESTLINE_VERSION = bash build/version.sh
+          if (-not $env:QUESTLINE_VERSION) { throw 'There is no version, and without one the app never updates itself' }
           wails3 build
           if (-not (Test-Path build/release/questline.exe)) { throw 'There is no build/release/questline.exe' }
 
@@ -212,12 +250,7 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: questline
         run: |
-          export JAVA_HOME="$JAVA_HOME_21_X64" QUESTLINE_VERSION_CODE="$GITHUB_RUN_NUMBER"
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            export QUESTLINE_VERSION="${GITHUB_REF_NAME#v}"
-          else
-            export QUESTLINE_VERSION="$(sed -n 's/^  version: "\([0-9]*\.[0-9]*\)\..*/\1/p' build/config.yml).$GITHUB_RUN_NUMBER"
-          fi
+          export JAVA_HOME="$JAVA_HOME_21_X64" QUESTLINE_VERSION_CODE="$GITHUB_RUN_NUMBER" QUESTLINE_VERSION="$(sh build/version.sh)"
           wails3 task build:android
 
       - uses: actions/upload-artifact@v7
@@ -235,6 +268,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      packages: write
     steps:
       - uses: actions/checkout@v7
 
@@ -250,19 +284,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(questline.exe questline.apk SHA256SUMS.txt)
+          files=(questline.exe questline.apk SHA256SUMS.txt latest.json)
+          version=$(sh build/version.sh) image="sha-${GITHUB_SHA::7}"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then tag="$GITHUB_REF_NAME"; else tag="client-v$version"; fi
           sha256sum questline.exe questline.apk > SHA256SUMS.txt
-          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
-            tag="$GITHUB_REF_NAME" image="$GITHUB_REF_NAME"
-          else
-            # The version in build/config.yml, with the number of this run as its last part.
-            version=$(sed -n 's/^  version: "\([0-9]*\.[0-9]*\)\..*/\1/p' build/config.yml)
-            tag="client-v${version:?}.$GITHUB_RUN_NUMBER" image="sha-${GITHUB_SHA::7}"
-          fi
+          # The apps read this to find out whether there is a newer one. See client/update.go.
+          jq --raw-input --slurp --arg version "$version" --arg tag "$tag" \
+            '{version: $version, tag: $tag, files: (split("\n") | map(select(. != "") | split("  ") | {(.[1]): .[0]}) | add)}' SHA256SUMS.txt | tee latest.json
+          jq --exit-status '.files | length == 2' latest.json
+          # Servers go first, because an app may need something of a new one.
+          echo "$GH_TOKEN" | skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then skopeo copy "docker://$IMAGE:$image" "docker://$IMAGE:$GITHUB_REF_NAME"; fi
+          skopeo copy "docker://$IMAGE:$image" "docker://$IMAGE:latest"
           # Running the job again replaces the files of the release it already made.
           if gh release view "$tag" >/dev/null 2>&1; then
             gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "$tag" --latest --generate-notes \
               --notes "The app for Windows (\`questline.exe\`) and for Android 10 or later (\`questline.apk\`). Its server is \`$IMAGE:$image\`."
           fi

@@ -2,6 +2,9 @@
 #   systemctl --user daemon-reload
 #   systemctl --user start questline
 #   loginctl enable-linger   # So that it runs without anybody being logged in.
+# To keep it up to date, put questline-update.service and questline-update.timer into ~/.config/systemd/user/, then:
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now questline-update.timer
 
 [Unit]
 Description=Questline server
@@ -11,7 +14,6 @@ After=network-online.target
 [Container]
 Image=ghcr.io/cyanrad/questline-server:latest
 ContainerName=questline
-AutoUpdate=registry
 
 # Only for programs on this computer, such as the web server and cloudflared that pass requests on.
 # Without one in front, use 8080:8080 to open it to the whole network.
