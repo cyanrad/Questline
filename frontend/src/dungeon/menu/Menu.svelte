@@ -327,6 +327,10 @@
     display: grid;
     gap: 8px;
     margin-top: auto;
+    /* Always in reach, even where the rest has to scroll. */
+    position: sticky;
+    bottom: 0;
+    background: var(--bg);
   }
 
   .main,
@@ -406,6 +410,37 @@
 
     .main {
       height: 36px;
+    }
+  }
+
+  /* Low and wide, like half of a screen: two columns instead of one. */
+  @media (max-height: 520px) and (min-width: 1001px) {
+    .menu {
+      grid-template-columns: 494px minmax(0, 1fr);
+    }
+
+    main {
+      padding: 12px 62px 12px 30px;
+    }
+
+    aside {
+      display: grid;
+      grid-template: auto auto auto 1fr / 232px minmax(0, 1fr);
+      gap: 9px 22px;
+    }
+
+    .abilities {
+      grid-area: 1 / 2 / 4 / 3;
+      align-content: start;
+    }
+
+    .orbs {
+      align-self: start;
+    }
+
+    .go {
+      grid-area: 4 / 2;
+      align-self: end;
     }
   }
 </style>

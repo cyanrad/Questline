@@ -235,6 +235,25 @@
     text-align: center;
   }
 
+  /* Low and wide, like half of a screen: the text goes beside the tree. */
+  @media (max-height: 520px) and (min-width: 1001px) {
+    .tree {
+      flex-direction: row;
+      align-items: center;
+      gap: 24px;
+    }
+
+    svg {
+      height: 100%;
+    }
+
+    .about {
+      width: 230px;
+      height: auto;
+      text-align: left;
+    }
+  }
+
   h3 {
     margin: 0 0 3px;
     font-size: 16px;

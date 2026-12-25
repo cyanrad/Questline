@@ -460,7 +460,7 @@
   }
 
   /* The rack moves under the item, so that the text has the whole height. */
-  @media (max-width: 1000px) {
+  @media (max-width: 1000px), (max-height: 520px) {
     .gear {
       grid-template: minmax(0, 1fr) auto / minmax(0, 5fr) minmax(0, 8fr);
       gap: 10px 20px;
@@ -484,7 +484,7 @@
     }
 
     .stand {
-      width: 100%;
+      width: min(100%, 52px);
     }
 
     .rack .name {
