@@ -25,8 +25,9 @@
   let paused = $state(false);
   let dead = $state(false);
   let trouble = $state('');
-  let slow = false;
-  let safe = false;
+  let slow = $state(false);
+  let shapes = $state(false);
+  let safe = $state(false);
   let frames = $state(0);
 
   /** What to show changes with every frame, so the world itself isn't a state. */
@@ -77,7 +78,7 @@
       else if (code === 'Digit5') for (let i = 0; i < 3; i++) put('goblin', Math.cos(i * 2.1) * 34, Math.sin(i * 2.1) * 34);
       else if (code === 'Digit0') world.enemies = [];
       else if (code === 'KeyT') slow = !slow;
-      else if (code === 'KeyH') scene.shapes = !scene.shapes;
+      else if (code === 'KeyH') scene.shapes = shapes = !shapes;
       else if (code === 'KeyG') world.safe = safe = !safe;
       else if (code === 'Backspace') restart();
       else return false;
@@ -148,6 +149,17 @@
       scene.close();
     };
   });
+
+  const help: [keys: string, what: string, on?: () => boolean][] = [
+    ['1 2 3', 'Goblet, goblin, ogre'],
+    ['4 5', 'A pack of either'],
+    ['0', 'Remove all'],
+    ['T', 'Slow motion', () => slow],
+    ['H', 'Hitboxes', () => shapes],
+    ['G', 'No damage', () => safe],
+    ['⌫', 'Start over'],
+    ['Esc', 'Pause'],
+  ];
 </script>
 
 <div class={['box limelight', { low: health > 0 && health <= 30, playing: !paused && !dead }]} bind:this={box} data-frames={frames}>
@@ -158,6 +170,13 @@
     <Lights label="Health" value={health} {most} tone="#f4f4f5" />
     <Lights label="Stamina" value={stamina} most={STAMINA.most} tone="#4ade80" />
   </div>
+
+  <dl>
+    {#each help as [keys, what, on] (keys)}
+      <div class={{ on: on?.() }}><dt>{keys}</dt><dd>{what}</dd></div>
+    {/each}
+    <div><dt>{frames || ''}</dt><dd>Frames per second</dd></div>
+  </dl>
 
   {#if trouble}
     <p class="over">{trouble}</p>
@@ -226,6 +245,39 @@
     justify-items: center;
     gap: 7px;
     pointer-events: none;
+  }
+
+  dl {
+    position: absolute;
+    top: 14px;
+    right: 16px;
+    display: grid;
+    gap: 3px;
+    margin: 0;
+    font-size: 12px;
+    color: #a1a1aa;
+    pointer-events: none;
+  }
+
+  dl div {
+    display: grid;
+    grid-template-columns: 40px 1fr;
+    gap: 9px;
+  }
+
+  dt {
+    text-align: right;
+    font-weight: 600;
+    color: #d4d4d8;
+    font-variant-numeric: tabular-nums;
+  }
+
+  dd {
+    margin: 0;
+  }
+
+  .on :is(dt, dd) {
+    color: var(--ember);
   }
 
   .over {
