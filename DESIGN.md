@@ -471,7 +471,8 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
   It only opens from the inside, and then stays open **in later runs too**.
   Until phase 4 brings the save file, the browser of the app remembers it.
 - The way from start to king takes about 5 minutes if you know it, and clearing everything about 20.
-- Rooms that you haven't seen are dark, and what is behind a wall or a closed door isn't shown.
+- What is behind a wall or a closed door lies in shade: the place still shows a little, but nobody in it does.
+- A fire basket blocks the way but not the view, for you and for enemies.
 
 **Fire** deals 6 per second and keeps burning for 2 s after you leave it.
 Enemies walk around it, but burn just the same when they are pushed, thrown or lured in.

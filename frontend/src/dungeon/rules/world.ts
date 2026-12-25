@@ -60,6 +60,8 @@ export class World {
   missiles: Missile[] = [];
   /** The walls around here, and together with the fires whatever nobody wants to walk through. */
   walls: Wall[] = [];
+  /** Those that nobody sees through. A fire basket is low enough to look over it. */
+  tall: Wall[] = [];
   blocks: Rect[] = [];
   shortcut: boolean;
   won = false;
@@ -221,6 +223,7 @@ export class World {
     if (now || distance(p, this.#around) > 120) {
       this.#around = { x: p.x, y: p.y };
       this.walls = this.#all.filter((w) => w.x < p.x + NEAR && w.x + w.w > p.x - NEAR && w.y < p.y + NEAR && w.y + w.h > p.y - NEAR);
+      this.tall = this.walls.filter((w) => w.looks !== 'basket');
       this.blocks = [...this.walls, ...this.fires];
     }
     this.awake = [];

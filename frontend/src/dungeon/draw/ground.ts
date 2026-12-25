@@ -222,19 +222,34 @@ export const grate = (): Texture => texture(88, 88, 3, (g) => {
 
 /** An iron bowl on a stone. */
 export const basket = (): Texture => texture(60, 60, 3, (g) => {
-  g.fillStyle = '#5c5c66';
+  g.fillStyle = '#4a4a54';
   g.beginPath();
-  g.roundRect(3, 3, 54, 54, 6);
+  g.roundRect(0, 0, 60, 60, 5);
   g.fill();
   g.fillStyle = '#ffffff22';
-  g.fillRect(6, 4, 48, 2);
-  g.fillStyle = '#1a1210';
+  g.fillRect(4, 1, 52, 2);
+  // Coals up to the brim, brightest in the middle.
+  const heat = g.createRadialGradient(30, 30, 2, 30, 30, 36);
+  heat.addColorStop(0, '#ffb347');
+  heat.addColorStop(0.5, '#e8551c');
+  heat.addColorStop(1, '#6e1c08');
+  g.fillStyle = heat;
+  g.fillRect(6, 6, 48, 48);
+  const next = dice(11);
+  g.save();
   g.beginPath();
-  g.arc(30, 30, 20, 0, TAU);
-  g.fill();
-  g.strokeStyle = '#b8b0a8';
-  g.lineWidth = 3;
-  g.stroke();
+  g.rect(6, 6, 48, 48);
+  g.clip();
+  for (let i = 0; i < 26; i++) {
+    g.fillStyle = grey(16 + next() * 16, 6);
+    g.beginPath();
+    g.ellipse(6 + next() * 48, 6 + next() * 48, 3.5 + next() * 3.5, 2.5 + next() * 2.5, next() * 3, 0, TAU);
+    g.fill();
+  }
+  g.restore();
+  g.strokeStyle = '#17120f';
+  g.lineWidth = 2;
+  g.strokeRect(6, 6, 48, 48);
 });
 
 /** A beam of a roof, burned black with fire in its cracks. */

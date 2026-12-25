@@ -114,7 +114,7 @@ function sense(w: World, e: Enemy): void {
   const d = distance(e, p);
   const hunting = e.mood === 'hunting';
   // Whoever can neither see nor hear that far doesn't have to look.
-  const open = d < Math.max(SENSES.sight * 1.5, p.noise + e.radius) && clear(e, p, w.walls);
+  const open = d < Math.max(SENSES.sight * 1.5, p.noise + e.radius) && clear(e, p, w.tall);
   // Whoever is already after the player looks all around.
   const sees = p.act !== 'dead' && open && d < SENSES.sight * (hunting ? 1.5 : 1) && (hunting || Math.abs(turnTo(e.angle, angleTo(e, p))) < rad(SENSES.cone) / 2);
   const hears = p.act !== 'dead' && p.noise * (open ? 1 : NOISE.throughWalls) >= d - e.radius;

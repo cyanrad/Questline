@@ -242,3 +242,15 @@ test('running into a pillar leaves him open, and after half of his health nothin
   const all = (king.hall.w / SQUARE) * (king.hall.h / SQUARE);
   assert.ok(burnt() <= all * (1 - KING.free) + 1 && burnt() > all * 0.6, `${burnt()} of ${all}`);
 });
+
+test('everybody looks over a fire basket, but not over a wall, and both block the way', () => {
+  for (const looks of ['basket', 'bricks'] as const) {
+    const w = plain({ walls: [{ x: 640, y: 350, w: 60, h: 60, looks }] });
+    w.safe = true;
+    const e = w.add('goblin', 800, 380, Math.PI);
+    w.step(still);
+    assert.equal(e.mood !== 'calm' || e.doubt > 0, looks === 'basket', looks);
+    run(w, 1, { ...still, move: { x: 1, y: 0 } });
+    assert.ok(w.player.x < 640);
+  }
+});

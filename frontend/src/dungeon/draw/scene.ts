@@ -20,6 +20,8 @@ const DOT = (): Texture => once('dot', paint.dot);
 /** The glass that everything glows on. */
 const BLACK = 0x060607;
 const MOST_STAINS = 40;
+/** How dark it gets where the player can't see. The place still shows a little, but nobody in it does. */
+const SHADE = 0.6;
 /** The upper wall stays this many pixels below the edge, or it would run through the bars. */
 const BARS = 60;
 
@@ -29,6 +31,8 @@ export class Scene {
   shapes = false;
   #app = new Application();
   #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5, dynamic: true });
+  /** Shadows overlap, so they are drawn into one picture first, and only that is see-through. */
+  #hidden = RenderTexture.create({ width: 8, height: 8, antialias: true, dynamic: true });
   #stains: Sprite[] = [];
   /** Goes from 1 to 0 after the stairs. */
   #blink = 0;
@@ -64,7 +68,7 @@ export class Scene {
       resolution: Math.min(devicePixelRatio, 2), autoDensity: true, width: canvas.clientWidth || 800, height: canvas.clientHeight || 600,
     });
     this.#warrior = new Warrior();
-    this.#app.stage.addChild(this.#place.ground, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room, this.#dark);
+    this.#app.stage.addChild(this.#place.ground, new Sprite({ texture: this.#hidden, tint: 0x000000, alpha: SHADE }), this.#place.tops, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room, this.#dark);
     this.resize(canvas.clientWidth, canvas.clientHeight, true);
     for (const t of allTextures()) this.#app.renderer.texture.initSource(t.source);
     this.#ready = true;
@@ -74,6 +78,7 @@ export class Scene {
     if (!this.#ready) return;
     this.#ready = false;
     this.#lit.destroy(true);
+    this.#hidden.destroy(true);
     this.#app.destroy({ removeView: false }, { children: true });
     forgetTextures();
   }
@@ -82,6 +87,7 @@ export class Scene {
     if (!(this.#ready || first) || !width || !height) return;
     this.#app.renderer.resize(width, height);
     this.#lit.resize(width, height);
+    this.#hidden.resize(width, height, this.#app.renderer.resolution);
   }
 
   /** Where a point of the screen is in the room. The shake doesn't count, or the aim would shake as well. */
@@ -119,11 +125,12 @@ export class Scene {
 
   /** What the lights reach is worked out in a picture of its own, and the ground is darkened by it. */
   #shine(w: World): void {
-    for (const layer of [this.#place.ground, this.#place.lights]) {
+    for (const layer of [this.#place.ground, this.#place.tops, this.#place.lights, this.#place.shade]) {
       layer.scale.copyFrom(this.#room.scale);
       layer.position.copyFrom(this.#room.position);
     }
     this.#app.renderer.render({ container: this.#place.lights, target: this.#lit, clear: true, clearColor: this.#place.dark(w) });
+    this.#app.renderer.render({ container: this.#place.shade, target: this.#hidden, clear: true, clearColor: [0, 0, 0, 0] });
   }
 
   /**
@@ -203,7 +210,7 @@ export class Scene {
       }
       const { x, y } = at(e);
       // Whoever is behind a wall isn't shown.
-      const shows = Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.walls) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
+      const shows = Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.tall) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
       view.seen = clamp(view.seen + (shows ? dt : -dt) * 6, 0, 1);
       view.view.visible = view.light.visible = view.seen > 0;
       if (!view.seen) continue;
@@ -351,6 +358,8 @@ export class Scene {
         m.sprite.destroy();
         return false;
       }
+      // A sign in the shade would give away who is there.
+      m.sprite.visible = !!this.#views.get(e.id)?.seen;
       m.sprite.position.set(e.x, e.y - e.radius - 13 - 4 * Math.min(1, m.age * 8));
       m.sprite.scale.set(0.6 + 0.4 * Math.max(0, 1 - m.age * 9));
       m.sprite.alpha = Math.min(1, (0.9 - m.age) * 5);

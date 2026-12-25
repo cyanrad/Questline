@@ -9,8 +9,6 @@ import type { Particles } from './particles.ts';
 import * as paint from './textures.ts';
 
 const EMBER = 0xff7a45;
-/** What nobody can see from where the player stands. */
-const HIDDEN = 0x070709;
 /** How much of the ground shows without any light: a little fire is in the sky above the streets, and none below. */
 const [SKY, CELLAR] = [0x3d302c, 0x1c1c22];
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
@@ -21,6 +19,10 @@ interface Burning { view: Container; tongues: { sprite: Sprite; turn: number; hi
 /** Everything that doesn't fight: ground, walls, fire, light and shadow. */
 export class Place {
   readonly ground = new Container();
+  /** The tops of the walls. No shadow falls on them, or it would cut them into pieces. */
+  readonly tops = new Container();
+  /** What the player can't see from where they stand, as one flat shape. */
+  readonly shade = new Graphics();
   /** Everything here is added up to the light that the ground gets. */
   readonly lights = new Container();
   /** What shows over everybody. */
@@ -28,7 +30,6 @@ export class Place {
   /** Stains lie on the ground, under the fire. */
   readonly stains = new Container();
   #glows = new Container();
-  #shade = new Graphics();
   #fires = new Map<Fire, Burning>();
   #fireLayer = new Container();
   #edge = new Graphics();
@@ -54,8 +55,8 @@ export class Place {
     this.#room = room;
     for (const layer of [this.#glows, this.#fireLayer, this.stains, this.over]) layer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.ground.removeChildren().forEach((c) => c !== this.#fireLayer && c !== this.stains && c.destroy({ children: true }));
-    this.#shade.removeFromParent();
-    this.lights.addChild(this.#glows, this.#shade);
+    this.tops.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.lights.addChild(this.#glows);
     this.#fires.clear();
     this.#walls.clear();
     this.#beams.clear();
@@ -76,6 +77,7 @@ export class Place {
 
     const seams = new Graphics();
     const tops = new Container();
+    const baskets = new Container();
     const rims = new Graphics();
     for (const wall of room.walls) {
       seams.rect(wall.x - 8, wall.y - 8, wall.w + 16, wall.h + 16);
@@ -87,7 +89,7 @@ export class Place {
         top.tilePosition.set(-wall.x, -wall.y);
         view.addChild(top);
       }
-      tops.addChild(view);
+      (wall.looks === 'basket' ? baskets : tops).addChild(view);
       this.#walls.set(wall, view);
       this.#patches.push({ view, area: wall });
     }
@@ -102,12 +104,14 @@ export class Place {
       g.fill(0xa1a1aa);
       if (own) this.#walls.get(own)!.addChild(g);
     }
-    const flames = new Container();
-    for (const at of room.torches) this.#torch(at, flames);
+    const [low, high] = [new Container(), new Container()];
+    const inBasket = (at: Vec): boolean => room.walls.some((b) => b.looks === 'basket' && at.x > b.x && at.x < b.x + b.w && at.y > b.y && at.y < b.y + b.h);
+    for (const at of room.torches) this.#torch(at, inBasket(at) ? low : high);
     this.#gate = new Sprite({ texture: once('bars', ground.bars), anchor: 0.5, visible: false });
     if (room.gate) this.#gate.position.set(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h / 2);
     this.#edge = new Graphics();
-    this.ground.addChild(floors, things, this.stains, this.#fireLayer, this.#edge, seams, tops, rims, this.#gate, flames);
+    this.ground.addChild(floors, things, this.stains, this.#fireLayer, this.#edge, seams, baskets, low);
+    this.tops.addChild(tops, rims, this.#gate, high);
 
     for (const b of room.beams) {
       const view = new Sprite({ texture: once('timber', ground.timber), anchor: 0.5, position: { x: b.x + b.w / 2, y: b.y + b.h / 2 } });
@@ -153,7 +157,7 @@ export class Place {
   }
 
   #torch(at: Vec, flames: Container): void {
-    this.#light(at, 640, 0.9, 0xff9a4a);
+    this.#light(at, 480, 0.6, 0xff9a4a);
     const glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff8a3c, blendMode: 'add', position: { x: at.x, y: at.y } });
     const tongues = [-6, 5, 0].map((x) => new Sprite({ texture: once('flame', ground.flame), anchor: { x: 0.5, y: 0.95 }, blendMode: 'add', position: { x: at.x + x, y: at.y + 9 } }));
     flames.addChild(glow, ...tongues);
@@ -197,7 +201,7 @@ export class Place {
   #ember(w: World, player: Vec, x: number, y: number): void {
     // Nothing flies where nobody can see it.
     const toward = Math.atan2(player.y - y, player.x - x);
-    if (!clear(player, { x: x + Math.cos(toward) * 46, y: y + Math.sin(toward) * 46 }, w.walls)) return;
+    if (!clear(player, { x: x + Math.cos(toward) * 46, y: y + Math.sin(toward) * 46 }, w.tall)) return;
     this.particles.add({ x, y, vx: random(-10, 14), vy: random(-52, -20), size: random(1.6, 3), texture: once('dot', paint.dot), color: EMBER, life: random(0.9, 2), glows: true });
   }
 
@@ -282,7 +286,7 @@ export class Place {
       const size = 1.12 - 0.12 * part;
       view.setSize(b.w * size, b.h * 0.72 * size);
       view.y = b.y + b.h / 2 - 26 * (1 - part);
-      view.alpha = clear(w.player, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, w.walls) || b.state === 'lies' ? 0.55 + 0.45 * part : 0;
+      view.alpha = clear(w.player, { x: b.x + b.w / 2, y: b.y + b.h / 2 }, w.tall) || b.state === 'lies' ? 0.55 + 0.45 * part : 0;
       if (b.state === 'lies') view.alpha = 0;
     });
   }
@@ -296,23 +300,22 @@ export class Place {
     this.#key.position.set(at.x, at.y - 66 + Math.sin(now * 2.4) * 2);
   }
 
-  /** Darkens whatever lies behind a wall, seen from the player. */
+  /** Covers whatever lies behind a wall, seen from the player. */
   #cast(w: World, p: Vec, far: number): void {
-    const g = this.#shade.clear();
+    const g = this.shade.clear();
     const REACH = 5000;
     const out = (x: number, y: number): [number, number] => {
       const d = Math.hypot(x - p.x, y - p.y) || 1;
       return [x + ((x - p.x) / d) * REACH, y + ((y - p.y) / d) * REACH];
     };
-    for (const b of w.walls) {
+    for (const b of w.tall) {
       if (Math.hypot(p.x - clamp(p.x, b.x, b.x + b.w), p.y - clamp(p.y, b.y, b.y + b.h)) > far) continue;
       const [x0, y0, x1, y1] = [b.x, b.y, b.x + b.w, b.y + b.h];
-      // Only from the sides that face away, so that the top of the wall stays lit.
       for (const [ax, ay, bx, by, away] of [[x0, y0, x1, y0, p.y >= y0], [x0, y1, x1, y1, p.y <= y1], [x0, y0, x0, y1, p.x >= x0], [x1, y0, x1, y1, p.x <= x1]] as [number, number, number, number, boolean][]) {
         if (!away) continue;
         const points = [ax, ay, bx, by];
         for (let i = 4; i >= 0; i--) points.push(...out(ax + ((bx - ax) * i) / 4, ay + ((by - ay) * i) / 4));
-        g.poly(points).fill(HIDDEN);
+        g.poly(points).fill(0xffffff);
       }
     }
   }
