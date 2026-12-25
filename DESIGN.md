@@ -588,6 +588,10 @@ Then the island returns with the world marked as complete, and its houses no lon
   Torches flicker on brick walls whose edges are rows of small lamps.
   Whoever falls leaves a stain, and fast movement leaves some light behind.
   Menus, the island and other screens have their own look.
+- **Inventory:** the item you look at is as large as there is room for, on an ink splat in the color of its playstyle.
+  Paladin, berserker and duelist items have the colors and splats of the skill tree, and fire, the hook, timing and Reckoning have their own.
+  Its rarities are sockets on a lit rail, like the nodes of the tree, and an orb is put into the next one.
+  Everything of the same kind stands in a rack below, and what you haven't found is a dark shape with the feat that gives it.
 - **Colors:** kinds of enemies differ by color and size.
   Bright red is only ever used for an attack that is about to land.
 - **The warrior** is a white circle, and every sword and armor has its own look on him.

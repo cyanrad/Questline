@@ -13,6 +13,7 @@
   import ItemIcon from './ItemIcon.svelte';
   import OrbIcon from './OrbIcon.svelte';
   import RarityLights from './Rarity.svelte';
+  import Splat from './Splat.svelte';
   import Tree from './Tree.svelte';
 
   let { hero, running, onchange, onenter, onresume, onleave, extras }: {
@@ -54,7 +55,7 @@
         {const item = $derived(hero.worn[slot])}
         {const rarity = $derived(hero.items[item] ?? 0)}
         <button type="button" class={['well', { on: page === slot, better: better(slot) }]} style:--tone={RARITY_TONES[rarity]} title="{name}: {ITEMS[item].name}, {RARITIES[rarity].toLowerCase()}" aria-pressed={page === slot} onclick={() => (page = page === slot ? 'tree' : slot)}>
-          <ItemIcon {item} size={38} />
+          <span class="held"><Splat style={ITEMS[item].style} size={64} /><ItemIcon {item} size={34} /></span>
           <RarityLights from={ITEMS[item].from} to={topOf(ITEMS[item])} {rarity} />
         </button>
       {/each}
@@ -204,15 +205,25 @@
   }
 
   .slots :global(svg) {
-    width: 38px;
-    height: 38px;
+    position: relative;
+    width: 34px;
+    height: 34px;
+  }
+
+  .held {
+    position: relative;
+    display: grid;
+    place-items: center;
+    width: 48px;
+    height: 48px;
+    margin-block: -2px -6px;
   }
 
   .empty {
     color: var(--led-off);
   }
 
-  .empty svg {
+  .slots .empty svg {
     width: 24px;
     height: 24px;
     stroke-width: 1;

@@ -1,8 +1,8 @@
 <script lang="ts">
   import { RARITY_TONES } from '../data/describe.ts';
-  import type { Orb } from '../rules/hero.ts';
+  import type { Rarity } from '../data/items.ts';
 
-  let { orb, size = 20, dim = false }: { orb: Orb; size?: number; dim?: boolean } = $props();
+  let { orb, size = 20, dim = false }: { orb: Rarity; size?: number; dim?: boolean } = $props();
 </script>
 
 <i class={{ dim }} style:--tone={RARITY_TONES[orb]} style:--size="{size}px"></i>

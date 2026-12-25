@@ -2,8 +2,11 @@
   import type { ItemId } from '../data/items.ts';
   import { ARMORS, RINGS, SWORDS, type Stroke } from '../data/looks.ts';
 
-  /** The same picture as in the game. `gone` shows only its outline, for what wasn't found yet. */
-  let { item, size = 48, gone = false }: { item: ItemId; size?: number; gone?: boolean } = $props();
+  /**
+   * The same picture as in the game. `gone` shows only its outline, for what wasn't found yet.
+   * `inked` roughens its edges, which suits large ones on a splat.
+   */
+  let { item, size = 48, gone = false, inked = false }: { item: ItemId; size?: number | string; gone?: boolean; inked?: boolean } = $props();
 
   const sword = $derived(SWORDS[item]);
   const armor = $derived(ARMORS[item]);
@@ -17,18 +20,26 @@
 {/snippet}
 
 <svg viewBox="-12 -12 24 24" width={size} height={size} class={{ gone }} aria-hidden="true">
-  {#if sword}
-    <g transform="rotate(-45) scale({30 / sword.long}) translate({-sword.long / 2} 0)">{@render paint(sword.strokes)}</g>
-  {:else if armor}
-    <g transform="translate({armor.under ? 0.8 : 0} 0) scale({armor.under ? 0.82 : 0.96})">
-      <clipPath id={clip}><circle r="10" /></clipPath>
-      {@render paint(armor.under ?? [])}
-      <circle r="10" fill={armor.body} />
-      <g clip-path="url(#{clip})">{@render paint(armor.over)}</g>
-    </g>
-  {:else}
-    {@render paint(RINGS[item] ?? [])}
+  {#if inked}
+    <filter id="{clip}-ink" filterUnits="userSpaceOnUse" x="-14" y="-14" width="28" height="28">
+      <feTurbulence baseFrequency=".32" numOctaves="2" seed="4" />
+      <feDisplacementMap in="SourceGraphic" scale=".55" />
+    </filter>
   {/if}
+  <g filter={inked ? `url(#${clip}-ink)` : undefined}>
+    {#if sword}
+      <g transform="rotate(-45) scale({30 / sword.long}) translate({-sword.long / 2} 0)">{@render paint(sword.strokes)}</g>
+    {:else if armor}
+      <g transform="translate({armor.under ? 0.8 : 0} 0) scale({armor.under ? 0.82 : 0.96})">
+        <clipPath id={clip}><circle r="10" /></clipPath>
+        {@render paint(armor.under ?? [])}
+        <circle r="10" fill={armor.body} />
+        <g clip-path="url(#{clip})">{@render paint(armor.over)}</g>
+      </g>
+    {:else}
+      {@render paint(RINGS[item] ?? [])}
+    {/if}
+  </g>
 </svg>
 
 <style>
