@@ -3,6 +3,7 @@
   import type { Furniture, Room } from '../../bindings/questline/core/home/models.js';
   import { SHEETS, load, type Picture } from './art.js';
   import type { Daylight } from './daylight.js';
+  import { LIFT_MS, SLIP, phone } from '../lib/phone.js';
   import { DEPTH, DISTANCE, EYE_LEVEL, ROOM_CM, project, unproject, type Frame } from './geometry.js';
 
   let {
@@ -63,7 +64,10 @@
       frame = requestAnimationFrame(look);
     };
     frame = requestAnimationFrame(look);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      letGo();
+      cancelAnimationFrame(frame);
+    };
   });
 
   const eye = { x: 0, y: 0 };
@@ -72,6 +76,8 @@
   /** Where a piece stands while it is being carried. */
   let carried = $state.raw<{ key: string; x: number; y: number; z: number } | null>(null);
   let grip: { piece: Furniture; from: { x: number; y: number }; offset: { x: number; y: number } } | null = null;
+
+  let lifting = 0;
 
   const spotOf = (f: Furniture) => (carried?.key === f.key ? carried : f.place);
 
@@ -107,12 +113,28 @@
     const at = local(e);
     const anchor = project(seen(), piece.place);
     grip = { piece, from: at, offset: { x: at.x - anchor.x, y: at.y - anchor.y } };
+    if (e.pointerType === 'touch') {
+      // A finger that moves right away looks around. One that rests picks the piece up.
+      lifting = window.setTimeout(() => {
+        phone?.tick();
+        onhover(null, null);
+        carried = { key: piece.key, ...piece.place };
+      }, LIFT_MS);
+      return;
+    }
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
 
   function onpointermove(e: PointerEvent): void {
     if (!grip) return;
     const at = local(e);
+    if (e.pointerType === 'touch') {
+      if (!carried) {
+        if (Math.hypot(at.x - grip.from.x, at.y - grip.from.y) > SLIP) letGo();
+        return;
+      }
+      e.stopPropagation();
+    }
     if (!carried && Math.hypot(at.x - grip.from.x, at.y - grip.from.y) < 6) return;
     if (!carried) onhover(null, null);
     const { piece, offset } = grip;
@@ -127,6 +149,11 @@
       const { key, x, y, z } = carried;
       onmove(key, x, y, z);
     }
+    letGo();
+  }
+
+  function letGo(): void {
+    clearTimeout(lifting);
     grip = null;
   }
 
@@ -185,11 +212,11 @@
           {onpointermove}
           {onpointerup}
           onpointercancel={() => {
-            grip = null;
+            letGo();
             carried = null;
           }}
           onpointerenter={(e) => !grip && onhover(piece, e.currentTarget)}
-          onpointerleave={() => !grip && onhover(null, null)}
+          onpointerleave={() => !carried && onhover(null, null)}
         >
           {#if piece.sky}<i class={['sky', piece.sky, { stars: light.stars }]} style:--sky={light.sky}></i>{/if}
           <img src={picture.url} alt={piece.name} draggable="false" />

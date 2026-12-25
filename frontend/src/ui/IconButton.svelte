@@ -63,14 +63,42 @@
     transition: opacity var(--quick);
   }
 
-  button:is(:hover, :focus-visible):enabled .groove,
+  button:focus-visible:enabled .groove,
   .lit .groove {
     stroke: var(--tone);
     opacity: 0.35;
   }
 
-  button:is(:hover, :focus-visible):enabled .leds,
+  button:focus-visible:enabled .leds,
   .lit .leds {
     opacity: 1;
+  }
+
+  /* Whatever a finger touched last counts as hovered for good. */
+  @media (hover: hover) {
+    button:hover:enabled .groove {
+      stroke: var(--tone);
+      opacity: 0.35;
+    }
+
+    button:hover:enabled .leds {
+      opacity: 1;
+    }
+  }
+
+  @media (hover: none) {
+    button {
+      width: 40px;
+      height: 40px;
+    }
+
+    svg {
+      width: 17px;
+      height: 17px;
+    }
+
+    button:active:enabled .leds {
+      opacity: 1;
+    }
   }
 </style>

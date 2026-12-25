@@ -38,7 +38,11 @@
 
 <svelte:window
   onpointerdowncapture={(e) => !form.closest('.card')!.contains(e.target as Node) && cancel()}
-  onkeydown={(e) => e.key === 'Escape' && !game.popupOpen && cancel()}
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || game.popupOpen) return;
+    e.preventDefault();
+    cancel();
+  }}
 />
 
 <Card task={shown} />

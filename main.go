@@ -1,9 +1,11 @@
+//go:build !android
+
 // Questline on the desktop: a window onto the server. It keeps no data, and does nothing but show and ask.
 package main
 
 import (
 	"context"
-	"embed"
+	_ "embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -16,16 +18,11 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-//go:embed all:frontend/dist
-var assets embed.FS
-
 //go:embed build/tray.png
 var trayIcon []byte
 
 // hiddenFlag starts Questline in the tray. Login launches use it.
 const hiddenFlag = "--hidden"
-
-func init() { application.RegisterEvent[client.State](client.Event) }
 
 func main() {
 	if err := run(); err != nil {

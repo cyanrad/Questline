@@ -36,4 +36,10 @@
     border-radius: var(--radius-l);
     box-shadow: var(--shadow-well);
   }
+
+  @media (max-width: 640px) {
+    main {
+      margin: 6px 10px 10px;
+    }
+  }
 </style>

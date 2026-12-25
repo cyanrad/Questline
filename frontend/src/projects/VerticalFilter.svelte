@@ -43,4 +43,16 @@
     border-color: var(--tone);
     box-shadow: 0 0 8px color-mix(in srgb, var(--tone) 80%, transparent);
   }
+
+  @media (hover: none) {
+    button {
+      width: 27px;
+      height: 40px;
+    }
+
+    button::before {
+      width: 14px;
+      height: 14px;
+    }
+  }
 </style>

@@ -9,7 +9,9 @@
 
 <svelte:window
   onkeydown={(e) => {
-    if (e.key === 'Escape' && !e.defaultPrevented && !game.popupOpen) game.openProjectId = null;
+    if (e.key !== 'Escape' || e.defaultPrevented || game.popupOpen) return;
+    e.preventDefault();
+    game.openProjectId = null;
   }}
 />
 
@@ -40,5 +42,15 @@
     font-family: var(--font-title);
     font-stretch: var(--title-stretch);
     font-weight: var(--title-weight);
+  }
+
+  @media (max-width: 640px) {
+    header {
+      padding: 0 8px 0 4px;
+    }
+
+    h1 {
+      flex: 1;
+    }
   }
 </style>

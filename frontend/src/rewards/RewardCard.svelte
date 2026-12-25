@@ -258,4 +258,20 @@
     20%, 60% { transform: translateX(-5px); }
     40%, 80% { transform: translateX(5px); }
   }
+
+  @media (hover: none) {
+    /* A finger that moves scrolls, and one that rests buys. */
+    .buy {
+      touch-action: pan-y;
+    }
+
+    .corner {
+      top: 1px;
+      right: 1px;
+    }
+
+    .corner :global(button) {
+      opacity: 0.75;
+    }
+  }
 </style>

@@ -194,9 +194,53 @@ func TestEvents(t *testing.T) {
 }
 
 // Somebody who doesn't listen fast enough holds up nobody else.
+// Somebody at the computer sees what was changed on the phone, but nobody hears about their own changes.
+func TestOthersHearOfChanges(t *testing.T) {
+	f := setup(t, &Access{})
+	one, stopOne := f.listen("one")
+	two, stopTwo := f.listen("two")
+	defer stopOne()
+	defer stopTwo()
+	say := func(body string) {
+		if status, answer, _ := f.send("POST", "/api/call", body, map[string]string{ClientHeader: "one"}); status != 200 {
+			t.Fatalf("%s gave %d %s", body, status, answer)
+		}
+	}
+	say(`{"method":"questline/api.Tasks.List","args":[]}`)
+	say(`{"method":"questline/api.Player.SaveHidden","args":[[]]}`)
+	if got := two(); !strings.HasPrefix(got, "event: "+Changed) {
+		t.Errorf("two heard %q first", got)
+	}
+	f.api.hub.emit("last", 1)
+	if got := one(); !strings.HasPrefix(got, "event: last") {
+		t.Errorf("one heard %q of its own change", got)
+	}
+}
+
+func TestQuietCallsExist(t *testing.T) {
+	f := setup(t, &Access{})
+	for name := range quiet {
+		if _, ok := f.api.methods[name]; !ok {
+			t.Errorf("there is no %s", name)
+		}
+	}
+}
+
+func TestPhonesAreNotComputers(t *testing.T) {
+	h := newHub()
+	h.listen(listener{client: "pocket", phone: true})
+	if h.others("desk") {
+		t.Error("a phone passes for a computer")
+	}
+	h.listen(listener{client: "laptop"})
+	if !h.others("desk") || h.others("laptop") {
+		t.Error("the other computer is missing")
+	}
+}
+
 func TestSlowListener(t *testing.T) {
 	h := newHub()
-	slow := h.listen("slow")
+	slow := h.listen(listener{client: "slow"})
 	for range backlog + 5 {
 		h.emit("x", 1)
 	}
@@ -339,7 +383,11 @@ func TestLoginPage(t *testing.T) {
 	if status != 200 || !strings.Contains(body, `action="http://127.0.0.1:5000/"`) || !strings.Contains(body, token) || h.Get("X-Frame-Options") != "DENY" || h.Get("Cache-Control") != "no-store" {
 		t.Errorf("the page is %d %s", status, body)
 	}
-	for _, query := range []string{"", "port=5000", "port=80&state=ABCDEFGHIJKLMNOPQRST", "port=5000@evil.example&state=ABCDEFGHIJKLMNOPQRST", "port=5000&state=%22%3E%3Cscript%3Ealert(1)%3C/script%3E"} {
+	_, body, _ = f.send("GET", "/login?app=com.questline.app&state=ABCDEFGHIJKLMNOPQRST", "", outside)
+	if want := `href="intent://login#Intent;scheme=questline;package=com.questline.app;S.state=ABCDEFGHIJKLMNOPQRST;S.token=` + token + `;end"`; !strings.Contains(body, want) || strings.Contains(body, "<form") {
+		t.Errorf("for the phone the page is %s", body)
+	}
+	for _, query := range []string{"", "app=com.evil&state=ABCDEFGHIJKLMNOPQRST", "app=com.questline.app", "port=5000", "port=80&state=ABCDEFGHIJKLMNOPQRST", "port=5000@evil.example&state=ABCDEFGHIJKLMNOPQRST", "port=5000&state=%22%3E%3Cscript%3Ealert(1)%3C/script%3E"} {
 		if status, body, _ := f.send("GET", "/login?"+query, "", outside); status != 400 || strings.Contains(body, token) {
 			t.Errorf("%q gave %d", query, status)
 		}

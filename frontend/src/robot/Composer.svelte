@@ -1,5 +1,6 @@
 <script lang="ts">
   import { messageOf } from '../game.svelte.js';
+  import { touch } from '../lib/phone.js';
   import IconButton from '../ui/IconButton.svelte';
   import ModelPicker from './ModelPicker.svelte';
   import { robot } from './robot.svelte.js';
@@ -59,7 +60,9 @@
     if (ready) void attempt(() => robot.say());
   }
 
-  const start = (node: HTMLElement): void => node.focus({ preventScroll: true });
+  const start = (node: HTMLElement): void => {
+    if (!touch) node.focus({ preventScroll: true });
+  };
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->

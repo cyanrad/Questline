@@ -1,0 +1,73 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Set by build.mjs. Android only installs an update over an app whose number is lower.
+def number = (System.getenv('QUESTLINE_VERSION_CODE') ?: '1').toInteger()
+def named = System.getenv('QUESTLINE_VERSION') ?: 'dev'
+def keystore = System.getenv('ANDROID_KEYSTORE_FILE')
+
+android {
+    namespace = 'com.questline.app'
+    compileSdk = 36
+    buildToolsVersion = '36.0.0'
+
+    buildFeatures {
+        buildConfig = true
+    }
+
+    defaultConfig {
+        applicationId = 'com.questline.app'
+        minSdk = 29
+        targetSdk = 36
+        versionCode = number
+        versionName = named
+    }
+
+    signingConfigs {
+        release {
+            if (keystore) {
+                storeFile = file(keystore)
+                storePassword = System.getenv('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias = System.getenv('ANDROID_KEY_ALIAS')
+                keyPassword = System.getenv('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            // Nothing is left out: Go finds the methods of the bridge by their names.
+            minifyEnabled = false
+            // Without the real key, an app can be tried out but never updates one from a release.
+            signingConfig = keystore ? signingConfigs.release : signingConfigs.debug
+        }
+        debug {
+            // Lives beside the real app.
+            applicationIdSuffix = '.dev'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    packaging {
+        jniLibs {
+            // Go has already left out what isn't needed.
+            keepDebugSymbols += '**/libwails.so'
+        }
+    }
+
+    dependenciesInfo {
+        includeInApk = false
+    }
+
+    lint {
+        abortOnError = true
+        warningsAsErrors = true
+        // Versions are raised on purpose, and not because a build happens on another day.
+        disable += ['GradleDependency', 'AndroidGradlePluginVersion', 'OldTargetApi', 'NewerVersionAvailable']
+    }
+}

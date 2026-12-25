@@ -54,6 +54,7 @@
   bind:this={root}
   onkeydown={(e) => {
     if (e.key !== 'Escape' || !open) return;
+    e.preventDefault();
     e.stopPropagation();
     open = null;
   }}

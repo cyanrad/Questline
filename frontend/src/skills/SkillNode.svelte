@@ -68,7 +68,10 @@
       onkeydown={(e) => {
         e.stopPropagation();
         if (e.key === 'Enter') void tree.submitName(e.currentTarget.value);
-        else if (e.key === 'Escape') tree.draft = null;
+        else if (e.key === 'Escape') {
+          e.preventDefault();
+          tree.draft = null;
+        }
       }}
       onblur={(e) => {
         // Clicking away may finish a free one, but it never spends anything.

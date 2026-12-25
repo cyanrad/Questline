@@ -1,10 +1,13 @@
 <script lang="ts">
   import { untrack } from 'svelte';
   import { prefersReducedMotion } from 'svelte/motion';
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Medal } from '../../bindings/questline/core/home/models.js';
+  import { NARROW } from '../lib/phone.js';
   import { sparks } from '../rewards/flights.js';
   import Dialog from '../ui/Dialog.svelte';
   import IconButton from '../ui/IconButton.svelte';
+  import { LINGER_MS } from './label.svelte.js';
   import MedalCard, { SHINE } from './MedalCard.svelte';
 
   // A collector's album: two pages of six pockets each, and a leaf that really turns.
@@ -29,18 +32,25 @@
 
   const POCKETS = 6;
   const TURN_MS = 560;
+  const NOTHING = -1;
+
+  // On a phone it is a pad with one page at a time, and its leaves have nothing on the back.
+  const narrow = new MediaQuery(NARROW);
+  const sides = $derived(narrow.current ? 1 : 2);
+  const leftOf = (spread: number): number => (sides === 1 ? NOTHING : spread * 2);
+  const rightOf = (spread: number): number => (sides === 1 ? spread : spread * 2 + 1);
 
   const pages = $derived(Array.from({ length: Math.ceil(medals.length / POCKETS) }, (_, i) => medals.slice(i * POCKETS, (i + 1) * POCKETS)));
-  const spreads = $derived(Math.ceil(pages.length / 2));
-  let spread = $state(untrack(() => Math.max(Math.floor(medals.findIndex((m) => m.key === at) / (POCKETS * 2)), 0)));
+  const spreads = $derived(Math.ceil(pages.length / sides));
+  let spread = $state(untrack(() => Math.max(Math.floor(medals.findIndex((m) => m.key === at) / (POCKETS * sides)), 0)));
   /** The medal under the pointer, and where its story is told. */
   let told = $state.raw<{ story: string; x: number; y: number } | null>(null);
   /** The leaf in the air: which way it goes, and what is printed on its two sides. */
   let leaf = $state<{ way: 1 | -1; front: number; back: number; under: number } | null>(null);
   let book: HTMLElement;
 
-  const left = $derived(leaf ? (leaf.way === 1 ? spread * 2 : leaf.under * 2) : spread * 2);
-  const right = $derived(leaf ? (leaf.way === 1 ? leaf.under * 2 + 1 : spread * 2 + 1) : spread * 2 + 1);
+  const left = $derived(leftOf(leaf?.way === -1 ? leaf.under : spread));
+  const right = $derived(rightOf(leaf?.way === 1 ? leaf.under : spread));
 
   /** Above the card, or below it when there is no room. */
   function placeOf(medal: Medal, card: HTMLElement): { story: string; x: number; y: number } {
@@ -56,7 +66,7 @@
       spread = next;
       return;
     }
-    leaf = way === 1 ? { way, front: spread * 2 + 1, back: next * 2, under: next } : { way, front: next * 2 + 1, back: spread * 2, under: next };
+    leaf = way === 1 ? { way, front: rightOf(spread), back: leftOf(next), under: next } : { way, front: rightOf(next), back: leftOf(spread), under: next };
     setTimeout(() => {
       spread = next;
       leaf = null;
@@ -73,6 +83,22 @@
     const at = performance.now();
     if (at - wheeledAt > 220) turn((e.deltaY || e.deltaX) > 0 ? 1 : -1);
     wheeledAt = at;
+  }
+
+  // A finger turns the page.
+  let swiped = 0;
+  const onpointerdown = (e: PointerEvent): void => void (swiped = e.pointerType === 'touch' ? e.clientX : 0);
+  function onpointermove(e: PointerEvent): void {
+    if (!swiped || Math.abs(e.clientX - swiped) < 44) return;
+    turn(e.clientX < swiped ? 1 : -1);
+    swiped = 0;
+  }
+
+  let hushing = 0;
+  function tell(medal: Medal, card: HTMLElement | null): void {
+    clearTimeout(hushing);
+    if (card) told = leaf ? null : placeOf(medal, card);
+    else hushing = window.setTimeout(() => (told = null), LINGER_MS * 1.6);
   }
 
   /** The new card comes out of its pocket, turns over in the light and drops back in. */
@@ -116,24 +142,25 @@
         {busy}
         buy={(card) => void buy(medal, card, () => reveal(medal, card))}
         wear={() => wear(worn === medal.key ? '' : medal.key)}
-        tell={(card) => (told = card && !leaf ? placeOf(medal, card) : null)}
+        tell={(card) => tell(medal, card)}
       />
     {/each}
     {#each { length: POCKETS - (pages[index]?.length ?? 0) }}<i class="blank"></i>{/each}
   </div>
 {/snippet}
 
-<Dialog label="Medals" width="min(1080px, calc(100vw - 48px))" bare {onclose}>
-  <div class="book limelight" bind:this={book} {onwheel} style:--turn="{TURN_MS}ms">
-    <div class="page left">{@render page(left)}</div>
+<Dialog label="Medals" width={sides === 1 ? 'max-content' : 'min(1080px, calc(100vw - 48px))'} bare {onclose}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="book limelight" bind:this={book} {onwheel} {onpointerdown} {onpointermove} style:--turn="{TURN_MS}ms">
+    {#if sides === 2}<div class="page left">{@render page(left)}</div>{/if}
     <div class="page right">{@render page(right)}</div>
     {#if leaf}
       <div class={['leaf', leaf.way === 1 ? 'forward' : 'backward']}>
         <div class="page right">{@render page(leaf.front)}</div>
-        <div class="page left back">{@render page(leaf.back)}</div>
+        <div class="page left back">{#if sides === 2}{@render page(leaf.back)}{/if}</div>
       </div>
     {/if}
-    <i class="spine"></i>
+    {#if sides === 2}<i class="spine"></i>{/if}
     {#if told && !busy}<p class="told" style:left="{told.x}px" style:top="{told.y}px" role="tooltip">{told.story}</p>{/if}
   </div>
   {#if spread > 0}<span class="turn previous"><IconButton icon="left" label="Previous page" onclick={() => turn(-1)} /></span>{/if}
@@ -276,5 +303,31 @@
 
   @keyframes turn {
     to { transform: rotateY(-180deg); }
+  }
+
+  @media (max-width: 640px) {
+    .book {
+      grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+      width: calc(100vw - 28px);
+      height: min(690px, calc(100dvh - var(--cover-top) - var(--cover-bottom) - 28px));
+      touch-action: none;
+    }
+
+    .page {
+      padding: 14px;
+    }
+
+    .pockets {
+      grid-template: repeat(3, minmax(0, 1fr)) / repeat(2, minmax(0, 1fr));
+    }
+
+    .leaf {
+      left: 15px;
+      width: calc(100% - 30px);
+    }
+
+    .turn {
+      display: none;
+    }
   }
 </style>

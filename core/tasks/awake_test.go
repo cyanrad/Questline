@@ -41,10 +41,45 @@ func TestTimersSkipSleep(t *testing.T) {
 	must(f.Back(t.Context(), 40*time.Hour))
 	f.shows(read(), 2*time.Hour+5*time.Second, true)
 
-	// A timer never ends up in the future, whatever is reported.
-	must(f.Skip(t.Context(), 1000*time.Hour))
-	f.shows(read(), 0, true)
 	if err := f.Back(t.Context(), -time.Hour); err == nil {
 		t.Error("a computer was awake for less than no time")
 	}
+}
+
+// What was started on a phone while the computer was away was started for real, and keeps its time.
+func TestTimersFromElsewhereKeepTheirTime(t *testing.T) {
+	f, pass := timed(t)
+	desk, phone := f.create(open(InProgress)), f.create(open(Todo))
+	if err := f.Seen(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	pass(4 * time.Hour)
+	f.must(f.Move(t.Context(), phone.ID, InProgress, nil))
+	pass(time.Hour)
+	shows := func(first, second time.Duration) {
+		t.Helper()
+		list, err := f.List(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, task := range list {
+			f.shows(task, map[int64]time.Duration{desk.ID: first, phone.ID: second}[task.ID], true)
+		}
+	}
+	shows(5*time.Hour, time.Hour)
+	if err := f.Back(t.Context(), time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	shows(time.Minute, time.Hour)
+
+	// The same goes for a computer that slept with the app open.
+	pass(3 * time.Hour)
+	if err := f.Skip(t.Context(), 3*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	shows(time.Minute, time.Hour)
+	if err := f.Skip(t.Context(), 1000*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	shows(time.Minute, time.Hour)
 }

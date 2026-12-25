@@ -408,6 +408,18 @@
     opacity: 1;
   }
 
+  /* A finger doesn't move the light, and a phone has little memory for sheets this large. */
+  @media (hover: none) {
+    .glare {
+      display: none;
+    }
+
+    .foil {
+      inset: 0 -65%;
+      will-change: auto;
+    }
+  }
+
   .defeated {
     filter: var(--defeated);
   }

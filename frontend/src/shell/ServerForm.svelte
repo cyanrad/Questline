@@ -1,5 +1,6 @@
 <script lang="ts">
   import { messageOf } from '../game.svelte.js';
+  import { touch } from '../lib/phone.js';
   import IconButton from '../ui/IconButton.svelte';
   import { Status, connection } from './connection.svelte.js';
 
@@ -38,7 +39,9 @@
     if (typed) void run('connect', () => connection.add(address.trim()));
     else void connection.retry();
   };
-  const focus = (node: HTMLElement): void => node.focus();
+  const focus = (node: HTMLElement): void => {
+    if (!touch) node.focus();
+  };
 </script>
 
 <form
@@ -60,7 +63,7 @@
     </ul>
   {/if}
   <div class="well">
-    <input type="text" placeholder={list.length ? 'Another address' : 'Address of the server'} aria-label="Address of the server" autocomplete="off" spellcheck="false" bind:value={address} {@attach focus} />
+    <input type="text" inputmode="url" autocapitalize="none" placeholder={list.length ? 'Another address' : 'Address of the server'} aria-label="Address of the server" autocomplete="off" spellcheck="false" bind:value={address} {@attach focus} />
     <IconButton icon={typed || !list.length ? 'right' : 'reset'} type="submit" label={typed || !list.length ? 'Add' : 'Try again'} lit={typed} disabled={!!busy || (!typed && !list.length)} />
   </div>
   {#if error}

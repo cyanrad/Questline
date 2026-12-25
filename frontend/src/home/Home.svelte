@@ -6,11 +6,12 @@
 
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { cubicInOut } from 'svelte/easing';
-  import { prefersReducedMotion } from 'svelte/motion';
+  import { cubicInOut, cubicOut } from 'svelte/easing';
+  import { Tween, prefersReducedMotion } from 'svelte/motion';
   import type { Furniture, Medal, PursuitKind, Room, State, Theme } from '../../bindings/questline/core/home/models.js';
   import type { Idea } from '../../bindings/questline/core/ideas/models.js';
   import type { Offer } from '../../bindings/questline/core/offers/models.js';
+  import { SLIP, touch } from '../lib/phone.js';
   import { UnlockKind, game, type Mastery, type Prize, type Vertical } from '../game.svelte.js';
   import RewardIcon from '../rewards/RewardIcon.svelte';
   import { pay, sparks, toss } from '../rewards/flights.js';
@@ -32,7 +33,7 @@
   import ExploreShelf from './ExploreShelf.svelte';
   import FurnitureShelf from './FurnitureShelf.svelte';
   import { NARROWEST } from './geometry.js';
-  import { label } from './label.svelte.js';
+  import { LINGER_MS, label } from './label.svelte.js';
   import MasteryShelf from './MasteryShelf.svelte';
   import OffersShelf from './OffersShelf.svelte';
   import RoomView from './RoomView.svelte';
@@ -117,6 +118,9 @@
   });
 
   const stageWidth = $derived(Math.max(width, height * NARROWEST));
+  /** How far a finger has pushed the room to the side, in pixels. A phone only sees a part of it. */
+  const push = new Tween(0, { easing: cubicOut });
+  const reach = $derived(room ? (stageWidth - width) / 2 : 0);
   /** The room moves up a little for a shelf, so that what stands in it stays in sight. */
   const lift = $derived(shelf || (tried && index !== ROBOT) ? Math.max(dock - 60, 0) * 0.72 : 0);
 
@@ -129,6 +133,7 @@
   function walkTo(to: number): void {
     way = Math.sign(to - index);
     index = to;
+    void push.set(0, { duration: prefersReducedMotion.current ? 0 : 620, easing: cubicInOut });
     // Neither the robot nor a room that doesn't exist yet is a place to start from.
     lastRoom = to >= 0 && to < (shown.rooms ?? []).length ? to : lastRoom;
     label.current = null;
@@ -177,8 +182,10 @@
 
   function onkeydown(e: KeyboardEvent): void {
     if (game.popupOpen || reading || e.ctrlKey || e.altKey || e.metaKey) return;
-    if (e.key === 'Escape' && shelf) shelf = null;
-    else if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
+    if (e.key === 'Escape' && shelf) {
+      e.preventDefault();
+      shelf = null;
+    } else if (!(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement)) {
       if (e.key === 'ArrowLeft') go(index - 1);
       if (e.key === 'ArrowRight') go(index + 1);
     }
@@ -193,9 +200,52 @@
     if (fresh) go(index + Math.sign(e.deltaY || e.deltaX));
   }
 
+  // A finger pushes the room to the side, and beyond its walls into the next one.
+  let swipe: { id: number; x: number; from: number; at: number; time: number; speed: number; beyond: number; moving: boolean } | null = null;
+
+  function onswipestart(e: PointerEvent): void {
+    if (e.pointerType !== 'touch' || !e.isPrimary || busy || (e.target as Element).closest('textarea, input')) return;
+    swipe = { id: e.pointerId, x: e.clientX, from: push.current, at: e.clientX, time: e.timeStamp, speed: 0, beyond: 0, moving: false };
+  }
+
+  function onswipe(e: PointerEvent): void {
+    if (swipe?.id !== e.pointerId) return;
+    const moved = e.clientX - swipe.x;
+    if (!swipe.moving) {
+      if (Math.abs(moved) < SLIP) return;
+      swipe.moving = true;
+      label.current = null;
+    }
+    const passed = Math.max(e.timeStamp - swipe.time, 1);
+    swipe.speed += ((e.clientX - swipe.at) / passed - swipe.speed) * 0.4;
+    [swipe.at, swipe.time] = [e.clientX, e.timeStamp];
+    const wanted = swipe.from + moved;
+    const within = Math.min(Math.max(wanted, -reach), reach);
+    swipe.beyond = wanted - within;
+    // Beyond the wall it gives way less and less.
+    void push.set(within + swipe.beyond * 0.35, { duration: 0 });
+  }
+
+  function onswipeend(e: PointerEvent): void {
+    if (swipe?.id !== e.pointerId) return;
+    const { moving, speed, beyond } = swipe;
+    swipe = null;
+    if (!moving) return;
+    const next = index - Math.sign(beyond);
+    // A flick against the wall is as good as a long pull.
+    if (e.type === 'pointerup' && beyond && Math.abs(beyond) + Math.abs(speed) * 130 > 90 && next >= ROBOT && next < rooms.length) {
+      go(next);
+      return;
+    }
+    const rest = Math.min(Math.max(push.current + speed * 220, -reach), reach);
+    void push.set(rest, { duration: prefersReducedMotion.current ? 0 : 420 });
+  }
+
   function onhover(piece: Furniture | null, element: HTMLElement | null): void {
     if (!piece || !element || piece.fixture || busy) {
-      label.current = null;
+      const old = label.current;
+      if (!LINGER_MS) label.current = null;
+      else setTimeout(() => label.current === old && (label.current = null), LINGER_MS);
       return;
     }
     const box = element.getBoundingClientRect();
@@ -330,6 +380,12 @@
     hintTimer = window.setTimeout(() => (hinting = false), 1300);
   }
 
+  /** Keeps a label on the screen, however close to the edge what it names is. */
+  const hang = (node: HTMLElement): void => {
+    const half = node.offsetWidth / 2 + 8;
+    node.style.left = `${Math.min(Math.max(label.current!.x, half), Math.max(innerWidth - half, half))}px`;
+  };
+
   /** A mouse wheel only goes up and down, and a shelf only left and right. */
   const sideways = (node: HTMLElement): (() => void) => {
     const turn = (e: WheelEvent) => {
@@ -352,11 +408,12 @@
   onpointermove={(e) => (pointer = { x: (e.clientX / innerWidth) * 2 - 1, y: (e.clientY / innerHeight) * 2 - 1 })}
   onpointerleave={() => (pointer = { x: 0, y: 0 })}
 >
-  <div class="house" style:transform="translateY({-lift}px)" {onwheel}>
+  <!-- svelte-ignore a11y_no_static_element_interactions -->
+  <div class="house" style:transform="translateY({-lift}px)" {onwheel} onpointerdown={onswipestart} onpointermove={onswipe} onpointerup={onswipeend} onpointercancel={onswipeend}>
     {#if width && height}
       {#key room?.key}
         {#if room}
-        <div class="visit" style:width="{stageWidth}px" style:left="{(width - stageWidth) / 2}px" in:walk={{ from: way }} out:walk={{ from: -way }}>
+        <div class="visit" style:width="{stageWidth}px" style:left="{(width - stageWidth) / 2}px" style:translate="{push.current}px" in:walk={{ from: way }} out:walk={{ from: -way }}>
           <RoomView
             bind:this={view}
             {room}
@@ -364,7 +421,7 @@
             width={stageWidth}
             {height}
             {light}
-            {pointer}
+            pointer={touch ? { x: reach ? -push.current / reach : 0, y: 0 } : pointer}
             {onhover}
             onmove={(key, x, y, z) => {
               void game.attempt(() => game.moveFurniture(key, x, y, z)).then(() => {
@@ -395,7 +452,7 @@
           {/if}
         </div>
         {:else}
-          <div class="visit robot" in:walk={{ from: way }} out:walk={{ from: -way }}>
+          <div class="visit robot" style:translate="{push.current}px" in:walk={{ from: way }} out:walk={{ from: -way }}>
             <RobotRoom {pointer} below={dock} onlook={look} />
           </div>
         {/if}
@@ -471,7 +528,7 @@
   </div>
 
   {#if label.current}
-    <p class="label" style:left="{label.current.x}px" style:top="{label.current.y}px" aria-hidden="true">
+    <p class="label" {@attach hang} style:top="{label.current.y}px" aria-hidden="true">
       {label.current.text}{#if label.current.note}<small>{label.current.note}</small>{/if}
     </p>
   {/if}
@@ -507,6 +564,11 @@
     position: absolute;
     inset: 0;
     transition: transform 420ms cubic-bezier(0.3, 0.9, 0.3, 1);
+  }
+
+  /* Fingers push it around. What scrolls inside of it still does. */
+  .house {
+    touch-action: none;
   }
 
   .visit {
@@ -806,5 +868,52 @@
     38%, 42% { opacity: 0.1; }
     44%, 56% { opacity: 0.7; }
     60%, 100% { opacity: 0; }
+  }
+
+  @media (hover: none) {
+    /* A finger pushes the room aside instead. */
+    .way {
+      display: none;
+    }
+
+    .windows button {
+      padding: 14px 5px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .dock {
+      bottom: 10px;
+      width: max-content;
+      max-width: calc(100% - 16px);
+    }
+
+    nav {
+      gap: 0;
+      padding: 4px 6px 4px 4px;
+    }
+
+    /* A long street of windows can be scrolled. */
+    .windows {
+      min-width: 0;
+      margin-left: 2px;
+      padding-left: 3px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .windows button {
+      flex: none;
+      padding: 14px 3px;
+    }
+
+    .windows .robot-door {
+      margin-right: 1px;
+      padding: 9px 5px;
+    }
+
+    .label {
+      max-width: calc(100vw - 24px);
+    }
   }
 </style>

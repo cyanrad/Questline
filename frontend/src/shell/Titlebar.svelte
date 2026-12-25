@@ -2,6 +2,7 @@
   import { Window } from '@wailsio/runtime';
   import { onMount } from 'svelte';
   import { game, type Page } from '../game.svelte.js';
+  import { phone } from '../lib/phone.js';
   import { depict } from '../home/art.js';
   import { connection } from './connection.svelte.js';
   import Currency from '../ui/Currency.svelte';
@@ -28,7 +29,7 @@
   };
 
   onMount(() => {
-    void sync();
+    if (!phone) void sync();
   });
 
   const counters = $derived([
@@ -38,12 +39,13 @@
   ]);
 </script>
 
-<svelte:window onresize={sync} />
+<svelte:window onresize={phone ? undefined : sync} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
   <!-- Until the server has answered, there is nowhere to go and nothing to show. -->
-  <nav class={{ unknown: !game.ready }} inert={!game.ready}>
+  <div class={['left', { unknown: !game.ready }]} inert={!game.ready}>
+  <nav>
     {#each PAGES as { page, label } (page)}
       <span class={{ fresh: game.fresh.has(page) }} data-tab={page}><IconButton
         icon={page === 'projects' ? 'project' : page}
@@ -53,10 +55,11 @@
         onclick={() => game.go(page)}
       /></span>
     {/each}
+  </nav>
     {#if game.page === 'tasks' || (game.page === 'projects' && !game.openProject)}
       <span class="filter"><VerticalFilter /></span>
     {/if}
-  </nav>
+  </div>
   <div class={['counters', { unknown: !game.ready }]}>
     {#each counters as c (c.kind)}
       <span class="counter" title={c.label} data-counter={c.kind}>
@@ -70,6 +73,7 @@
       <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
     <IconButton icon="server" label="Server" lit={connection.settings} onclick={() => (connection.settings = true)} />
+    {#if !phone}
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
       icon={maximised ? 'restore' : 'maximise'}
@@ -78,6 +82,7 @@
       onclick={toggleMaximise}
     />
     <IconButton icon="close" label="Close to tray" tone="var(--danger)" onclick={() => Window.Close()} />
+    {/if}
   </div>
 </header>
 
@@ -87,6 +92,7 @@
     display: grid;
     /* Equal sides keep the balances in the middle of the window. */
     grid-template-columns: 1fr auto 1fr;
+    column-gap: 12px;
     align-items: center;
     height: 46px;
     /* Clear of the frameless window's resize edges. */
@@ -111,13 +117,14 @@
   }
 
   nav,
+  .left,
   .controls {
     display: flex;
     gap: 4px;
     --wails-draggable: no-drag;
   }
 
-  nav {
+  .left {
     justify-self: start;
     margin-left: 4px;
   }
@@ -146,7 +153,8 @@
 
   /* Small windows need every pixel between the pages and the balances. */
   @media (max-width: 760px) {
-    nav {
+    nav,
+    .left {
       gap: 0;
       margin-left: 0;
     }
@@ -167,5 +175,72 @@
   .medal {
     height: 42px;
     margin: -7px 10px -7px 0;
+  }
+
+  /* On a phone the pages move to the bottom, where the thumb is. */
+  @media (max-width: 640px) {
+    header {
+      /* The balances stay where they are, whether or not there is something on the left. */
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      height: 50px;
+      padding: 2px 6px 0;
+    }
+
+    .filter {
+      margin-left: 4px;
+    }
+
+    .counters {
+      gap: 16px;
+    }
+
+    .counter {
+      gap: 6px;
+    }
+
+    .controls {
+      align-items: center;
+    }
+
+    .medal {
+      margin-right: 2px;
+    }
+
+    /* There isn't room for both. */
+    .left:has(.filter) ~ .controls .medal {
+      display: none;
+    }
+
+    nav {
+      position: absolute;
+      z-index: 3;
+      inset: auto 0 0;
+      height: calc(var(--tabs) + var(--cover-bottom));
+      padding: 0 calc(6px + var(--cover-right)) var(--cover-bottom) calc(6px + var(--cover-left));
+      border-top: 1px solid var(--edge);
+      background: var(--plate);
+      box-shadow: 0 1px 0 var(--bevel) inset;
+    }
+
+    [data-tab] {
+      flex: 1;
+      display: grid;
+    }
+
+    [data-tab] > :global(button) {
+      width: 100%;
+      height: 100%;
+    }
+
+    [data-tab] :global(svg) {
+      width: 21px;
+      height: 21px;
+    }
+
+    .fresh::after {
+      top: 12px;
+      right: calc(50% - 17px);
+    }
   }
 </style>

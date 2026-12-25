@@ -92,7 +92,7 @@
       </span>
     </button>
   {/each}
-  {#each { length: empty }}<span class="slot well"></span>{/each}
+  {#each { length: empty }}<span class="slot well blank"></span>{/each}
   <span class="history"><IconButton icon="history" label="Purchase history" onclick={onhistory} /></span>
 </div>
 
@@ -219,5 +219,27 @@
   @keyframes land {
     0% { transform: scale(1.6); }
     45% { transform: scale(0.82); }
+  }
+
+  /* A row of six, and another one only when it is needed. */
+  @media (max-width: 640px) {
+    .bar {
+      --slot: calc((100vw - 20px - 7px - 44px - 2px - 5 * 5px) / 6);
+      justify-content: flex-start;
+      max-width: calc(100% - 20px);
+      margin-bottom: 10px;
+    }
+
+    .blank:nth-child(n + 7) {
+      display: none;
+    }
+
+    .history {
+      right: 2px;
+    }
+
+    .label {
+      max-width: 200px;
+    }
   }
 </style>

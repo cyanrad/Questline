@@ -26,8 +26,10 @@ const (
 
 	markHeader   = "X-Questline"
 	clientHeader = "X-Questline-Client"
+	phoneHeader  = "X-Questline-Phone"
 
 	// The server says something at least every 20 seconds. When it doesn't, the connection is dead.
+	pulse   = 25 * time.Second
 	silence = 50 * time.Second
 	// How long a call may take. The longest carry pictures.
 	patience = 90 * time.Second
@@ -99,9 +101,13 @@ type Client struct {
 	awake  awake
 	// look is how often a preferred address is tried while another is in use.
 	look time.Duration
+	// heard is when the server last said something, by the clock on the wall. Any other stands still while a
+	// phone sleeps.
+	heard time.Time
 }
 
-// New reads which server to use. Nothing is sent before Run.
+// New reads which server to use. Nothing is sent before Run. Without an uptime this is a phone: it sleeps all
+// day long, which says nothing about whether somebody works.
 func New(config *Config, tokens Tokens, uptime func() (total, slept time.Duration), emit func(name string, data any)) *Client {
 	c := &Client{
 		config: config, tokens: tokens, emit: emit, id: rand.Text(), change: make(chan struct{}, 1), awake: awake{uptime: uptime}, look: lookAgain,
@@ -163,9 +169,27 @@ func (c *Client) restart() {
 	}
 }
 
+func (c *Client) phone() bool { return c.awake.uptime == nil }
+
+// Wake checks on the connection after the app was out of sight. It may have been frozen in the meantime, and
+// finding out that nobody is there any more would take a while.
+func (c *Client) Wake() {
+	c.mu.Lock()
+	stale := c.state.Status != Online || time.Since(c.heard.Round(0)) > pulse
+	c.mu.Unlock()
+	if stale {
+		c.restart()
+	}
+}
+
+// Moved makes the connection anew because this device is in another network, where another address may be better.
+func (c *Client) Moved() { c.restart() }
+
 // Run keeps the connection until the context ends.
 func (c *Client) Run(ctx context.Context) {
-	go c.watchSleep(ctx)
+	if !c.phone() {
+		go c.watchSleep(ctx)
+	}
 	wait, asked := firstWait, true
 	for ctx.Err() == nil {
 		c.mu.Lock()
@@ -244,6 +268,9 @@ func (c *Client) request(ctx context.Context, server *url.URL, method, path stri
 	}
 	r.Header.Set(markHeader, "1")
 	r.Header.Set(clientHeader, c.id)
+	if c.phone() {
+		r.Header.Set(phoneHeader, "1")
+	}
 	c.mu.Lock()
 	token := ""
 	current := c.server != nil && c.server.Host == server.Host
@@ -350,12 +377,17 @@ func (c *Client) listen(ctx context.Context, server *url.URL, connected func()) 
 			return fmt.Errorf("%w: %w", errOffline, err)
 		}
 		quiet.Reset(silence)
+		c.mu.Lock()
+		c.heard = time.Now().Round(0)
+		c.mu.Unlock()
 		if first {
 			// From here on nothing is missed, so whoever reads everything again now has it all.
 			first = false
 			connected()
 			c.set(Online, "")
-			go c.report(ctx)
+			if !c.phone() {
+				go c.report(ctx)
+			}
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if n, ok := strings.CutPrefix(line, "event: "); ok {

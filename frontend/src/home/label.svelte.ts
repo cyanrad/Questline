@@ -1,3 +1,5 @@
+import { touch } from '../lib/phone.js';
+
 export interface Label {
   text: string;
   /** Said more quietly beside it. */
@@ -5,6 +7,9 @@ export interface Label {
   x: number;
   y: number;
 }
+
+/** A finger covers what it touches, so what was said stays for a moment after it is gone. */
+export const LINGER_MS = touch ? 1400 : 0;
 
 /** The one label in the gallery. It names whatever is under the pointer, on a shelf or on a stand. */
 class Labels {
@@ -23,9 +28,11 @@ class Labels {
       const hide = () => {
         const old = mine;
         mine = null;
-        queueMicrotask(() => {
+        const gone = () => {
           if (old && this.current === old) this.current = null;
-        });
+        };
+        if (LINGER_MS) setTimeout(gone, LINGER_MS);
+        else queueMicrotask(gone);
       };
       // It follows what it says about something that changes under the pointer.
       $effect(() => {

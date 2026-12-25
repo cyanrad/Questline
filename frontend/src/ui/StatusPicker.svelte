@@ -41,4 +41,11 @@
   button:hover {
     background: var(--tint);
   }
+
+  @media (hover: none) {
+    button {
+      width: 40px;
+      height: 38px;
+    }
+  }
 </style>

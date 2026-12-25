@@ -1,3 +1,5 @@
+import { phone } from '../lib/phone.js';
+
 export const HOLD_MS = 620;
 
 /**
@@ -18,6 +20,7 @@ export const holdable =
       node.classList.add('holding');
       timer = window.setTimeout(() => {
         stop();
+        phone?.tick();
         options().onhold();
       }, HOLD_MS);
     };

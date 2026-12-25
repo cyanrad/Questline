@@ -12,6 +12,7 @@
   import { onMount, untrack, type Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
   import { flip } from 'svelte/animate';
+  import { LIFT_MS, SLIP, phone } from '../lib/phone.js';
   import { PointerEffects } from './pointer.js';
   import StatusGlyph from './StatusGlyph.svelte';
 
@@ -95,13 +96,28 @@
   let carried: HTMLElement | null = null;
   let carry = { gripX: 0, gripY: 0, x: 0, y: 0, tilt: 0 };
   let stops: Stop[] = [];
+  /** How far the board was scrolled when the columns were measured. */
+  let scrolled = 0;
+  /** Runs while a finger rests on a card. */
+  let lifting = 0;
+  /** Runs while a card is held at an edge of the board, and turns to the next column. */
+  let turning = 0;
 
   let board: HTMLElement;
   let effects: PointerEffects | undefined;
 
   onMount(() => {
     effects = new PointerEffects(board);
-    return () => effects?.stop();
+    // Once a finger has picked up a card, moving it no longer scrolls. The browser only asks here.
+    const keep = (e: TouchEvent) => {
+      if (drag?.moving && e.cancelable) e.preventDefault();
+    };
+    board.addEventListener('touchmove', keep, { passive: false });
+    return () => {
+      letGo();
+      effects?.stop();
+      board.removeEventListener('touchmove', keep);
+    };
   });
 
   function moveCarried(): void {
@@ -120,7 +136,8 @@
   };
 
   function columnAt(x: number, y: number): string | null {
-    const at = stops.find(({ box }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom);
+    const across = x + board.scrollLeft - scrolled;
+    const at = stops.find(({ box }) => across >= box.left && across <= box.right && y >= box.top && y <= box.bottom);
     return at?.status ?? null;
   }
 
@@ -133,6 +150,37 @@
     carry = { gripX: e.clientX - box.x, gripY: e.clientY - box.y, x: e.clientX, y: e.clientY, tilt: 0 };
     // The carried card is made now, unseen, so that it is ready by the time it moves.
     drag = { item, width: box.width, moving: false, over: item.status };
+    if (e.pointerType !== 'touch') return;
+    lifting = window.setTimeout(() => {
+      phone?.tick();
+      pickUp();
+    }, LIFT_MS);
+  }
+
+  /** Forgets everything that was waiting to happen. */
+  function letGo(): void {
+    clearTimeout(lifting);
+    clearInterval(turning);
+    turning = 0;
+  }
+
+  /** Turns to the next column for as long as a card is held at the edge. */
+  function turn(x: number): void {
+    const edge = 44;
+    const way = x < edge ? -1 : x > window.innerWidth - edge ? 1 : 0;
+    if (!way) {
+      clearInterval(turning);
+      turning = 0;
+    } else if (!turning) {
+      const step = () => board.scrollBy({ left: way * stops[0].box.width, behavior: 'smooth' });
+      turning = window.setInterval(step, 800);
+      step();
+    }
+  }
+
+  function aim(): void {
+    const over = columnAt(carry.x, carry.y);
+    if (drag && drag.over !== over) drag.over = over;
   }
 
   function pickUp(): void {
@@ -142,6 +190,7 @@
       status: el.dataset.status!,
       box: el.getBoundingClientRect(),
     }));
+    scrolled = board.scrollLeft;
     drag!.moving = true;
   }
 
@@ -151,7 +200,13 @@
       return;
     }
     if (!drag?.moving) {
-      if (Math.hypot(e.clientX - press.x, e.clientY - press.y) < THRESHOLD) return;
+      const far = Math.hypot(e.clientX - press.x, e.clientY - press.y);
+      if (e.pointerType === 'touch') {
+        // It scrolls instead.
+        if (far > SLIP) cancel();
+        return;
+      }
+      if (far < THRESHOLD) return;
       pickUp();
     }
     // The card leans into the direction it is being carried.
@@ -160,18 +215,20 @@
     carry.x = e.clientX;
     carry.y = e.clientY;
     moveCarried();
-    const over = columnAt(e.clientX, e.clientY);
-    if (drag && drag.over !== over) drag.over = over;
+    aim();
+    if (e.pointerType === 'touch' && board.scrollWidth > board.clientWidth) turn(e.clientX);
   }
 
   function drop(): void {
     const dropped = drag;
+    letGo();
     press = null;
     drag = null;
     if (dropped?.moving && dropped.over) move(dropped.item, dropped.over);
   }
 
   function cancel(): void {
+    letGo();
     press = null;
     drag = null;
   }
@@ -182,10 +239,14 @@
   onpointerup={drop}
   onpointercancel={cancel}
   onblur={cancel}
-  onkeydown={(e) => e.key === 'Escape' && drag && cancel()}
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || !drag) return;
+    e.preventDefault();
+    cancel();
+  }}
 />
 
-<main bind:this={board} style:--columns={columns.length} onpointerleave={() => effects?.release()}>
+<main bind:this={board} style:--columns={columns.length} onpointerleave={() => effects?.release()} onscroll={() => drag?.moving && aim()}>
   {#each columns as column (column.value)}
     <section
       class={['well', { over: drag?.moving && drag.over === column.value && drag.item.status !== column.value }]}
@@ -337,17 +398,19 @@
     box-shadow: var(--shadow-tilted);
   }
 
-  .card:not(.boss):hover {
-    border-color: var(--line-strong);
+  @media (hover: hover) {
+    .card:not(.boss):hover {
+      border-color: var(--line-strong);
+    }
+
+    .rimmed:not(.boss):hover {
+      border-color: var(--rim);
+    }
   }
 
   /* With a color of its own around it. */
   .rimmed {
     border: 1.5px solid color-mix(in srgb, var(--rim) 62%, transparent);
-  }
-
-  .rimmed:not(.boss):hover {
-    border-color: var(--rim);
   }
 
   .lifted {
@@ -382,5 +445,32 @@
 
   .carried:not(.rimmed) {
     border-color: transparent;
+  }
+
+  /* On a phone there is one column at a time, with the edge of the next one in sight. */
+  @media (max-width: 640px) {
+    main {
+      grid-template-columns: repeat(var(--columns), 88%);
+      padding: 4px 12px 12px;
+      scroll-padding: 0 12px;
+      scroll-snap-type: x mandatory;
+      overscroll-behavior-x: contain;
+      scrollbar-width: none;
+    }
+
+    section {
+      scroll-snap-align: start;
+      scroll-snap-stop: always;
+    }
+
+    section:last-child {
+      scroll-snap-align: end;
+    }
+
+    /* The last card can be scrolled out from under the button for a new one. */
+    .cards {
+      padding-bottom: 76px;
+      overscroll-behavior-y: contain;
+    }
   }
 </style>

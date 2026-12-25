@@ -252,6 +252,20 @@
     padding: 30px;
   }
 
+  /* An upright phone has first place above the others instead. */
+  @media (max-width: 640px) {
+    .stage {
+      flex-wrap: wrap;
+      gap: 26px 34px;
+      padding: 20px;
+    }
+
+    .lead {
+      flex-basis: 100%;
+      order: -1 !important;
+    }
+  }
+
   .stage.small {
     flex-wrap: wrap;
     gap: 26px 40px;

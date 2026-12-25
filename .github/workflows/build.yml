@@ -153,10 +153,83 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    env:
+      # The tools of Wails are built without its window for Linux, which would need libraries that aren't here, and
+      # look at the app as it is on Android.
+      GOOS: android
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: |
+            art/package-lock.json
+            frontend/package-lock.json
+
+      - name: Install Wails
+        run: |
+          version=$(sed -n 's/^\s*github\.com\/wailsapp\/wails\/v3 \(v\S*\).*/\1/p' go.mod)
+          GOOS=linux go install "github.com/wailsapp/wails/v3/cmd/wails3@${version:?}"
+          echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
+      - name: Look for painted pictures
+        uses: actions/cache@v6
+        with:
+          path: |
+            core/home/art
+            core/drawing/medals.json
+            .task/checksum
+          key: art-${{ runner.os }}-${{ hashFiles('art/**') }}
+
+      # Android only installs an update that is signed with the same key as the app that is already there. A pull
+      # request doesn't get to see the key, and builds an app that is only good for trying it out.
+      - name: Get the key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          if [[ -n "$KEYSTORE" ]]; then
+            base64 --decode <<< "$KEYSTORE" > "$RUNNER_TEMP/questline.jks"
+            echo "ANDROID_KEYSTORE_FILE=$RUNNER_TEMP/questline.jks" >> "$GITHUB_ENV"
+          elif [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            echo '::error::The secret ANDROID_KEYSTORE is missing, and without it nobody could update the app.'
+            exit 1
+          fi
+
+      - name: Build
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: questline
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" QUESTLINE_VERSION_CODE="$GITHUB_RUN_NUMBER"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            export QUESTLINE_VERSION="${GITHUB_REF_NAME#v}"
+          else
+            export QUESTLINE_VERSION="$(sed -n 's/^  version: "\([0-9]*\.[0-9]*\)\..*/\1/p' build/config.yml).$GITHUB_RUN_NUMBER"
+          fi
+          wails3 task build:android
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: questline-android
+          path: build/release/questline.apk
+          if-no-files-found: error
+          retention-days: 30
+
   release:
     name: Release
-    needs: [test-server, server, client]
-    # Every push to main makes a release of the app. A tag like v1.2.0 names one by hand, along with its server image.
+    needs: [test-server, server, client, android]
+    # Every push to main makes a release of the apps. A tag like v1.2.0 names one by hand, along with its server image.
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
@@ -168,11 +241,16 @@ jobs:
         with:
           name: questline-windows-amd64
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: questline-android
+
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sha256sum questline.exe > SHA256SUMS.txt
+          files=(questline.exe questline.apk SHA256SUMS.txt)
+          sha256sum questline.exe questline.apk > SHA256SUMS.txt
           if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
             tag="$GITHUB_REF_NAME" image="$GITHUB_REF_NAME"
           else
@@ -182,8 +260,8 @@ jobs:
           fi
           # Running the job again replaces the files of the release it already made.
           if gh release view "$tag" >/dev/null 2>&1; then
-            gh release upload "$tag" questline.exe SHA256SUMS.txt --clobber
+            gh release upload "$tag" "${files[@]}" --clobber
           else
-            gh release create "$tag" questline.exe SHA256SUMS.txt --target "$GITHUB_SHA" --title "$tag" --generate-notes \
-              --notes "The app for Windows. Its server is \`$IMAGE:$image\`."
+            gh release create "$tag" "${files[@]}" --target "$GITHUB_SHA" --title "$tag" --generate-notes \
+              --notes "The app for Windows (\`questline.exe\`) and for Android 10 or later (\`questline.apk\`). Its server is \`$IMAGE:$image\`."
           fi

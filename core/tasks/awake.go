@@ -17,13 +17,21 @@ import (
 // drift is how much two clocks may differ without it meaning anything.
 const drift = 2 * time.Minute
 
-// Skip makes every running timer leave out some time that just went by.
+// slack is how long before it is noticed a sleep can have ended.
+const slack = 10 * time.Second
+
+// Skip makes running timers leave out some time that just went by. One that was started in the meantime was
+// started somewhere else, such as on a phone, and keeps all of its time.
 func (s *Service) Skip(ctx context.Context, asleep time.Duration) error {
+	return s.skip(ctx, asleep, s.now().Add(-asleep+slack))
+}
+
+func (s *Service) skip(ctx context.Context, asleep time.Duration, since time.Time) error {
 	if asleep < time.Second {
 		return nil
 	}
 	res, err := s.db.ExecContext(ctx,
-		`UPDATE tasks SET timer_since = min(timer_since + ?, ?) WHERE timer_since IS NOT NULL`, asleep.Milliseconds(), s.now().UnixMilli())
+		`UPDATE tasks SET timer_since = min(timer_since + ?, ?) WHERE timer_since <= ?`, asleep.Milliseconds(), s.now().UnixMilli(), since.UnixMilli())
 	if err != nil {
 		return fmt.Errorf("skip the time asleep: %w", err)
 	}
@@ -32,6 +40,10 @@ func (s *Service) Skip(ctx context.Context, asleep time.Duration) error {
 	}
 	return nil
 }
+
+// seenEvery is how often it is noted that somebody is there, so a timer can be this much younger than the last
+// sighting and still have been started there.
+const seenEvery = time.Minute
 
 // sighting is when somebody was last there.
 type sighting struct {
@@ -66,7 +78,7 @@ func (s *Service) Back(ctx context.Context, awake time.Duration) error {
 	if raw != "" && json.Unmarshal([]byte(raw), &last) == nil {
 		gone := time.Duration(s.now().UnixMilli()-last.At) * time.Millisecond
 		if off := gone - awake; off > drift {
-			if err := s.Skip(ctx, off); err != nil {
+			if err := s.skip(ctx, off, time.UnixMilli(last.At).Add(seenEvery)); err != nil {
 				return err
 			}
 		}

@@ -19,6 +19,20 @@ var (
 	errNoMethod = errors.New("the server doesn't know this. It may be older or newer than the app")
 )
 
+// quiet are the calls that change nothing anybody else would want to know about. What happens in a conversation
+// with the robot has events of its own.
+var quiet = map[string]bool{
+	"Tasks.List": true, "Tasks.Preview": true, "Tasks.Gains": true,
+	"Projects.List": true, "Projects.Preview": true,
+	"Tags.List": true, "Tags.Detail": true,
+	"Rewards.List": true, "Rewards.Purchases": true, "Rewards.Similar": true,
+	"Home.State": true, "Mastery.List": true, "Chests.State": true,
+	"Ideas.List": true, "Ideas.Painted": true,
+	"Robot.Latest": true, "Robot.Open": true, "Robot.Delete": true, "Robot.Say": true, "Robot.Stop": true, "Robot.Attach": true,
+	"Robot.Providers": true, "Robot.Choice": true, "Robot.Choose": true, "Robot.SaveKey": true,
+	"Player.Balances": true, "Computer.Slept": true, "Computer.Back": true,
+}
+
 // methods finds everything that can be called, by names like "Tasks.List".
 func methods(services ...any) map[string]reflect.Value {
 	all := map[string]reflect.Value{}

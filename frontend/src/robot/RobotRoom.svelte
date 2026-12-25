@@ -284,4 +284,51 @@
   li > :global(.confirm:focus-within) {
     opacity: 1;
   }
+
+  @media (hover: none) {
+    /* To the side it walks on. */
+    .feed {
+      touch-action: pan-y;
+    }
+
+    li > button {
+      padding: 11px 9px;
+    }
+
+    li > :global(.confirm:not(.open)) {
+      opacity: 0.7;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .room {
+      padding-bottom: calc(var(--below) + 20px);
+    }
+
+    .talk {
+      padding: 44px 14px 20px;
+    }
+
+    .robot {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 8px;
+    }
+
+    .user {
+      max-width: 88%;
+    }
+
+    .write {
+      width: calc(100% - 16px);
+    }
+
+    .corner {
+      top: 4px;
+      right: 6px;
+    }
+
+    ul {
+      width: min(320px, calc(100vw - 24px));
+    }
+  }
 </style>

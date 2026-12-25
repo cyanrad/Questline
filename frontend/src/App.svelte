@@ -2,6 +2,8 @@
   import { onMount, untrack } from 'svelte';
   import { game, messageOf, type Page } from './game.svelte.js';
   import { isShortcut } from './lib/keys.js';
+  import { touch } from './lib/phone.js';
+  import { attend, matchBars } from './shell/phone.js';
   import { preload } from './home/art.js';
   import { paintForRobot } from './robot/paint.js';
   import { robot } from './robot/robot.svelte.js';
@@ -19,6 +21,7 @@
   import Board from './tasks/Board.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
   import Dialog from './ui/Dialog.svelte';
+  import IconButton from './ui/IconButton.svelte';
   import ServerForm from './shell/ServerForm.svelte';
 
   const PAGE_KEYS: [key: string, page: Page][] = [
@@ -30,7 +33,7 @@
   ];
 
   onMount(() => {
-    const offs = [game.start(), robot.start(), paintForRobot(), connection.start()];
+    const offs = [game.start(), robot.start(), paintForRobot(), connection.start(), attend()];
     return () => offs.forEach((off) => off());
   });
 
@@ -65,6 +68,7 @@
     hangUp([...made, ...game.ideas.flatMap((i) => (i.theme && (i.approved || !i.decided) ? [i.theme] : []))]);
     document.documentElement.dataset.theme = game.theme;
     document.documentElement.dataset.layout = game.ui.layout;
+    matchBars();
   });
 
   // Runs in the capture phase, before the markdown editor or the webview can act on the key.
@@ -96,6 +100,9 @@
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}
       <Projects />
+    {/if}
+    {#if touch && (game.page === 'tasks' || game.openProject)}
+      <span class="new"><IconButton icon="add" label="New task" lit onclick={() => (game.editing = 'new')} /></span>
     {/if}
   {:else if connection.state.status !== Status.Online}
     <Welcome />
@@ -133,6 +140,30 @@
     height: 100%;
     display: flex;
     flex-direction: column;
+    padding: var(--cover-top) var(--cover-right) var(--cover-bottom) var(--cover-left);
+  }
+
+  /* Without a keyboard there is no shortcut for it. */
+  .new {
+    position: absolute;
+    z-index: 3;
+    right: calc(var(--cover-right) + 18px);
+    bottom: calc(var(--cover-bottom) + 18px);
+    display: grid;
+    border: 1px solid var(--edge);
+    border-radius: var(--radius-l);
+    background: var(--plate);
+    box-shadow: var(--shadow-lifted), 0 1px 0 var(--bevel) inset;
+  }
+
+  .new > :global(button) {
+    width: 54px;
+    height: 54px;
+  }
+
+  .new :global(svg) {
+    width: 21px;
+    height: 21px;
   }
 
   /* While a reward plays, the app is one flat picture that can be shaken without being redrawn. */
@@ -149,7 +180,7 @@
     position: fixed;
     z-index: 10;
     left: 50%;
-    top: 50px;
+    top: calc(var(--cover-top) + 50px);
     transform: translateX(-50%);
     padding: 6px 14px;
     border: 1px solid var(--edge);
@@ -165,7 +196,7 @@
     position: fixed;
     z-index: 10;
     left: 50%;
-    bottom: 22px;
+    bottom: calc(var(--cover-bottom) + 22px);
     transform: translateX(-50%);
     max-width: 70vw;
     padding: 9px 16px;
@@ -173,5 +204,23 @@
     background: var(--plate);
     box-shadow: var(--shadow-lifted);
     color: var(--danger);
+  }
+
+  /* The pages are at the bottom, where the thumb is. See Titlebar.svelte. */
+  @media (max-width: 640px) {
+    .app {
+      --tabs: 58px;
+      padding-bottom: calc(var(--cover-bottom) + var(--tabs));
+    }
+
+    .new,
+    .error {
+      bottom: calc(var(--cover-bottom) + var(--tabs) + 16px);
+    }
+
+    .error {
+      width: max-content;
+      max-width: calc(100vw - 32px);
+    }
   }
 </style>

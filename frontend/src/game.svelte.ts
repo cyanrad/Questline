@@ -79,6 +79,7 @@ class Game {
   finishing = $state<Task | null>(null);
 
   start(): () => void {
+    let changed: ReturnType<typeof setTimeout> | undefined;
     const offs = [
       Events.On('awarded', ({ data }) => {
         this.settle();
@@ -93,6 +94,12 @@ class Game {
       // The computer slept, and the timers skipped it.
       Events.On('timers', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
       Events.On('ideas', ({ data }) => (this.ideas = data ?? [])),
+      // Something was done on another device.
+      Events.On('changed', () => {
+        clearTimeout(changed);
+        changed = setTimeout(() => this.ready && void this.load(), 200);
+      }),
+      () => clearTimeout(changed),
     ];
     // Offers end at midnight, whether or not anything happens then.
     const midnight = setInterval(() => {
@@ -111,7 +118,8 @@ class Game {
       this.ideas = ideas ?? [];
       this.rewards = rewards ?? [];
       this.purchases = purchases ?? [];
-      this.balances = balances;
+      if (this.award) this.#landed = balances;
+      else this.balances = balances;
       this.tasks = tasks ?? [];
       this.ready = true;
     });

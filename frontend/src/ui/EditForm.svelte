@@ -2,6 +2,7 @@
   import type { Snippet } from 'svelte';
   import { messageOf } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
+  import { touch } from '../lib/phone.js';
   import ConfirmButton from './ConfirmButton.svelte';
   import Dialog from './Dialog.svelte';
   import IconButton from './IconButton.svelte';
@@ -72,7 +73,10 @@
     if (!e.repeat) void run(save);
   }
 
-  const focus = (node: HTMLElement): void => node.focus();
+  // On a phone the keyboard would cover what somebody only wants to look at.
+  const focus = (node: HTMLElement): void => {
+    if (!touch || !title) node.focus();
+  };
 </script>
 
 <svelte:window {onkeydowncapture} />
@@ -173,5 +177,24 @@
     margin: 0;
     color: var(--danger);
     font-size: 13px;
+  }
+
+  @media (max-width: 640px) {
+    form {
+      max-height: calc(100dvh - var(--cover-top) - var(--cover-bottom) - 12px);
+      padding: 12px 16px 18px;
+      overflow-y: auto;
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+
+    .head {
+      gap: 0;
+      margin-right: -8px;
+    }
+
+    form :global(.row) {
+      flex-wrap: wrap;
+      gap: 14px 18px;
+    }
   }
 </style>

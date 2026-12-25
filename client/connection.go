@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/subtle"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf16"
 )
 
 // Connection is what the screen can do about the connection. It is the only thing in the app that isn't on
@@ -21,9 +23,22 @@ type Connection struct {
 	client *Client
 	// open shows a page in the user's own browser.
 	open func(url string) error
+	// app is what the browser hands a login back to. It is empty on a computer, which waits for it instead.
+	app string
+	// proof is where whoever waits for a login gets it.
+	proof chan string
 }
 
-func NewConnection(c *Client, open func(url string) error) *Connection { return &Connection{c, open} }
+func NewConnection(c *Client, open func(url string) error) *Connection {
+	return &Connection{client: c, open: open, proof: make(chan string, 1)}
+}
+
+// NewPhoneConnection is for a phone, where the browser opens the app again with the login.
+func NewPhoneConnection(c *Client, open func(url string) error, app string) *Connection {
+	n := NewConnection(c, open)
+	n.app = app
+	return n
+}
 
 func (n *Connection) State() State { return n.client.State() }
 
@@ -149,6 +164,9 @@ func (n *Connection) Login(ctx context.Context) error {
 	if !private(server) {
 		return errors.New("a login needs an address that begins with https")
 	}
+	if n.app != "" {
+		return n.loginByLink(ctx, server)
+	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		return fmt.Errorf("wait for the login: %w", err)
@@ -199,6 +217,110 @@ func (n *Connection) Login(ctx context.Context) error {
 	case <-ctx.Done():
 		return ctx.Err()
 	}
+}
+
+// pending is where the login is kept that is under way on a phone, which may close the app in the meantime.
+const pending = "pending"
+
+// loginByLink opens the browser, and returns once Handover got what it was opened for.
+func (n *Connection) loginByLink(ctx context.Context, server *url.URL) error {
+	state := rand.Text()
+	if err := n.client.tokens.SetToken(pending, state+" "+server.Host); err != nil {
+		return err
+	}
+	select {
+	case <-n.proof:
+	default:
+	}
+	query := url.Values{"app": {n.app}, "state": {state}}
+	if err := n.open(server.String() + "/login?" + query.Encode()); err != nil {
+		return fmt.Errorf("open the browser: %w", err)
+	}
+	select {
+	case <-n.proof:
+		return nil
+	case <-time.After(loginTime):
+		return errors.New("nobody logged in")
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+// handover takes the login that the browser opened the app with. Only the one that was asked for is taken, so
+// nobody else can hand over a login of their own.
+func (c *Client) handover(state, token string) error {
+	want, host, ok := strings.Cut(c.tokens.Token(pending), " ")
+	if !ok || token == "" || subtle.ConstantTimeCompare([]byte(state), []byte(want)) != 1 {
+		return errors.New("this login belongs to another one. Start again")
+	}
+	if err := c.tokens.SetToken(pending, ""); err != nil {
+		return err
+	}
+	if err := c.tokens.SetToken(host, token); err != nil {
+		return err
+	}
+	c.mu.Lock()
+	if c.server != nil && c.server.Host == host {
+		c.token = token
+	}
+	c.mu.Unlock()
+	c.restart()
+	return nil
+}
+
+// Handover is for the app itself, and not for the screen.
+//
+//wails:ignore
+func (n *Connection) Handover(state, token string) error {
+	if err := n.client.handover(state, token); err != nil {
+		return err
+	}
+	select {
+	case n.proof <- token:
+	default:
+	}
+	return nil
+}
+
+// Pass hands a call to the server and returns its answer, both in JSON. The screen of a phone needs it, because
+// there the body of a request never gets out of the page.
+func (n *Connection) Pass(ctx context.Context, body string) string {
+	r, err := http.NewRequestWithContext(ctx, http.MethodPost, "/api/call", strings.NewReader(body))
+	if err != nil {
+		return `{"error":"this can't be sent"}`
+	}
+	r.Header.Set("Content-Type", "application/json")
+	w := &answer{header: http.Header{}}
+	n.client.pass(w, r)
+	return ascii(w.body.Bytes())
+}
+
+// answer keeps what pass writes.
+type answer struct {
+	header http.Header
+	body   bytes.Buffer
+}
+
+func (a *answer) Header() http.Header         { return a.header }
+func (a *answer) WriteHeader(int)             {}
+func (a *answer) Write(p []byte) (int, error) { return a.body.Write(p) }
+
+// ascii writes JSON without a character that Java would write in a way of its own, such as an emoji.
+func ascii(raw []byte) string {
+	var b strings.Builder
+	b.Grow(len(raw))
+	for _, r := range string(raw) {
+		switch {
+		case r < 0x80:
+			b.WriteByte(byte(r))
+		case r > 0xffff:
+			high, low := utf16.EncodeRune(r)
+			fmt.Fprintf(&b, "\\u%04x\\u%04x", high, low)
+		default:
+			fmt.Fprintf(&b, "\\u%04x", r)
+		}
+	}
+	return b.String()
 }
 
 // Logout forgets the login on this computer.

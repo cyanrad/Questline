@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { touch } from '../lib/phone.js';
 
   let {
     label,
@@ -18,11 +19,16 @@
 
   let pressedOutside = false;
 
-  const open = (node: HTMLDialogElement): void => node.showModal();
+  const open = (node: HTMLDialogElement): void => {
+    // The first field would get the focus, and on a phone that brings up the keyboard.
+    node.autofocus = touch;
+    node.showModal();
+  };
 </script>
 
 <!-- The native dialog provides the focus trap and keeps the page behind it inert. -->
 <dialog
+  class={{ sheet: !bare }}
   {@attach open}
   aria-label={label}
   style:width
@@ -49,6 +55,10 @@
     overflow: visible;
   }
 
+  dialog:focus {
+    outline: 0;
+  }
+
   dialog::backdrop {
     background: var(--scrim);
   }
@@ -66,6 +76,35 @@
 
     dialog::backdrop {
       animation: fade 160ms ease;
+    }
+  }
+
+  /* On a phone it is a sheet that comes up from the bottom. */
+  @media (max-width: 640px) {
+    dialog {
+      max-width: 100%;
+    }
+
+    .sheet {
+      min-width: 100%;
+      margin: auto 0 0;
+    }
+
+    .sheet > .body {
+      padding-bottom: var(--cover-bottom);
+      border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    }
+  }
+
+  @media (max-width: 640px) and (prefers-reduced-motion: no-preference) {
+    .sheet {
+      animation: sheet 220ms cubic-bezier(0.2, 0.9, 0.3, 1);
+    }
+  }
+
+  @keyframes sheet {
+    from {
+      transform: translateY(60%);
     }
   }
 

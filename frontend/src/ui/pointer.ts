@@ -29,6 +29,8 @@ export class PointerEffects {
   }
 
   move(e: PointerEvent): void {
+    // A finger is on its way to somewhere else, and covers what would tilt under it.
+    if (e.pointerType === 'touch') return;
     this.#x = e.clientX;
     this.#y = e.clientY;
     const card = e.target instanceof Element ? e.target.closest<HTMLElement>('.tiltable') : null;

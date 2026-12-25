@@ -54,17 +54,20 @@
     });
   });
 
-  // A new branch may land outside the view. Glide just far enough to bring it in.
+  // A new branch may land outside the view, and what can be done with a skill is above it. Glide just far enough
+  // to bring it in.
   $effect(() => {
-    const { draft } = tree;
-    if (!draft) return;
+    const { draft, selected } = tree;
     untrack(() => {
+      const tag = game.tags.find((t) => t.id === selected);
+      const spot = draft ?? (tag && snap(tag));
+      if (!spot) return;
       const { x, y, zoom } = view.current;
       const margin = 110;
       const nudge = (at: number, size: number) =>
         Math.min(Math.max(at, Math.min(margin, size / 2)), Math.max(size - margin, size / 2)) - at;
-      const dx = nudge(draft.x * zoom + x, root.clientWidth);
-      const dy = nudge(draft.y * zoom + y, root.clientHeight);
+      const dx = nudge(spot.x * zoom + x, root.clientWidth);
+      const dy = nudge(spot.y * zoom + y, root.clientHeight);
       if (dx || dy) void flow.setViewport({ x: x + dx, y: y + dy, zoom }, { duration: prefersReducedMotion.current ? 0 : 260 });
     });
   });
@@ -94,6 +97,7 @@
 <svelte:window
   onkeydown={(e) => {
     if (e.key !== 'Escape' || game.popupOpen) return;
+    if (tree.linking !== null || tree.draft) e.preventDefault();
     if (tree.linking !== null) tree.linking = null;
     else tree.reset();
   }}

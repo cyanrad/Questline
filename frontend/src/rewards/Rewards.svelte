@@ -130,4 +130,22 @@
   .new:hover {
     color: var(--text);
   }
+
+  @media (max-width: 640px) {
+    main {
+      --between: 12px;
+      padding: 4px 12px 12px;
+    }
+
+    /* Two next to each other, and as high as that makes them. */
+    section {
+      --board-gap: 10px;
+      --row: calc((100cqw - var(--board-gap)) / 2 / 168 * 240);
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .new {
+      min-height: 116px;
+    }
+  }
 </style>

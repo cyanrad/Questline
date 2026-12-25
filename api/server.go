@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -27,6 +28,10 @@ const (
 	MarkHeader = "X-Questline"
 	// ClientHeader tells clients apart.
 	ClientHeader = "X-Questline-Client"
+	// PhoneHeader is only there when the app runs on a phone.
+	PhoneHeader = "X-Questline-Phone"
+	// Changed is announced to everybody else when a client changed something, so that they read it again.
+	Changed = "changed"
 
 	// An attached picture can have 12 MB, which base64 makes a third larger.
 	maxBody = 20 << 20
@@ -157,6 +162,9 @@ func (s *Server) serveCall(w http.ResponseWriter, r *http.Request) {
 		refuse(w, http.StatusUnprocessableEntity, err)
 		return
 	}
+	if client := clientOf(r.Context()); client != "" && !quiet[strings.TrimPrefix(call.Method, prefix)] {
+		s.hub.tell(client, Changed, nil)
+	}
 	answer(w, http.StatusOK, map[string]any{"result": result})
 }
 
@@ -165,14 +173,21 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no") // So that a proxy passes them on right away.
-	events := s.hub.listen(clientOf(r.Context()))
+	who := listener{clientOf(r.Context()), r.Header.Get(PhoneHeader) != ""}
+	events := s.hub.listen(who)
+	// Only a computer counts as being there, because timers skip the time that it wasn't.
+	seen := func() {
+		if !who.phone {
+			s.seen()
+		}
+	}
 	defer func() {
 		s.hub.leave(events)
-		s.seen()
+		seen()
 	}()
-	ping, seen := time.NewTicker(pingEvery), time.NewTicker(seenEvery)
+	ping, still := time.NewTicker(pingEvery), time.NewTicker(seenEvery)
 	defer ping.Stop()
-	defer seen.Stop()
+	defer still.Stop()
 	say := func(text string) bool {
 		_ = out.SetWriteDeadline(time.Now().Add(pingEvery))
 		_, err := fmt.Fprint(w, text)
@@ -185,8 +200,8 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-seen.C:
-			s.seen()
+		case <-still.C:
+			seen()
 		case <-ping.C:
 			if !say(": ping\n\n") {
 				return
@@ -237,13 +252,16 @@ var (
 	statePattern  = regexp.MustCompile(`^[A-Za-z0-9]{16,64}$`)
 )
 
+// phoneApps are the only ones that the login page hands a login to.
+var phoneApps = []string{"com.questline.app", "com.questline.app.dev"}
+
 // login is the page that the app opens in the user's browser. By the time it is reached, Cloudflare has made
 // sure who the user is, and all that is left to do is to hand the proof to the app on the same computer. That
 // takes a click, so that no website can cause it.
 func login(w http.ResponseWriter, r *http.Request, token string) {
 	port, err := strconv.Atoi(r.URL.Query().Get("port"))
-	state := r.URL.Query().Get("state")
-	if err != nil || port < 1024 || port > 65535 || !statePattern.MatchString(state) {
+	app, state := r.URL.Query().Get("app"), r.URL.Query().Get("state")
+	if !(slices.Contains(phoneApps, app) || err == nil && port >= 1024 && port <= 65535) || !statePattern.MatchString(state) {
 		http.Error(w, "Open this page from the Questline app.", http.StatusBadRequest)
 		return
 	}
@@ -251,5 +269,11 @@ func login(w http.ResponseWriter, r *http.Request, token string) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Frame-Options", "DENY")
 	w.Header().Set("Content-Security-Policy", fmt.Sprintf("default-src 'none'; style-src 'unsafe-inline'; form-action http://127.0.0.1:%d; frame-ancestors 'none'", port))
-	_ = loginTemplate.Execute(w, map[string]any{"Port": port, "State": state, "Token": token})
+	link := ""
+	if app != "" {
+		// Naming the app keeps any other from answering to the link. What is in it needs no escaping: a token has
+		// only letters, digits, dots, dashes and underscores, and so does the rest.
+		link = fmt.Sprintf("intent://login#Intent;scheme=questline;package=%s;S.state=%s;S.token=%s;end", app, state, token)
+	}
+	_ = loginTemplate.Execute(w, map[string]any{"Port": port, "State": state, "Token": token, "Link": template.URL(link)})
 }

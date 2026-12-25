@@ -4,6 +4,15 @@
   box-sizing: border-box;
 }
 
+/* What the bars of a phone cover. shell/phone.ts knows. */
+html {
+  --cover-top: 0px;
+  --cover-right: 0px;
+  --cover-bottom: 0px;
+  --cover-left: 0px;
+  -webkit-tap-highlight-color: transparent;
+}
+
 html,
 body {
   margin: 0;
@@ -55,6 +64,13 @@ button {
 ::-webkit-scrollbar-thumb {
   background: var(--thumb);
   border-radius: 3px;
+}
+
+/* Fingers scroll without one. */
+@media (hover: none) {
+  ::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* A recess carved into the plate. */

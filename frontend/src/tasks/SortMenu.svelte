@@ -26,7 +26,11 @@
 <div
   class="sort"
   bind:this={root}
-  onkeydown={(e) => e.key === 'Escape' && (open = false)}
+  onkeydown={(e) => {
+    if (e.key !== 'Escape' || !open) return;
+    e.preventDefault();
+    open = false;
+  }}
   onfocusout={(e) => {
     if (e.relatedTarget && !root.contains(e.relatedTarget as Node)) open = false;
   }}

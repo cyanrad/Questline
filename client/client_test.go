@@ -381,6 +381,96 @@ func TestAddingOneThatIsAway(t *testing.T) {
 	}
 }
 
+// A phone gets its login from a link, even if the app was closed in the meantime.
+func TestLoggingInByLink(t *testing.T) {
+	server := newFar(t)
+	server.token = "proof"
+	f := setup(t, server.URL)
+	f.awake.uptime = nil
+	f.run()
+	f.reach(Login)
+	browser := make(chan string, 1)
+	c := NewPhoneConnection(f.Client, func(url string) error { browser <- url; return nil }, "com.example")
+	ended := make(chan error, 1)
+	go func() { ended <- c.Login(context.Background()) }()
+	page, err := url.Parse(<-browser)
+	if err != nil || page.Query().Get("app") != "com.example" || page.Query().Has("port") {
+		t.Fatalf("the browser shows %v, %v", page, err)
+	}
+	state := page.Query().Get("state")
+	if err := c.Handover("guess", "evil"); err == nil {
+		t.Error("a stranger handed over a login")
+	}
+	again := NewPhoneConnection(f.Client, nil, "com.example")
+	if err := again.Handover(state, "proof"); err != nil {
+		t.Fatal(err)
+	}
+	f.reach(Online)
+	if err := again.Handover(state, "proof"); err == nil {
+		t.Error("the same link worked twice")
+	}
+	f.mu.Lock()
+	seen := f.awake.told
+	f.mu.Unlock()
+	server.mu.Lock()
+	defer server.mu.Unlock()
+	if seen || strings.Contains(strings.Join(server.calls, " "), "Computer.") || server.seen.Get(phoneHeader) == "" {
+		t.Errorf("a phone passes for a computer: %v", server.calls)
+	}
+	select {
+	case <-ended:
+		t.Error("the other one heard of it")
+	default:
+	}
+}
+
+func TestPass(t *testing.T) {
+	server := newFar(t)
+	f := setup(t, server.URL)
+	c := NewConnection(f.Client, nil)
+	if got := c.Pass(t.Context(), `{"method":"A"}`); got != `{"result":7}` {
+		t.Errorf("got %s", got)
+	}
+	if got := c.Pass(t.Context(), `{"method":"Refuse"}`); got != `{"error":"no"}` {
+		t.Errorf("got %s", got)
+	}
+	server.Close()
+	if got := c.Pass(t.Context(), `{}`); !strings.Contains(got, "can't be reached") {
+		t.Errorf("got %s", got)
+	}
+	const text = `{"a":"é \"x\" 🐻‍❄️ \\u0041"}`
+	var want, got map[string]string
+	if json.Unmarshal([]byte(text), &want) != nil || json.Unmarshal([]byte(ascii([]byte(text))), &got) != nil || want["a"] != got["a"] {
+		t.Errorf("%q became %q", want["a"], got["a"])
+	}
+	if strings.ContainsFunc(ascii([]byte(text)), func(r rune) bool { return r > 0x7f }) {
+		t.Error("something is left")
+	}
+}
+
+func TestWaking(t *testing.T) {
+	server := newFar(t)
+	f := setup(t, server.URL)
+	f.run()
+	f.reach(Online)
+	drain := func() {
+		for len(f.heard) > 0 {
+			<-f.heard
+		}
+	}
+	drain()
+	f.Wake()
+	time.Sleep(50 * time.Millisecond)
+	if len(f.heard) != 0 {
+		t.Errorf("a connection that is fine was made anew: %s", <-f.heard)
+	}
+	f.mu.Lock()
+	f.Client.heard = time.Now().Add(-time.Hour)
+	f.mu.Unlock()
+	f.Wake()
+	f.until("a new connection", func() bool { return len(f.heard) >= 2 && f.State().Status == Online })
+}
+
 func TestAddresses(t *testing.T) {
 	list, err := addresses(" example.com/questline/ ")
 	if err != nil || len(list) != 2 || list[0].String() != "https://example.com/questline" || list[1].String() != "http://example.com/questline" {
