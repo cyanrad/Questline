@@ -5,6 +5,7 @@ package core
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -58,6 +59,10 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 	db, err := store.Open(ctx, filepath.Join(o.Folder, "questline.db"))
 	if err != nil {
 		return nil, err
+	}
+	if err := ledger.SettleSkills(ctx, db, time.Now().UnixMilli()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("settle levels: %w", err)
 	}
 	house, err := home.New(ctx, db, o.Emit)
 	if err != nil {

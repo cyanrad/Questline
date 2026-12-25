@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -342,6 +343,23 @@ func taskLineages(ctx context.Context, tx *sql.Tx, taskID int64, held []config.L
 		lineages = append(lineages, line)
 	}
 	return lineages, rows.Err()
+}
+
+// SettleSkills settles the levels of every skill. Skills do that whenever their XP changes, but a new version can
+// also change how much XP a level takes.
+func SettleSkills(ctx context.Context, db *store.Store, now int64) error {
+	return db.Tx(ctx, func(tx *sql.Tx) error {
+		skills, err := ReadSkills(ctx, tx)
+		if err != nil {
+			return err
+		}
+		for _, id := range slices.Sorted(maps.Keys(skills)) {
+			if _, err := settleLevels(ctx, tx, id, now); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // settleLevels grants or takes back level-up pearls until they match the tag's XP.
