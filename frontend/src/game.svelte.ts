@@ -18,7 +18,7 @@ import { elapsed, timerMinutes } from './lib/timer.js';
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
-export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home';
+export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home' | 'dungeon';
 
 /** A task can take at most a week. Go enforces it; this only decides when to ask. */
 const MAX_MINUTES = 7 * 24 * 60;

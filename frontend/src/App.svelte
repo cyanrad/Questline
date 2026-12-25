@@ -20,6 +20,7 @@
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
+  import { run } from './dungeon/run.svelte.js';
   import Dialog from './ui/Dialog.svelte';
   import IconButton from './ui/IconButton.svelte';
   import ServerForm from './shell/ServerForm.svelte';
@@ -30,6 +31,7 @@
     ['l', 'skills'],
     ['r', 'rewards'],
     ['h', 'home'],
+    ['g', 'dungeon'],
   ];
 
   onMount(() => {
@@ -73,11 +75,13 @@
 
   // Runs in the capture phase, before the markdown editor or the webview can act on the key.
   function onkeydowncapture(e: KeyboardEvent): void {
+    // While somebody fights, every key belongs to the fight.
+    if (run.active) return;
     const page = PAGE_KEYS.find(([key]) => isShortcut(e, key))?.[1];
     if (!page && !isShortcut(e, 'n')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat || !game.ready || game.popupOpen) return;
+    if (e.repeat || game.popupOpen || (!game.ready && page !== 'dungeon') || (touch && page === 'dungeon')) return;
     if (page) game.go(page);
     else game.editing = 'new';
   }
@@ -87,7 +91,10 @@
 
 <div class={['app', { behind: game.award }]} bind:this={app}>
   <Titlebar />
-  {#if game.ready}
+  {#if game.page === 'dungeon'}
+    <!-- It is played on this device alone, so it needs no server. -->
+    {#await import('./dungeon/Dungeon.svelte') then { default: Dungeon }}<Dungeon />{/await}
+  {:else if game.ready}
     {#if game.page === 'tasks'}
       <Board />
     {:else if game.page === 'skills'}

@@ -1,22 +1,15 @@
 # Dungeon game: design
 
-Status: phase 1, waiting for review.
-There is no game code yet.
+Status: the design is approved, and phase 2 is ready for review.
 Every number here is a starting point for tuning, and all of them will live in one file.
 
-## 0. Three things to decide
+## 0. Decided
 
-Each has a default that I will build if you just say "go".
-
-1. **Where do the other 12 items come from?**
-   Monsters never drop items and completing a world gives nothing extra yet, so the spec leaves this open.
-   Default: every item is earned by a **feat** that is written on its empty slot, such as "Kill an ogre without being hit".
+1. **Items are earned by feats**, which are written on their empty slots, such as "Kill an ogre".
    There is no luck in it, and each feat teaches the playstyle of the item that it gives.
-2. **How far can items go in the first world?**
-   Default: the Burning Village gives uncommon and rare orbs, and rarely an epic one from the king.
-   Legendary orbs wait for later worlds, so until then you only see legendary effects with the developer toggle.
-3. **Which map?**
-   Default: idea B in section 6, streets above and cellars below.
+2. **The Burning Village gives uncommon and rare orbs**, and rarely an epic one from the king.
+   Legendary orbs wait for later worlds, so until then legendary upgrades only show with the developer toggle.
+3. **The map is idea B** in section 6, streets above and cellars below.
 
 ---
 
@@ -27,7 +20,7 @@ These exist so that abilities, items and nodes can refer to the same few words.
 | Word | Meaning |
 |---|---|
 | **Finisher** | The third slash of a combo. It always rolls the weapon's highest damage, times 1.25. |
-| **Reeling** | The enemy can't act for a moment. Goblets and goblins reel for 1.2 s, ogres and the king for 0.8 s. |
+| **Stun** | The enemy can't act for a moment. It lasts 1.2 s for goblets and goblins, and 0.8 s for ogres and the king. |
 | **From behind** | A hit in the back 120 degrees of an enemy. It deals 50% more. |
 | **Perfect dodge** | A dash that starts at most 0.15 s before an attack would have hit. |
 | **Resolve** | The bar that pays for the special ability. Only good fighting fills it. |
@@ -48,39 +41,38 @@ Every node can therefore change how you play instead of adding a percentage.
 
 ### Starting numbers
 
-One unit is one pixel when the game box is 900 units high.
-A larger window shows the same area, only sharper, so nobody sees further on a bigger screen.
+The game box shows 1000 units from top to bottom, whatever its size, and a low and wide one at most 2400 from left to right.
+A larger window shows the same height, only sharper, so nobody sees further on a bigger screen.
 
-| Thing | Value |
-|---|---|
-| Player | radius 15, 100 health |
-| Walk, run, sneak | 190, 285 and 95 units per second |
-| To full speed, to a stop | 0.08 s, 0.06 s |
-| Dash | 150 units in 0.20 s, invincible for the first 0.15 s, 0.08 s of recovery |
-| Stamina | 100, refills 45 per second after 0.5 s without use |
-| Costs | run 14 per second, dash 22, slashes 9, 9 and 14 |
-| Empty stamina | "Winded": refilling starts after 1.1 s instead of 0.5 s, and you can't run until it does. Walking still works. |
-| Slash 1 and 2 | 0.09 s wind-up, 0.08 s active, 0.16 s recovery, 110 degree arc, reach 62 |
-| Finisher | 0.16 s wind-up, 0.10 s active, 0.28 s recovery, 150 degree arc, reach 72 |
-| Breaking off | A dash can cancel the recovery of a slash, but never its wind-up or active part |
-| Input buffer | 0.13 s |
-| Hit-stop | 0.04 s, 0.09 s for a finisher, 0.12 s for a kill on something large |
-| Flask | heals 35 over 0.9 s, at 40% speed, and a hit interrupts it. What was not drunk yet is lost. |
+| Thing                    | Value                                                                                                          |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------- |
+| Player | radius 12, a fortieth of the screen across, health from the armor (100 with common chainmail) |
+| Walk, run, sneak | 215, 325 and 105 units per second |
+| To full speed, to a stop | 0.08 s, 0.06 s                                                                                                 |
+| Dash | 165 units in 0.20 s, **invincible from its first to its last moment**, then 0.08 s of recovery |
+| Stamina | 100, refills 45 per second after 0.5 s without use. Walking and sneaking never slow that down. |
+| Costs | run 14 per second, dash 22, slashes 12, 12 and 18 |
+| Slash 1 and 2 | 0.09 s wind-up, 0.08 s active, 0.24 s recovery, 110 degree arc, reach 62 |
+| Finisher | 0.18 s wind-up, 0.10 s active, 0.36 s recovery, 150 degree arc, reach 72 |
+| Breaking off | A dash can cancel the **first half of the wind-up** and the whole recovery of a slash, but nothing in between |
+| Input buffer             | 0.13 s                                                                                                         |
+| Hit-stop                 | 0.04 s, 0.09 s for a finisher, 0.12 s for a kill on something large                                            |
+| Flask                    | heals 35 over 0.9 s, at 40% speed, and a hit interrupts it. What was not drunk yet is lost.                    |
 
 An action can start with any stamina above zero, so the last swing always comes out.
-That makes running dry your own decision, and Winded its price.
+Running dry has no extra punishment: it refills like at any other time.
 
 ### Noise and sight
 
 | Player | Heard from |
 |---|---|
 | Sneaking | 45 units |
-| Walking | 130 units |
-| Running | 250 units |
-| Landing a slash | 200 units |
+| Walking | 150 units |
+| Running | 300 units |
+| Landing a slash | 230 units |
 
 Walls halve every distance.
-Enemies see 280 units ahead in a cone of 120 degrees.
+Enemies see 340 units ahead in a cone of 120 degrees.
 An enemy that only suspects something turns and looks first, which is the moment to back off.
 It loses track after 6 seconds without seeing or hearing you, searches the last place it knew, and walks back.
 
@@ -98,19 +90,19 @@ An enemy outside the screen never starts an attack.
 ### Defensive, level 2: Deflect
 
 Raise the sword for a moment.
-An attack from the front that lands within **0.18 s** of the click does no damage, gives back 25 stamina and leaves the attacker reeling.
+An attack from the front that lands within **0.18 s** of the click does no damage, gives back 25 stamina and stuns the attacker.
 Thrown things fly back.
 After the window comes 0.30 s in which you are open, and a miss costs 15 stamina.
 Holding the button does nothing more than pressing it.
 
-The heaviest attacks (ogre slam, king's slam and charge) can be deflected too, but they push you back 90 units and only make him reel for half as long.
+The heaviest attacks (ogre slam, king's slam and charge) can be deflected too, but they push you back 90 units and only stun for half as long.
 
 ### Movement, level 5: Vault
 
 Leap up to **230 units** to the pointer, over enemies, fire and low walls, in 0.45 s.
 You are above ground attacks but not invincible: anything tall or thrown still hits you.
 Clicking slash in the air turns the landing into a **Plunge**, which hits everything within 60 units like a finisher.
-It costs 25 stamina and has a cooldown of 5 s, and a Plunge that hits something reeling resets it.
+It costs 25 stamina and has a cooldown of 5 s, and a Plunge that hits something stunned resets it.
 
 Why it isn't a second dash: the dash is short, instant and goes *through* an attack.
 Vault is long and committed, and goes *over* things.
@@ -121,10 +113,10 @@ It crosses fire and crowds that a dash can't, and it is an attack, but it is the
 Throw a hook up to **260 units**.
 It deals 1 damage, so it never kills anything that matters.
 
-- **Goblets and goblins** are yanked to your feet and reel for 0.7 s.
+- **Goblets and goblins** are yanked to your feet and stunned for 0.7 s.
 - **Ogres and the king** are too heavy.
   The hook stays in them for 4 s, and pressing `Q` again pulls.
-  In the middle of a step, right after a missed attack, or while they reel, they stumble and reel anew.
+  In the middle of a step, right after a missed attack, or while they are stunned, they stumble and are stunned anew.
   At any other time nothing happens and the hook is gone.
 
 It holds **one charge**, and only 4 melee hits bring it back.
@@ -133,14 +125,14 @@ It never recharges with time.
 ### Special, level 10: Reckoning
 
 A sweep all around you, 130 units wide, after a wind-up of 0.45 s in which you can still walk slowly.
-It deals three finishers' worth of damage, and **double to anything reeling**.
+It deals three finishers' worth of damage, and **double to anything stunned**.
 It needs a full bar of 100 Resolve:
 
 | Deed | Resolve |
 |---|---|
 | Deflect | 15 |
 | Perfect dodge | 10 |
-| Kill something reeling | 8 |
+| Kill something stunned | 8 |
 | Finisher that hits | 6 |
 | Hit from behind | 5 |
 | Being hit | -20 |
@@ -152,11 +144,11 @@ Being hit during the wind-up cancels it and costs half the bar.
 
 | Ability | Combines with |
 |---|---|
-| **Slash** | **Deflect** and the **hook** leave enemies reeling, which is time for a whole combo. Slash hits recharge the **hook**. Finishers fill **Reckoning**. |
-| **Deflect** | Sets up **Vault**: a Plunge on the reeling attacker resets the cooldown. Sets up **Reckoning**: double damage. Sets up the **hook** on heavy enemies, since the pull always works on an ogre that reels. |
+| **Slash** | **Deflect** and the **hook** stun enemies, which is time for a whole combo. Slash hits recharge the **hook**. Finishers fill **Reckoning**. |
+| **Deflect** | Sets up **Vault**: a Plunge on the stunned attacker resets the cooldown. Sets up **Reckoning**: double damage. Sets up the **hook** on heavy enemies, since the pull always works on a stunned ogre. |
 | **Vault** | Lands behind enemies for **slashes** from behind. Pressing **Reckoning** in the air makes the landing the sweep, without its wind-up. Reaches what the **hook** has stuck in. |
-| **Hook** | Gathers a scattered pack for **Reckoning**. Brings a goblin next to you, reeling, for a **slash** combo or a **Plunge**. Pulls a straggler out of a group. |
-| **Reckoning** | Cashes in everything that **Deflect** and the **hook** left reeling. Every kill with it gives a **hook** charge back, which starts the next round. |
+| **Hook** | Gathers a scattered pack for **Reckoning**. Brings a goblin next to you, stunned, for a **slash** combo or a **Plunge**. Pulls a straggler out of a group. |
+| **Reckoning** | Cashes in everything that **Deflect** and the **hook** stunned. Every kill with it gives a **hook** charge back, which starts the next round. |
 
 ### Why none can be repeated safely
 
@@ -217,7 +209,7 @@ A specialized item used in the wrong way is allowed to be worse, and that is its
 | Uncommon | 2-5 | |
 | Rare | 3-6 | **Ledger:** a deflect stores the damage of that attack. The next finisher within 4 s deals it on top, up to 25. |
 | Epic | 4-8 | |
-| Legendary | 5-10 | **Paid in full:** deflecting again while something is stored releases it at once, to everything around you, and leaves it reeling. |
+| Legendary | 5-10 | **Paid in full:** deflecting again while something is stored releases it at once, to everything around you, and stuns it. |
 
 **5. Long Chain** (legendary only) - built for nothing but the hook
 
@@ -229,51 +221,54 @@ The hook still recharges only with melee hits, so it can't be used from afar.
 
 ### Armor
 
+Armor decides how much health you have as well as how much a hit takes from it.
+Health grows with rarity, so an upgrade is always felt.
+
 **1. Chainmail** (common to legendary) - the all-rounder, yours from the start
 
-| Rarity | Less damage | |
-|---|---|---|
-| Common | 10-12% | |
-| Uncommon | 13-15% | |
-| Rare | 16-18% | **Strike back:** for 2 s after being hit, your hits win back up to 40% of what you lost. |
-| Epic | 21-23% | |
-| Legendary | 25-27% | **Get even:** abilities win health back too, and winning back all of it refills your stamina. |
+| Rarity | Health | Less damage | |
+|---|---|---|---|
+| Common | 100 | 10-12% | |
+| Uncommon | 110 | 13-15% | |
+| Rare | 120 | 16-18% | **Strike back:** for 2 s after being hit, your hits win back up to 40% of what you lost. |
+| Epic | 135 | 21-23% | |
+| Legendary | 150 | 25-27% | **Get even:** abilities win health back too, and winning back all of it refills your stamina. |
 
 **2. Town Guard Plate** (uncommon to legendary) - paladin
 
-| Rarity | Less damage | |
-|---|---|---|
-| Uncommon | 17-19% | Dashes cost 5 more stamina. |
-| Rare | 20-22% | **Full guard:** Deflect works in every direction, and stops every attack that lands in its window. |
-| Epic | 26-28% | |
-| Legendary | 30-32% | **Wall of iron:** after three deflects within 6 s, the next one leaves everything near you reeling. |
+| Rarity | Health | Less damage | |
+|---|---|---|---|
+| Uncommon | 120 | 17-19% | Dashes cost 5 more stamina. |
+| Rare | 130 | 20-22% | **Full guard:** Deflect works in every direction, and stops every attack that lands in its window. |
+| Epic | 145 | 26-28% | |
+| Legendary | 160 | 30-32% | **Wall of iron:** after three deflects within 6 s, the next one stuns everything near you. |
 
 **3. Runner's Leathers** (common to legendary) - duelist
 
-| Rarity | Less damage | |
-|---|---|---|
-| Common | 4-6% | Dashes cost 4 less stamina. |
-| Uncommon | 6-8% | |
-| Rare | 8-10% | **Left behind:** a perfect dodge leaves an afterimage that enemies attack for 1 s. |
-| Epic | 11-13% | |
-| Legendary | 13-15% | **Second wind:** a perfect dodge makes the next Vault within 3 s free and ready. |
+| Rarity | Health | Less damage | |
+|---|---|---|---|
+| Common | 85 | 4-6% | Dashes cost 4 less stamina. |
+| Uncommon | 90 | 6-8% | |
+| Rare | 95 | 8-10% | **Left behind:** a perfect dodge leaves an afterimage that enemies attack for 1 s. |
+| Epic | 105 | 11-13% | |
+| Legendary | 115 | 13-15% | **Second wind:** a perfect dodge makes the next Vault within 3 s free and ready. |
 
 **4. Butcher's Straps** (rare to legendary) - berserker
 
-| Rarity | Less damage | |
-|---|---|---|
-| Rare | none | **Open wounds:** health lost in the last 5 s becomes damage on your next finisher that hits, one for one. |
-| Epic | 5-7% | |
-| Legendary | 8-10% | **Bloodburst:** with 40 or more stored, that finisher hits all around you and leaves everything reeling. |
+| Rarity | Health | Less damage | |
+|---|---|---|---|
+| Rare | 140 | none | **Open wounds:** health lost in the last 5 s becomes damage on your next finisher that hits, one for one. |
+| Epic | 155 | 5-7% | |
+| Legendary | 170 | 8-10% | **Bloodburst:** with 40 or more stored, that finisher hits all around you and stuns everything. |
 
 **5. Smith's Apron** (uncommon to legendary) - for those who fight in the fire
 
-| Rarity | Less damage | |
-|---|---|---|
-| Uncommon | 9-11% | Fire hurts you half as much. |
-| Rare | 12-14% | **Quench:** crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire. |
-| Epic | 16-18% | |
-| Legendary | 19-21% | **Forge:** a Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword. |
+| Rarity | Health | Less damage | |
+|---|---|---|---|
+| Uncommon | 105 | 9-11% | Fire hurts you half as much. |
+| Rare | 115 | 12-14% | **Quench:** crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire. |
+| Epic | 130 | 16-18% | |
+| Legendary | 145 | 19-21% | **Forge:** a Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword. |
 
 The legendary effect brings its own fire, so the apron also works in worlds without any.
 
@@ -294,7 +289,7 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Rarity | | |
 |---|---|---|
 | Uncommon | Reach +15% | |
-| Rare | | **Bowling:** whoever is being pulled knocks over those in the way, and they reel. |
+| Rare | | **Bowling:** whoever is being pulled knocks over those in the way, which stuns them. |
 | Epic | Reach +30%, recharges after 3 hits | |
 | Legendary | | **Reel in:** a pull that makes a heavy enemy stumble carries you to him, straight into a Plunge. |
 
@@ -362,6 +357,8 @@ Dying keeps the orbs and the meters.
 
 A point opens a node next to one that is already open, beginning at **First Step**.
 Points can be moved freely outside a run.
+It looks like the skills page of Questline: the same round nodes, lights and lines.
+The number in the middle of each node is replaced by a small picture, and all 20 are different.
 First Step sits in the middle of the other four general nodes, and the divisions grow outward from those.
 They also touch at their far ends, so a warrior can cross from one to the next without going back.
 
@@ -393,7 +390,7 @@ The dotted lines are the two other crossings: P4 to B2, and D2 to B4.
 |---|---|---|
 | G1 | **First Step** | A slash pressed during a dash comes out as a dash cut: a wide backhand at the end of the dash. It counts as the second slash of a combo. |
 | G2 | **Read the Swing** | A perfect dodge gives its stamina back. |
-| G3 | **Into the Wall** | Finishers push twice as far. Whoever hits a wall or another enemy reels. |
+| G3 | **Into the Wall** | Finishers push twice as far. Whoever hits a wall or another enemy is stunned. |
 | G4 | **Field Drinker** | A dash can break off a drink and keeps what was already drunk. Killing something while you drink finishes it at once. |
 | G5 | **Quiet Work** | Your first hit on someone who hasn't noticed you counts as a finisher from behind. If it kills, nobody hears it. |
 
@@ -414,8 +411,8 @@ The dotted lines are the two other crossings: P4 to B2, and D2 to B4.
 | B1 | **Overreach** | A fourth slash after the finisher: huge, twice the stamina, and no dash gets you out of it. |
 | B2 | **Through the Pain** | Being hit in a slash's wind-up no longer stops it, but that hit hurts 25% more. |
 | B3 | **Rampage** | For 4 s after a kill, your next slash is a finisher. A kill with it starts the time again. |
-| B4 | **Blood Price** | Without stamina, slashes and dashes cost 4 health each instead of leaving you winded. It can't kill you. |
-| B5 | **Last Third** | Below 35% health, a finisher kills any reeling goblet or goblin outright and gives 6 health back. Flasks no longer lift you above 35%. |
+| B4 | **Blood Price** | Without stamina, slashes and dashes cost 4 health each. It can't kill you. |
+| B5 | **Last Third** | Below 35% health, a finisher kills any stunned goblet or goblin outright and gives 6 health back. Flasks no longer lift you above 35%. |
 
 ### Duelist
 
@@ -423,7 +420,7 @@ The dotted lines are the two other crossings: P4 to B2, and D2 to B4.
 |---|---|---|
 | D1 | **Behind You** | For 1 s after a perfect dodge, your slashes on that attacker count as from behind. |
 | D2 | **Double Step** | A second dash right as the first ends costs half and goes twice as far. Pressed too early, it costs double. |
-| D3 | **Heel Turn** | You turn around as you vault over someone. The first slash after landing leaves it reeling if it hits its back. |
+| D3 | **Heel Turn** | You turn around as you vault over someone. The first slash after landing stuns it if it hits its back. |
 | D4 | **Meet Halfway** | Vault toward someone the hook is pulling, and you meet in the air. The Plunge from there hits twice as wide. |
 | D5 | **Untouched** | After 3 kills without being hit, your dash cuts whatever it passes. One hit ends it. |
 
@@ -483,11 +480,11 @@ Its edge on the ground is exactly where it starts to hurt.
 
 | | Goblet | Goblin | Ogre |
 |---|---|---|---|
-| Looks | radius 9, light green, a bent knife | radius 14, dark green, leather texture, a cleaver | radius 34, grey-brown, scrap plates, a tree trunk |
+| Looks | a small lime dot (radius 7.5) with a short line | a green dot (radius 11) with a longer line | a large amber dot (radius 24) with a thick line |
 | Health | 4 | 22 | 86 |
 | Starting gear kills it in | 1-2 slashes | 4-6 slashes | usually 15-19 slashes |
-| Speed | 215 | 165 | 90 |
-| Attack | 7, a quick stab after a hop back (0.35 s) | 15, a wide cleave (0.50 s), and a lunge from further away (0.60 s) | 52, a slam with both arms (1.0 s), and a push for 12 against hugging (0.45 s) |
+| Speed | 240 | 192 | 102 |
+| Attack | 12, a quick stab after a hop back (0.35 s) | 15, a wide cleave (0.50 s), and a lunge from further away (0.60 s) | 52, a slam with both arms (1.0 s), and a push for 12 against hugging (0.45 s) |
 | XP | 2 | 8 | 30 |
 | Behavior | Circles, looks for your back, flees for a moment when alone | Walks straight at you and overshoots its lunge, which leaves it open for 0.7 s | Slow to turn, stands still for 1.2 s after a slam |
 
@@ -566,15 +563,19 @@ Then the island returns with the world marked as complete, and its houses no lon
 - **Island:** drawn in the cut-paper style of the home (`docs/art-style.md`), with moving fire, smoke and small goblins.
 - **ENTER** uses the dot letters of `Title.svelte` in Steel: carved sockets whose lights come on when you hover over it or press Enter.
   The letters N and R are new and follow the same 5 by 7 grid.
-- **Bars:** health, stamina and Resolve sit at the lower left as rows of small lights, like those on the cards.
+- **Bars:** health, stamina and Resolve are rows of small lights at the top, in the middle, without a panel around them.
   Abilities and flasks are next to them.
   Nothing covers the middle.
-- **Colors:** the ground is the grey of the app and the fire is its ember color.
+- **The look of the game itself** is analog, as if it were one more instrument in the app's panel: black glass, and lamps that glow behind it.
+  The ground is only black, everybody is a plain glowing dot with a thin line of light for a weapon, and walls are rows of lamps that are off.
+  Fast movement leaves some light behind, like on an old screen.
+  This counts for the village and the dungeon, but not for menus, the island and other screens.
+- **Colors:** kinds of enemies differ by color and size.
   Bright red is only ever used for an attack that is about to land.
-- **The warrior** is a white circle, and every sword and armor has its own look on him.
-  The rarity shows in the color of its trim.
-- **Sound** is made in code, so there are no files to load: a layer for the swing, one for the material and one for the weight.
-  Options have a slider each for everything, effects and surroundings.
+- **The warrior** is a white dot.
+  Swords differ by the length and color of their line, and the armor only shows in the menu.
+- **There is no audio.**
+  Everything that a sound would tell is shown instead: every attack has its tell on the ground and in the body, and enemies that notice something get a mark over their head.
 - **Options** also hold the keys, the strength of the shake, and the developer toggle.
   The toggle plays on a **separate save**, so testing can't touch your real one.
 
@@ -622,7 +623,7 @@ frontend/src/dungeon/
   tuning.ts        every number, in one file
   data/            worlds, rooms, enemies, items, abilities, nodes, classes
   rules/           movement, combat, enemy behavior, map building, progress
-  draw/            the scene, effects, sound
+  draw/            the scene and its effects
   screens/         selector, menu, tree, options
 ```
 
@@ -636,6 +637,7 @@ frontend/src/dungeon/
 ### Keys
 
 The app isn't a normal browser, and Ctrl+W doesn't close anything in it, so **Ctrl can stay as sneak**.
+`F` interacts with things: the grate, doors, and whatever later worlds bring.
 Three things need care:
 
 - The app's own shortcuts (`Ctrl+R` opens the rewards, and so on) are off during a run.
@@ -664,4 +666,5 @@ The app never installs an update while a run is going on.
 ## 11. What you get to review next
 
 **Phase 2** is one plain room with movement, stamina, dash, slash, and one goblet, goblin and ogre.
-It runs in a test copy of the app, with keys to place enemies, to slow time down, and to show the real hitboxes.
+It has keys to place enemies, to slow time down, and to show the real hitboxes.
+**Phase 3** is the whole dungeon: the map, enemy groups, fire, the king, death and victory.

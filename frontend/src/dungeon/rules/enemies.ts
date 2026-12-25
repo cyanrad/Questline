@@ -1,0 +1,377 @@
+import { ENEMY, type EnemyKind } from '../data/enemies.ts';
+import { GROUP, NOISE, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
+import { TAU, angleTo, approach, clear, distance, inSlice, rad, turnBy, turnTo, type Vec } from './geometry.ts';
+import { fadeThrust, hurtPlayer, push, type Part } from './player.ts';
+import type { World } from './world.ts';
+
+export interface Enemy {
+  id: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+  px: number;
+  py: number;
+  radius: number;
+  velocity: Vec;
+  thrust: Vec;
+  angle: number;
+  health: number;
+  /** What it knows: nothing, that something is there, where the player is, that it has lost it. */
+  mood: 'calm' | 'wary' | 'hunting' | 'searching';
+  /** From 0 to 1, how sure it is that somebody is there. */
+  doubt: number;
+  act: 'free' | 'attack' | 'flinch' | 'hop';
+  part: Part;
+  t: number;
+  attack: Attack;
+  /** Whether the blow has landed, or was dodged. */
+  landed: boolean;
+  /** Seconds that it can't act. */
+  flinch: number;
+  /** Seconds in which a slash can't throw it off again. */
+  steady: number;
+  /** It may attack now, as far as the group is concerned, and has waited this long to. */
+  turn: boolean;
+  waited: number;
+  rest: number;
+  /** Where it last saw or heard the player, and how long ago. */
+  known: Vec;
+  unseen: number;
+  /** How long the player has stood right next to it. */
+  hugged: number;
+  /** Runs away for this long. Everybody does it once at most. */
+  flee: number;
+  /** Seconds until it can jump back from a slash again. */
+  hopRest: number;
+  fled: boolean;
+  home: Vec & { angle: number };
+  /** Makes each one circle and look around a little differently. */
+  quirk: number;
+}
+
+export interface Blow {
+  damage: number;
+  angle: number;
+  push: number;
+  finisher: boolean;
+  behind: boolean;
+}
+
+export function newEnemy(id: number, kind: EnemyKind, x: number, y: number, angle: number, random: () => number): Enemy {
+  const data = ENEMY[kind];
+  return {
+    id, kind, x, y, px: x, py: y, radius: data.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle, health: data.health,
+    mood: 'calm', doubt: 0, act: 'free', part: 'windup', t: 0, attack: data.attacks[0], landed: false, flinch: 0, steady: 0, turn: false, waited: 0,
+    rest: 0.1 + random() * 0.4, known: { x, y }, unseen: 0, hugged: 0, flee: 0, hopRest: 0, fled: false, home: { x, y, angle }, quirk: random(),
+  };
+}
+
+export function stepEnemies(w: World): void {
+  for (const e of w.enemies) sense(w, e);
+  giveTurns(w);
+  for (const e of w.enemies) {
+    e.t += STEP;
+    fadeThrust(e);
+    e.rest = Math.max(0, e.rest - STEP);
+    e.steady = Math.max(0, e.steady - STEP);
+    e.hopRest = Math.max(0, e.hopRest - STEP);
+    hopBack(w, e);
+    if (e.act === 'attack') fight(w, e);
+    else if (e.act === 'flinch') {
+      approach(e.velocity, 0, 0, 2500 * STEP);
+      if (e.t >= e.flinch) e.act = 'free';
+    } else if (e.act === 'hop') {
+      if (e.t >= ENEMY[e.kind].hop!.time) e.act = 'free';
+    } else if (e.mood === 'hunting') hunt(w, e);
+    else wander(w, e);
+    e.x += (e.velocity.x + e.thrust.x) * STEP;
+    e.y += (e.velocity.y + e.thrust.y) * STEP;
+  }
+}
+
+// What they notice
+
+function sense(w: World, e: Enemy): void {
+  const p = w.player;
+  const d = distance(e, p);
+  const open = clear(e, p, w.room.walls);
+  const hunting = e.mood === 'hunting';
+  // Whoever is already after the player looks all around.
+  const sees = p.act !== 'dead' && open && d < SENSES.sight * (hunting ? 1.5 : 1) && (hunting || Math.abs(turnTo(e.angle, angleTo(e, p))) < rad(SENSES.cone) / 2);
+  const hears = p.act !== 'dead' && p.noise * (open ? 1 : NOISE.throughWalls) >= d - e.radius;
+  if (sees || hears) {
+    e.known = { x: p.x, y: p.y };
+    e.unseen = 0;
+  } else {
+    e.unseen += STEP;
+  }
+  if (hunting) {
+    if (p.act === 'dead') calmDown(e);
+    else if (e.unseen > SENSES.lose) {
+      e.mood = 'searching';
+      e.turn = false;
+      e.t = 0;
+    }
+    return;
+  }
+  if (sees) e.doubt += STEP / (SENSES.near + (SENSES.far - SENSES.near) * (d / SENSES.sight));
+  else if (hears) e.doubt += STEP / SENSES.heard;
+  else e.doubt = Math.max(0, e.doubt - STEP / SENSES.calm);
+  if (e.doubt >= 1) notice(w, e);
+  else if (e.doubt > 0.15 && e.mood === 'calm') {
+    e.mood = 'wary';
+    w.tell({ type: 'suspect', id: e.id, kind: e.kind, x: e.x, y: e.y });
+  } else if (e.doubt === 0 && e.mood === 'wary') e.mood = 'calm';
+}
+
+function notice(w: World, e: Enemy): void {
+  if (e.mood === 'hunting') return;
+  e.mood = 'hunting';
+  e.doubt = 1;
+  e.unseen = 0;
+  e.known = { x: w.player.x, y: w.player.y };
+  w.tell({ type: 'notice', id: e.id, kind: e.kind, x: e.x, y: e.y });
+  for (const other of w.enemies) if (other !== e && distance(e, other) < SENSES.call) notice(w, other);
+}
+
+function calmDown(e: Enemy): void {
+  e.mood = 'calm';
+  e.doubt = 0;
+  e.turn = false;
+}
+
+// Moving
+
+/** Walks toward a point, around the corner of a wall if one is in between. */
+function go(w: World, e: Enemy, to: Vec, speed: number): void {
+  let target = to;
+  const room = e.radius + 2;
+  if (!clear(e, to, w.room.walls, room)) {
+    let best = Infinity;
+    for (const wall of w.room.walls) {
+      const gap = room + 3;
+      for (const corner of [
+        { x: wall.x - gap, y: wall.y - gap }, { x: wall.x + wall.w + gap, y: wall.y - gap },
+        { x: wall.x - gap, y: wall.y + wall.h + gap }, { x: wall.x + wall.w + gap, y: wall.y + wall.h + gap },
+      ]) {
+        const far = distance(e, corner) + distance(corner, to);
+        if (far < best && distance(e, corner) > 6 && clear(e, corner, w.room.walls, room)) [best, target] = [far, corner];
+      }
+    }
+  }
+  const d = distance(e, target);
+  const pace = Math.min(speed, d * 8);
+  approach(e.velocity, ((target.x - e.x) / (d || 1)) * pace, ((target.y - e.y) / (d || 1)) * pace, ENEMY[e.kind].speed * 9 * STEP);
+}
+
+const face = (e: Enemy, angle: number, part = 1): void => {
+  e.angle = turnBy(e.angle, angle, rad(ENEMY[e.kind].turn) * part * STEP);
+};
+
+/** Without the player: looks around, looks closer, searches where it last was, and goes back. */
+function wander(w: World, e: Enemy): void {
+  const { speed } = ENEMY[e.kind];
+  if (e.mood === 'wary') {
+    approach(e.velocity, 0, 0, speed * 9 * STEP);
+    face(e, angleTo(e, e.known), 0.6);
+    return;
+  }
+  if (e.mood === 'searching') {
+    if (distance(e, e.known) > 24 && e.t < 5) {
+      go(w, e, e.known, speed * 0.6);
+      face(e, Math.atan2(e.velocity.y, e.velocity.x));
+    } else {
+      approach(e.velocity, 0, 0, speed * 9 * STEP);
+      face(e, e.angle + Math.sin(w.time * 2 + e.quirk * TAU) * 2, 0.4);
+      if (e.t > 7) calmDown(e);
+    }
+    return;
+  }
+  if (distance(e, e.home) > 12) {
+    go(w, e, e.home, speed * 0.5);
+    face(e, Math.atan2(e.velocity.y, e.velocity.x));
+  } else {
+    approach(e.velocity, 0, 0, speed * 9 * STEP);
+    face(e, e.home.angle + Math.sin(w.time * 0.7 + e.quirk * TAU) * 0.6, 0.25);
+  }
+}
+
+/** After the player: waits around it for a turn, or gets into position and attacks. */
+function hunt(w: World, e: Enemy): void {
+  const p = w.player;
+  const data = ENEMY[e.kind];
+  const d = distance(e, p);
+  e.hugged = d < e.radius + p.radius + 16 ? e.hugged + STEP : Math.max(0, e.hugged - 2 * STEP);
+  if (e.flee > 0) {
+    e.flee -= STEP;
+    const away = angleTo(p, e);
+    go(w, e, { x: e.x + Math.cos(away) * 90, y: e.y + Math.sin(away) * 90 }, data.speed);
+    face(e, away);
+    return;
+  }
+  if (e.unseen > 0.4) {
+    go(w, e, e.known, data.speed);
+    if (e.velocity.x || e.velocity.y) face(e, Math.atan2(e.velocity.y, e.velocity.x));
+    return;
+  }
+  face(e, angleTo(e, p));
+  if (!e.turn) {
+    e.waited += STEP;
+    surround(w, e, d);
+    return;
+  }
+  e.waited += STEP;
+  if (e.waited > GROUP.patience) {
+    e.turn = false;
+    e.waited = 0;
+    e.rest = 0.3;
+    return;
+  }
+  const attack = data.attacks.find((a) => a.hugged && e.hugged >= a.hugged) ?? e.attack;
+  const inReach = d <= attack.to && d >= attack.from;
+  const aims = Math.abs(turnTo(e.angle, angleTo(e, p))) < 0.35 || !!attack.hugged;
+  if (inReach && aims && clear(e, p, w.room.walls) && w.time - w.lastAttack >= GROUP.apart) begin(w, e, attack);
+  else if (d < attack.from) go(w, e, { x: e.x * 2 - p.x, y: e.y * 2 - p.y }, data.speed * 0.8);
+  else if (d > attack.to * 0.92) go(w, e, p, data.speed);
+  else approach(e.velocity, 0, 0, data.speed * 9 * STEP);
+}
+
+/** Keeps its distance and moves to where nobody else is, so a group closes in from all sides. */
+function surround(w: World, e: Enemy, d: number): void {
+  const p = w.player;
+  const data = ENEMY[e.kind];
+  const at = angleTo(p, e);
+  // Everybody circles a little by themselves, one way or the other.
+  let around = (e.quirk < 0.5 ? -1 : 1) * 0.2;
+  for (const other of w.enemies) {
+    if (other === e || other.mood !== 'hunting' || distance(other, p) > GROUP.range) continue;
+    const gap = turnTo(angleTo(p, other), at);
+    if (Math.abs(gap) < 2) around += Math.sign(gap || e.quirk - 0.5) * (1 - Math.abs(gap) / 2) * 1.5;
+  }
+  const outward = Math.max(-1, Math.min(1, (data.hold - d) / 30));
+  around = Math.max(-1, Math.min(1, around)) * (1 - Math.abs(outward) * 0.5);
+  const length = Math.hypot(outward, around) || 1;
+  const reach = 60 / length;
+  const to = { x: e.x + (Math.cos(at) * outward - Math.sin(at) * around) * reach, y: e.y + (Math.sin(at) * outward + Math.cos(at) * around) * reach };
+  // Backing off from someone who comes closer is quicker than circling, so they have to be cornered or baited.
+  go(w, e, to, data.speed * (d > data.hold + 60 ? 1 : d < data.hold - 25 ? data.shy : 0.7 * Math.min(1, length)));
+}
+
+/** The quick ones jump out of a slash that comes from the front. After their own attack they can't. */
+function hopBack(w: World, e: Enemy): void {
+  const p = w.player;
+  const { hop } = ENEMY[e.kind];
+  if (!hop || e.hopRest || e.mood !== 'hunting' || e.act !== 'free' || p.act !== 'slash' || p.part !== 'windup' || p.t > STEP * 1.5) return;
+  const away = angleTo(p, e);
+  if (distance(e, p) > 100 || Math.abs(turnTo(p.angle, away)) > 1) return;
+  // One roll for each slash, whether it jumps or not.
+  if (w.random() >= hop.chance) return;
+  e.act = 'hop';
+  e.t = 0;
+  e.turn = false;
+  e.hopRest = hop.again;
+  e.velocity = { x: (Math.cos(away) * hop.far) / hop.time, y: (Math.sin(away) * hop.far) / hop.time };
+}
+
+// Attacking
+
+/** Lets some of them attack. All attacks at one moment share a budget, so that a fight stays readable. */
+function giveTurns(w: World): void {
+  let used = 0;
+  for (const e of w.enemies) if (e.turn) used += ENEMY[e.kind].cost;
+  const p = w.player;
+  if (p.act === 'dead') return;
+  const keen = (e: Enemy): number => {
+    const fromBehind = ENEMY[e.kind].sneaky && Math.abs(turnTo(p.angle, angleTo(p, e))) > 1.7 ? 0.8 : 0;
+    return e.waited + fromBehind - distance(e, p) / GROUP.range;
+  };
+  const ready = w.enemies
+    .filter((e) => e.mood === 'hunting' && e.act === 'free' && !e.turn && !e.rest && e.flee <= 0 && e.unseen < 0.2 && distance(e, p) < ENEMY[e.kind].hold + 60)
+    .sort((a, b) => keen(b) - keen(a));
+  for (const e of ready) {
+    // Nobody jumps the line, or the big ones would never get their turn.
+    if (used + ENEMY[e.kind].cost > GROUP.budget) return;
+    used += ENEMY[e.kind].cost;
+    e.turn = true;
+    e.waited = 0;
+    const choices = ENEMY[e.kind].attacks.filter((a) => !a.hugged);
+    e.attack = distance(e, p) > 90 ? choices[Math.floor(w.random() * choices.length)] : choices[0];
+  }
+}
+
+function begin(w: World, e: Enemy, attack: Attack): void {
+  e.act = 'attack';
+  e.attack = attack;
+  e.part = 'windup';
+  e.t = 0;
+  e.landed = false;
+  e.hugged = 0;
+  w.lastAttack = w.time;
+  w.tell({ type: 'tell', kind: e.kind, attack: attack.name, time: attack.windup, x: e.x, y: e.y });
+}
+
+/** Until this part of the wind-up it still follows the player. After that, stepping aside is safe. */
+export const AIMS_UNTIL = 0.6;
+
+function fight(w: World, e: Enemy): void {
+  const p = w.player;
+  const a = e.attack;
+  e.velocity.x = e.velocity.y = 0;
+  const walk = (speed: number): void => {
+    e.velocity.x = Math.cos(e.angle) * speed;
+    e.velocity.y = Math.sin(e.angle) * speed;
+  };
+  if (e.part === 'windup') {
+    if (e.t < a.windup * AIMS_UNTIL) face(e, angleTo(e, p), 0.6);
+    if (a.back && e.t < a.windup * 0.5) walk(-a.back / (a.windup * 0.5));
+    if (e.t < a.windup) return;
+    e.part = 'active';
+    e.t = 0;
+    w.tell({ type: 'strike', kind: e.kind, attack: a.name, time: a.active, x: e.x, y: e.y });
+  } else if (e.part === 'active') {
+    if (a.leap) walk(a.leap / a.active);
+    if (!e.landed && reaches(e, a, p) && clear(e, p, w.room.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push);
+    if (e.t < a.active) return;
+    e.part = 'recovery';
+    e.t = 0;
+    e.turn = false;
+    const [least, most] = ENEMY[e.kind].rest;
+    e.rest = a.recovery + least + w.random() * (most - least);
+  } else if (e.t >= a.recovery) e.act = 'free';
+}
+
+function reaches(e: Enemy, a: Attack, c: Vec & { radius: number }): boolean {
+  if ('arc' in a.shape) return inSlice(e, e.angle, -rad(a.shape.arc) / 2, rad(a.shape.arc) / 2, a.shape.reach, c);
+  const { ahead, radius } = a.shape;
+  return distance({ x: e.x + Math.cos(e.angle) * ahead, y: e.y + Math.sin(e.angle) * ahead }, c) < radius + c.radius;
+}
+
+/** Tells whether it died. */
+export function hitEnemy(w: World, e: Enemy, blow: Blow): boolean {
+  const data = ENEMY[e.kind];
+  e.health -= blow.damage;
+  const dead = e.health <= 0;
+  w.tell({ type: dead ? 'die' : 'hit', id: e.id, kind: e.kind, x: e.x, y: e.y, angle: blow.angle, finisher: blow.finisher, behind: blow.behind });
+  if (dead) {
+    w.enemies = w.enemies.filter((other) => other !== e);
+    for (const other of w.enemies) if (distance(e, other) < SENSES.call) notice(w, other);
+    // The last of a group loses heart for a moment.
+    const left = w.enemies.filter((other) => other.kind === e.kind && distance(e, other) < GROUP.range);
+    if (data.sneaky && left.length === 1 && !left[0].fled) [left[0].flee, left[0].fled] = [1.2, true];
+    return true;
+  }
+  notice(w, e);
+  push(e, blow.angle, blow.push * data.light);
+  // Nobody stops in the middle of a blow, and the stubborn ones not even before it.
+  const past = e.steady > 0 || (e.act === 'attack' && (e.part === 'active' || (data.stubborn && e.part === 'windup')));
+  const flinch = blow.finisher ? data.flinch.finisher : past ? 0 : data.flinch.slash;
+  if (flinch) {
+    e.act = 'flinch';
+    e.flinch = flinch;
+    e.steady = flinch + STEADY;
+    e.t = 0;
+    e.turn = false;
+    e.rest = Math.max(e.rest, flinch);
+  }
+  return false;
+}
