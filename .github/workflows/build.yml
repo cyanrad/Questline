@@ -158,8 +158,9 @@ jobs:
     runs-on: ubuntu-latest
     env:
       # The tools of Wails are built without its window for Linux, which would need libraries that aren't here, and
-      # look at the app as it is on Android.
+      # look at the app as it is on Android. Only for arm64 can Go do that without a C compiler.
       GOOS: android
+      GOARCH: arm64
       CGO_ENABLED: '0'
     steps:
       - uses: actions/checkout@v7
@@ -179,7 +180,7 @@ jobs:
       - name: Install Wails
         run: |
           version=$(sed -n 's/^\s*github\.com\/wailsapp\/wails\/v3 \(v\S*\).*/\1/p' go.mod)
-          GOOS=linux go install "github.com/wailsapp/wails/v3/cmd/wails3@${version:?}"
+          GOOS= GOARCH= go install "github.com/wailsapp/wails/v3/cmd/wails3@${version:?}"
           echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
 
       - name: Look for painted pictures
