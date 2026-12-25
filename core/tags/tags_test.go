@@ -70,7 +70,7 @@ func TestTree(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(list) != 2 || list[1].X != 300 || list[1].Level != 1 || list[1].Into != 45_000 || list[1].Next != 210_000 || list[0].Into != 75_000 {
+	if len(list) != 2 || list[1].X != 300 || list[1].Level != 2 || list[1].Into != 30_000 || list[1].Next != 120_000 || list[0].Into != 75_000 {
 		t.Errorf("listed %+v", list)
 	}
 }
@@ -171,7 +171,7 @@ func TestDetail(t *testing.T) {
 	if d.XP != 110_000 || d.Direct != 100_000 || len(d.Tasks) != 2 || d.Tasks[0].XP != 10_000 {
 		t.Errorf("got %+v", d)
 	}
-	want := []Branch{{c.ID, "c", 0, 10_000}, {b.ID, "b", 0, 0}, {idle.ID, "idle", 0, 0}}
+	want := []Branch{{c.ID, "c", 1, 10_000}, {b.ID, "b", 0, 0}, {idle.ID, "idle", 0, 0}}
 	if !slices.Equal(d.Branches, want) {
 		t.Errorf("branches are %+v, want %+v", d.Branches, want)
 	}
@@ -196,7 +196,7 @@ func TestLevelsAreShownOnce(t *testing.T) {
 		}
 		return list[0].Gained
 	}
-	undo := earn(t, s, a, 1600) // Level 6.
+	undo := earn(t, s, a, 800) // Level 6.
 	if got := gained(); got != 6 {
 		t.Errorf("gained %d, want 6", got)
 	}
@@ -207,7 +207,7 @@ func TestLevelsAreShownOnce(t *testing.T) {
 		t.Errorf("gained %d after being seen", got)
 	}
 	undo()
-	earn(t, s, a, 200)
+	earn(t, s, a, 100)
 	if got := gained(); got != 1 {
 		t.Errorf("gained %d after losing everything and earning a level, want 1", got)
 	}

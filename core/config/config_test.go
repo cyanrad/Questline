@@ -42,7 +42,7 @@ func TestGems(t *testing.T) {
 }
 
 func TestLevels(t *testing.T) {
-	for n, want := range map[int]int64{1: 180, 2: 210, 3: 240, 10: 450} {
+	for n, want := range map[int]int64{1: 90, 2: 105, 3: 120, 10: 225} {
 		if got := LevelCost(n); got != want*XPScale {
 			t.Errorf("LevelCost(%d) = %d, want %d", n, got, want*XPScale)
 		}
@@ -51,12 +51,12 @@ func TestLevels(t *testing.T) {
 		xp   int64
 		want Progress
 	}{
-		{0, Progress{0, 0, 180_000}},
-		{179_999, Progress{0, 179_999, 180_000}},
-		{180_000, Progress{1, 0, 210_000}},
-		{389_999, Progress{1, 209_999, 210_000}},
-		{390_000, Progress{2, 0, 240_000}},
-		{-5, Progress{0, 0, 180_000}},
+		{0, Progress{0, 0, 90_000}},
+		{89_999, Progress{0, 89_999, 90_000}},
+		{90_000, Progress{1, 0, 105_000}},
+		{194_999, Progress{1, 104_999, 105_000}},
+		{195_000, Progress{2, 0, 120_000}},
+		{-5, Progress{0, 0, 90_000}},
 	} {
 		if got := LevelFor(c.xp); got != c.want {
 			t.Errorf("LevelFor(%d) = %+v, want %+v", c.xp, got, c.want)

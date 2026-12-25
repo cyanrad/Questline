@@ -22,8 +22,8 @@ const (
 	XPPerMinute = 1
 
 	// Level n costs LevelBaseXP + LevelStepXP * (n - 1) XP.
-	LevelBaseXP = 180
-	LevelStepXP = 30
+	LevelBaseXP = 90
+	LevelStepXP = 15
 
 	// Reaching level n earns PearlBase + floor(n / PearlLevelStep) pearls.
 	PearlBase      = 1

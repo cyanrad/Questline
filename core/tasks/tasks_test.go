@@ -181,8 +181,8 @@ func TestLeavingDoneReversesEverything(t *testing.T) {
 	f := setup(t)
 	task := f.create(input(5))
 	for range 3 {
-		f.move(task.ID, Done, minutes(400)) // 400 XP is level 2.
-		f.wantBalance(360, 2)
+		f.move(task.ID, Done, minutes(400)) // 400 XP is level 3.
+		f.wantBalance(360, 3)
 		f.move(task.ID, InProgress, nil)
 		f.wantBalance(0, 0)
 		f.wantXP(nil)
@@ -211,8 +211,8 @@ func TestLevelUpsAreAnnouncedForAncestorsToo(t *testing.T) {
 	f := setup(t)
 	task := f.create(input(2))
 	f.move(task.ID, Done, minutes(720)) // Tag 2 gets 540 XP, its parent 180.
-	f.wantBalance(648, 3)
-	want := []event.LevelUp{{TagID: 1, Name: "a", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 2, Pearls: 1}}
+	f.wantBalance(648, 5)
+	want := []event.LevelUp{{TagID: 1, Name: "a", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 1, Pearls: 1}, {TagID: 2, Name: "b", Level: 2, Pearls: 1}, {TagID: 2, Name: "b", Level: 3, Pearls: 1}, {TagID: 2, Name: "b", Level: 4, Pearls: 1}}
 	got := f.awards[0].LevelUps
 	if len(got) != len(want) {
 		t.Fatalf("got %+v, want %+v", got, want)
@@ -228,7 +228,7 @@ func TestCorrectingADoneTaskUpdatesItsReward(t *testing.T) {
 	f := setup(t)
 	task := f.create(input(5))
 	f.move(task.ID, Done, minutes(200))
-	f.wantBalance(180, 1)
+	f.wantBalance(180, 2)
 
 	task.Status, task.ActualMinutes = Done, minutes(60)
 	task = f.update(task)
@@ -286,7 +286,7 @@ func TestDeletingTakesBackEarnings(t *testing.T) {
 	kept, task := f.create(input()), f.create(input(5))
 	f.move(kept.ID, Done, minutes(60))
 	f.move(task.ID, Done, minutes(200))
-	f.wantBalance(54+180, 1)
+	f.wantBalance(54+180, 2)
 
 	if err := f.Delete(t.Context(), task.ID); err != nil {
 		t.Fatal(err)
@@ -402,7 +402,7 @@ func TestGainsAndPreview(t *testing.T) {
 	if big.XP != 720 || untagged.XP != 0 {
 		t.Errorf("XP estimates are %d and %d", big.XP, untagged.XP)
 	}
-	want := []ledger.Gain{{TagID: 2, Name: "b", Levels: 2}, {TagID: 1, Name: "a", Levels: 1}}
+	want := []ledger.Gain{{TagID: 2, Name: "b", Levels: 4}, {TagID: 1, Name: "a", Levels: 1}}
 	gains, err := f.Gains(t.Context())
 	if err != nil || len(gains) != 1 || !slices.Equal(gains[big.ID], want) {
 		t.Errorf("gains are %+v (%v), want %+v", gains, err, want)
