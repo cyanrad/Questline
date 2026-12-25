@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Saves keeps the dungeon game on this computer, which is played without the server.
@@ -16,6 +17,8 @@ type Saves struct {
 	mu     sync.Mutex
 	// backed are the slots of which there is a copy from before this start of the app.
 	backed map[string]bool
+	// playing says whether a run is going on, which would be lost if the app were restarted.
+	playing atomic.Bool
 }
 
 func NewSaves(folder string) *Saves { return &Saves{folder: folder, backed: map[string]bool{}} }
@@ -68,6 +71,12 @@ func (s *Saves) Write(slot, text string) error {
 	}
 	return replace(path, []byte(text))
 }
+
+// Playing notes whether a run is going on, even if it is paused.
+func (s *Saves) Playing(now bool) { s.playing.Store(now) }
+
+// InRun tells it to whoever wants to restart the app.
+func (s *Saves) InRun() bool { return s.playing.Load() }
 
 // Device is the name of this computer, to tell two of them apart.
 func (s *Saves) Device() string {

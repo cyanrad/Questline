@@ -5,28 +5,30 @@
   import { RARITY_TONES } from '../data/describe.ts';
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
-  import { KEY_NAMES } from '../data/keys.ts';
+  import { keyName } from '../data/keys.ts';
   import { ORB_KINDS, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
+  import { settings } from '../settings.svelte.js';
   import { LEVELS, SLOTS } from '../tuning.ts';
   import Gear from './Gear.svelte';
   import Glyph from './Glyph.svelte';
   import ItemIcon from './ItemIcon.svelte';
+  import Options from './Options.svelte';
   import OrbIcon from './OrbIcon.svelte';
   import RarityLights from './Rarity.svelte';
   import Splat from './Splat.svelte';
   import Tree from './Tree.svelte';
 
-  let { hero, running, onchange, onenter, onresume, onleave, extras }: {
+  let { hero, running, onchange, onresume, onleave, extras }: {
     hero: Hero;
     running: boolean;
     onchange: () => void;
-    onenter: () => void;
     onresume: () => void;
     onleave: () => void;
+    /** Options that only test builds have. */
     extras?: import('svelte').Snippet;
   } = $props();
 
-  let page = $state<'tree' | Slot>('tree');
+  let page = $state<'tree' | 'options' | Slot>('tree');
   const GEAR: [slot: Slot, name: string][] = [['sword', 'Weapon'], ['armor', 'Armor'], ['ring', 'Accessory']];
   const abilities = Object.entries(CLASSES.warrior.abilities) as [AbilitySlot, keyof typeof ABILITIES][];
   const next = $derived(needed(hero.level));
@@ -64,11 +66,17 @@
       </span>
     </div>
 
-    <button type="button" class={['tree', { on: page === 'tree', some: points }]} aria-pressed={page === 'tree'} onclick={() => (page = 'tree')}>
-      <svg viewBox="0 0 16 16"><path d="M6.3 3.5a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M8 5.2V8M8 8l-3.6 2.6M8 8l3.6 2.6M1.6 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M11 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0" /></svg>
-      Skill tree
-      {#if points}<b>{points}</b>{/if}
-    </button>
+    <div class="pages">
+      <button type="button" class={['tree', { on: page === 'tree', some: points }]} aria-pressed={page === 'tree'} onclick={() => (page = 'tree')}>
+        <svg viewBox="0 0 16 16"><path d="M6.3 3.5a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M8 5.2V8M8 8l-3.6 2.6M8 8l3.6 2.6M1.6 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0M11 12a1.7 1.7 0 1 0 3.4 0 1.7 1.7 0 1 0-3.4 0" /></svg>
+        Skill tree
+        {#if points}<b>{points}</b>{/if}
+      </button>
+      <button type="button" class={['tree', { on: page === 'options' }]} title="Options" aria-pressed={page === 'options'} onclick={() => (page = 'options')}>
+        <svg viewBox="0 0 16 16"><path d="M2 4.6h5.4M11.4 4.6H14M2 11.4h2.6M8.6 11.4H14M7.4 4.6a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4.6 11.4a2 2 0 1 0 4 0 2 2 0 1 0-4 0" /></svg>
+        <span>Options</span>
+      </button>
+    </div>
 
     <ul class="abilities">
       {#each abilities as [slot, id] (slot)}
@@ -76,7 +84,7 @@
         <li class={{ open }} title={ABILITIES[id].text}>
           <span class="round"><Glyph glyph={ABILITY_GLYPHS[id]} size={19} /></span>
           {ABILITIES[id].name}
-          <em>{open ? KEY_NAMES[slot] : `Level ${SLOTS[slot]}`}</em>
+          <em>{open ? keyName(settings.keys[slot]) : `Level ${SLOTS[slot]}`}</em>
         </li>
       {/each}
     </ul>
@@ -87,20 +95,19 @@
       {/each}
     </div>
 
-    <div class="go">
-      {@render extras?.()}
-      {#if running}
+    {#if running}
+      <div class="go">
         <button type="button" class="main" onclick={onresume} {@attach focus}>Resume</button>
         <button type="button" class="other" onclick={onleave}>Leave dungeon</button>
-      {:else}
-        <button type="button" class="main" onclick={onenter} {@attach focus}>Enter</button>
-      {/if}
-    </div>
+      </div>
+    {/if}
   </aside>
 
   <main>
     {#if page === 'tree'}
       <Tree {hero} locked={running} {onchange} />
+    {:else if page === 'options'}
+      <Options extras={running ? undefined : extras} />
     {:else}
       {#key page}<Gear {hero} slot={page} locked={running} {onchange} />{/key}
     {/if}
@@ -227,6 +234,11 @@
     width: 24px;
     height: 24px;
     stroke-width: 1;
+  }
+
+  .pages {
+    display: grid;
+    gap: 2px;
   }
 
   .tree {
@@ -427,6 +439,14 @@
       display: grid;
       grid-template: auto auto auto 1fr / 232px minmax(0, 1fr);
       gap: 9px 22px;
+    }
+
+    .pages {
+      grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .pages span {
+      display: none;
     }
 
     .abilities {

@@ -1,13 +1,40 @@
-import type { AbilitySlot } from './abilities.ts';
-
 export type Command = 'up' | 'down' | 'left' | 'right' | 'run' | 'dash' | 'sneak' | 'slash' | 'defend' | 'move' | 'ranged' | 'special' | 'heal' | 'interact';
 
 /** By where a key is, so that they are in the same place on every layout. The mouse counts its buttons. */
-export const KEYS: Record<string, Command> = {
-  KeyW: 'up', KeyS: 'down', KeyA: 'left', KeyD: 'right',
-  ShiftLeft: 'run', Space: 'dash', ControlLeft: 'sneak',
-  Mouse0: 'slash', Mouse2: 'defend', Mouse1: 'move', KeyQ: 'ranged', KeyE: 'special', KeyR: 'heal', KeyF: 'interact',
+export const DEFAULT_KEYS: Record<Command, string> = {
+  up: 'KeyW', left: 'KeyA', down: 'KeyS', right: 'KeyD',
+  run: 'ShiftLeft', dash: 'Space', sneak: 'ControlLeft',
+  slash: 'Mouse0', defend: 'Mouse2', move: 'Mouse1', ranged: 'KeyQ', special: 'KeyE', heal: 'KeyR', interact: 'KeyF',
+};
+export const COMMANDS = Object.keys(DEFAULT_KEYS) as Command[];
+export type Keys = Record<Command, string>;
+
+/** Escape and I are for the menu, and the others never arrive or belong to the system. */
+export const canBind = (code: string): boolean => /^(Mouse[0-4]|Key[A-HJ-Z]|Digit\d|Numpad\w+|Arrow\w+|(Shift|Control)(Left|Right)|Space|Tab|CapsLock|Enter|Backspace|Backquote|Minus|Equal|Bracket(Left|Right)|Backslash|Semicolon|Quote|Comma|Period|Slash|Intl\w+)$/.test(code);
+
+/** Gives a command another key. Whatever had that one gets the old one, so that nothing is ever without. */
+export function bind(keys: Keys, command: Command, code: string): Keys {
+  if (!canBind(code)) return keys;
+  const other = COMMANDS.find((c) => keys[c] === code);
+  return { ...keys, ...(other && { [other]: keys[command] }), [command]: code };
+}
+
+/** Reads what was stored, and falls back to the usual keys if something about it can't be right. */
+export function readKeys(raw: unknown): Keys {
+  const keys = { ...DEFAULT_KEYS };
+  if (raw && typeof raw === 'object') for (const c of COMMANDS) {
+    const code = (raw as Record<string, unknown>)[c];
+    if (typeof code === 'string' && canBind(code)) keys[c] = code;
+  }
+  return new Set(Object.values(keys)).size === COMMANDS.length ? keys : { ...DEFAULT_KEYS };
+}
+
+const NAMES: Record<string, string> = {
+  Mouse0: 'Left click', Mouse1: 'Middle click', Mouse2: 'Right click', Mouse3: 'Mouse back', Mouse4: 'Mouse forward',
+  ShiftLeft: 'Shift', ShiftRight: 'Right Shift', ControlLeft: 'Ctrl', ControlRight: 'Right Ctrl', CapsLock: 'Caps Lock',
+  Backquote: '`', Minus: '-', Equal: '=', BracketLeft: '[', BracketRight: ']', Backslash: '\\', Semicolon: ';', Quote: "'", Comma: ',', Period: '.', Slash: '/',
+  ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
 };
 
-/** What the keys of the abilities are called. */
-export const KEY_NAMES: Record<AbilitySlot, string> = { slash: 'Left click', defend: 'Right click', move: 'Middle click', ranged: 'Q', special: 'E' };
+/** What is written on a key. */
+export const keyName = (code: string): string => NAMES[code] ?? code.replace(/^(Key|Digit|Intl)/, '').replace(/^Numpad/, 'Num ');

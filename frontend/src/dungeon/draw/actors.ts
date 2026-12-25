@@ -30,7 +30,7 @@ export function allTextures(): Texture[] {
     once('timber weapon', paint.WEAPONS.timber),
     ...(Object.keys(SWORDS) as ItemId[]).map(swordTexture), ...(Object.keys(ARMORS) as ItemId[]).map(armorTexture),
     ...(Object.keys(ground.FLOORS) as (keyof typeof ground.FLOORS)[]).map((floor) => once(floor, ground.FLOORS[floor])),
-    ...(['roof', 'coals', 'flame', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown', 'key'] as const).map((name) => once(name, ground[name])),
+    ...(['roof', 'coals', 'flame', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown'] as const).map((name) => once(name, ground[name])),
   ];
 }
 

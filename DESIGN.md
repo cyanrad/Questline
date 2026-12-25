@@ -1,6 +1,6 @@
 # Dungeon game: design
 
-Status: the design is approved, phases 1 to 3 are done, and phase 4 is ready for review.
+Status: phases 1 to 4 are done, and phase 5 is ready for review.
 Every number here is a starting point for tuning.
 The general ones live in `tuning.ts`, those of items and nodes in `data/`.
 
@@ -274,7 +274,7 @@ Health grows with rarity, so an upgrade is always felt.
 | Uncommon | 105 | 9-11% | Fire hurts you half as much. |
 | Rare | 115 | 12-14% | **Quench:** crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire. |
 | Epic | 130 | 16-18% | |
-| Legendary | 135 | 18-20% | **Forge:** a Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword. |
+| Legendary | 135 | 18-20% | **Forge:** a Plunge leaves a burning ring for 2 s. It hurts everyone but you, and lights your sword. |
 
 The legendary effect brings its own fire, so the apron also works in worlds without any.
 
@@ -597,7 +597,9 @@ Then the island returns with the world marked as complete, and its houses no lon
 - **The warrior** is a white circle, and every sword and armor has its own look on him.
 - **There is no audio.**
   Everything that a sound would tell is shown instead: every attack has its tell on the ground and in the body, and enemies that notice something get a mark over their head.
-- **Options** also hold the keys, the strength of the shake, and the developer toggle.
+- **Options** hold the keys and the strength of the shake, which belong to the device and not to the save.
+  A key that is already taken swaps with the other one, so nothing is ever without a key.
+  Test builds also have the developer toggle there.
   The toggle plays on a **separate save**, so testing can't touch your real one.
 
 ---
@@ -645,7 +647,9 @@ frontend/src/dungeon/
   data/            worlds, rooms, enemies, items, abilities, nodes, classes
   rules/           movement, combat, enemy behavior, map building, progress
   draw/            the scene and its effects
-  screens/         selector, menu, tree, options
+  screens/         selector, hints, what is shown during a run and at its end
+  menu/            gear, tree, options
+  world/           the island of each world
 ```
 
 - Items and nodes are data that name an event ("on deflect"), a condition and an effect.
@@ -690,6 +694,7 @@ The app never installs an update while a run is going on.
 It has keys to place enemies, to slow time down, and to show the real hitboxes.
 **Phase 3** is the whole dungeon: the map, enemy groups, fire, the king, death and victory.
 **Phase 4** is everything that lasts: XP and levels, the four abilities, 15 items, orbs, 20 nodes, the menu and the save.
-Until phase 5 brings the island, the menu is also the start screen.
+**Phase 5** is everything around a run: the island where you pick a world, the options, hints for a new player, and the two ways a run ends.
+An update of the app never starts while a run is going on, even if it is paused.
 
 **Later:** a map that is new every time, instead of the same places with other rooms in them.

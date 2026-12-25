@@ -1,7 +1,9 @@
-import { KEYS, type Command } from './data/keys.ts';
+import type { Command } from './data/keys.ts';
 
 interface Listeners {
   active: () => boolean;
+  /** What a key is for, which can be changed. */
+  find: (code: string) => Command | undefined;
   press: (command: Command) => void;
   /** Every other key. Tells whether it knew it. */
   other: (code: string) => boolean;
@@ -26,7 +28,7 @@ export class Input {
     window.addEventListener('keydown', this.#down, { capture: true, signal });
     window.addEventListener('keyup', this.#up, { capture: true, signal });
     window.addEventListener('pointermove', this.#point, { signal });
-    window.addEventListener('mouseup', (e) => this.held.delete(KEYS[`Mouse${e.button}`]), { signal });
+    window.addEventListener('mouseup', (e) => this.#let(`Mouse${e.button}`), { signal });
     window.addEventListener('blur', () => this.held.clear(), { signal });
     // Sneaking holds Ctrl, and that with the wheel would zoom the whole app.
     window.addEventListener('wheel', (e) => this.#on.active() && e.preventDefault(), { signal, passive: false });
@@ -44,7 +46,7 @@ export class Input {
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat) return;
-    const command = KEYS[e.code];
+    const command = this.#on.find(e.code);
     if (!command) {
       this.#on.other(e.code);
       return;
@@ -54,9 +56,14 @@ export class Input {
   };
 
   #up = (e: KeyboardEvent): void => {
-    this.held.delete(KEYS[e.code]);
+    this.#let(e.code);
     if (this.#on.active()) e.preventDefault();
   };
+
+  #let(code: string): void {
+    const command = this.#on.find(code);
+    if (command) this.held.delete(command);
+  }
 
   #point = (e: PointerEvent): void => {
     const box = this.#box.getBoundingClientRect();
@@ -67,7 +74,7 @@ export class Input {
     // The middle button would scroll by itself.
     e.preventDefault();
     this.#point(e as PointerEvent);
-    const command = KEYS[`Mouse${e.button}`];
+    const command = this.#on.find(`Mouse${e.button}`);
     if (command && this.#on.active()) {
       this.held.add(command);
       this.#on.press(command);

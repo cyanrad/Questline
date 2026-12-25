@@ -324,7 +324,7 @@ export const EFFECTS = {
   wounds: { lasts: 5, bursts: 40, reach: 110 },
   fireproof: 0.5,
   quench: { lasts: 4, burns: 3 },
-  forge: { lasts: 3, reach: 78, size: 38, pieces: 10 },
+  forge: { lasts: 2, reach: 78, size: 38, pieces: 10 },
   whetted: 0.8,
   variety: { part: 0.5, resolve: 75 },
   reelIn: 26,

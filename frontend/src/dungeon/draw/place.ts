@@ -48,6 +48,16 @@ export class Place {
 
   constructor(readonly particles: Particles) {}
 
+  #name = 'F';
+  #sign = (): Texture => once(`key ${this.#name}`, () => ground.key(this.#name));
+
+  /** What is written on the key that uses things. */
+  set key(name: string) {
+    if (name === this.#name) return;
+    this.#name = name;
+    this.#key.texture = this.#sign();
+  }
+
   /** The light where the ground is dark. */
   dark(w: World): number {
     return w.player.y > SQUARE * 50 ? CELLAR : w.room.places.hall ? SKY : 0x1e1e24;
@@ -122,7 +132,7 @@ export class Place {
       // World keeps its own copies, in the same order.
       this.#beams.set(b, view);
     }
-    this.#key = new Sprite({ texture: once('key', ground.key), anchor: 0.5, visible: false });
+    this.#key = new Sprite({ texture: this.#sign(), anchor: 0.5, visible: false });
     this.over.addChild(this.#key);
   }
 

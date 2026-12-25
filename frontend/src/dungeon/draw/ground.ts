@@ -318,19 +318,29 @@ export const crown = (): Texture => texture(44, 44, 4, (g) => {
   }
 });
 
-/** The key that uses something, in the letters of the app. */
-export const key = (): Texture => texture(30, 30, 5, (g) => {
-  g.fillStyle = '#18181bf0';
-  g.beginPath();
-  g.roundRect(1, 1, 28, 28, 7);
-  g.fill();
-  g.strokeStyle = '#52525b';
-  g.lineWidth = 1;
-  g.stroke();
-  g.fillStyle = '#fff';
-  ['#####', '#', '#', '####', '#', '#', '#'].forEach((row, y) => [...row].forEach((_, x) => {
+/** The key that uses something. The usual one is in the letters of the app. */
+export const key = (name: string): Texture => {
+  const wide = name.length > 1 ? 18 + name.length * 8 : 30;
+  return texture(wide, 30, 5, (g) => {
+    g.fillStyle = '#18181bf0';
     g.beginPath();
-    g.arc(9 + x * 3, 6 + y * 3, 1.2, 0, TAU);
+    g.roundRect(1, 1, wide - 2, 28, 7);
     g.fill();
-  }));
-});
+    g.strokeStyle = '#52525b';
+    g.lineWidth = 1;
+    g.stroke();
+    g.fillStyle = '#fff';
+    if (name !== 'F') {
+      g.font = `600 14px ${getComputedStyle(document.body).fontFamily}`;
+      g.textAlign = 'center';
+      g.textBaseline = 'middle';
+      g.fillText(name, wide / 2, 15.5);
+      return;
+    }
+    ['#####', '#', '#', '####', '#', '#', '#'].forEach((row, y) => [...row].forEach((_, x) => {
+      g.beginPath();
+      g.arc(9 + x * 3, 6 + y * 3, 1.2, 0, TAU);
+      g.fill();
+    }));
+  });
+};

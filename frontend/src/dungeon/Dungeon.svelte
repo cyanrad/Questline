@@ -9,11 +9,14 @@
   import { onMount, untrack } from 'svelte';
   import { Status, connection } from '../shell/connection.svelte.js';
   import IconButton from '../ui/IconButton.svelte';
+  import * as Saves from '../../bindings/questline/client/saves.js';
   import type { EnemyKind } from './data/enemies.ts';
+  import { keyName, type Command } from './data/keys.ts';
   import { CLASSES, type AbilitySlot } from './data/abilities.ts';
   import { PRACTICE } from './data/rooms.ts';
   import { Scene } from './draw/scene.ts';
   import { Input } from './input.ts';
+  import { settings } from './settings.svelte.js';
   import Apart from './menu/Apart.svelte';
   import Menu from './menu/Menu.svelte';
   import { needs } from './rules/abilities.ts';
@@ -23,7 +26,10 @@
   import { World, type Action, type Controls } from './rules/world.ts';
   import { run } from './run.svelte.js';
   import { progress } from './save/progress.svelte.js';
+  import End from './screens/End.svelte';
+  import Hints from './screens/Hints.svelte';
   import Hud, { type Notice, type Shown } from './screens/Hud.svelte';
+  import Selector from './screens/Selector.svelte';
   import { SLOTS, SQUARE, STAMINA, STEP, VAULT } from './tuning.ts';
 
   /** After a longer break than this, the time in between is dropped instead of made up for. */
@@ -32,6 +38,8 @@
   /** How often a save goes to the server in the middle of a run, and how long to wait for one from there before it. */
   const SYNC_EVERY = 60_000;
   const PATIENCE = 2000;
+  /** How long the island comes closer. */
+  const FLIGHT = 620;
   const NOTICE_FOR = 3100;
   /** Test builds have keys to try things out with. */
   const testing = import.meta.env.MODE === 'development';
@@ -44,7 +52,9 @@
 
   let running = $state(!!session);
   /** Whether the menu takes the place of the game. */
-  let menu = $state(true);
+  let menu = $state(!!session);
+  /** Somebody has pressed Enter, and the way in is being looked up. */
+  let entering = $state(false);
   let ready = $state(false);
   let dead = $state(false);
   let won = $state(false);
@@ -63,6 +73,7 @@
   const frozen = $derived(!!progress.apart && progress.slot === 'real');
   const playing = $derived(running && ready && !menu && !frozen && !dead && !won);
 
+  let closed = false;
   let counted = 0;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
   let xpTimer: ReturnType<typeof setTimeout> | undefined;
@@ -98,29 +109,35 @@
     session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, king: h.king, burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
     h.lastPlayed = Date.now();
     progress.running = running = true;
+    void Saves.Playing(true);
     progress.changed();
     show(session.world);
     go(true);
   }
 
-  let entering = false;
   async function enter(): Promise<void> {
-    if (entering) return;
+    if (entering || running || !ready || !progress.hero) return;
     entering = true;
     // What was played elsewhere comes first, but not for long.
-    await Promise.race([progress.sync(), new Promise((done) => setTimeout(done, PATIENCE))]);
+    const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+    await Promise.all([Promise.race([progress.sync(), wait(PATIENCE)]), wait(FLIGHT)]);
     entering = false;
+    // Another page or the menu was opened in the meantime.
+    if (closed || menu) return;
     if (!progress.apart) start();
   }
 
-  /** Dying, winning and leaving are all the same: what was earned stays. */
+  /** Dying, winning and leaving are all the same: what was earned stays, and the way leads back to the worlds. */
   function end(): void {
     if (!session) return;
+    void Saves.Playing(false);
     if (progress.hero) forget(progress.hero, session.id);
     session = null;
-    progress.running = running = false;
+    progress.running = running = dead = won = false;
+    notices = [];
     progress.changed();
     go(false);
+    menu = false;
     void progress.sync();
   }
 
@@ -181,7 +198,9 @@
   });
 
   onMount(() => {
-    input = new Input(canvas, { active: () => run.active, press, other });
+    // The page may have been loaded anew in the middle of a run.
+    void Saves.Playing(!!session);
+    input = new Input(canvas, { active: () => run.active, find: (code) => settings.commandOf(code), press, other });
     const offs = [input.attach()];
     let frame = 0;
     let last = 0;
@@ -189,9 +208,9 @@
     let deadFor = 0;
     let drawn = 0;
     let since = 0;
-    let closed = false;
 
-    function press(command: string): void {
+    function press(command: Command): void {
+      settings.learn(command);
       if (dead || won) {
         if (deadFor > 0.8 && (command === 'slash' || command === 'interact')) end();
       } else if (!['up', 'down', 'left', 'right', 'run', 'sneak'].includes(command)) world.press(command as Action);
@@ -200,10 +219,13 @@
     const starts: Record<string, typeof place> = { KeyN: 'village', KeyK: 'king', KeyP: 'practice' };
 
     function other(code: string): boolean {
+      if (settings.asking) return false;
       if (code === 'Escape' || code === 'KeyI') {
-        if (!running || frozen) return false;
+        if (frozen || !progress.hero || entering) return false;
         if (dead || won) end();
-        else go(menu);
+        else if (running) go(menu);
+        else if (code === 'KeyI' || menu) menu = !menu;
+        else return false;
         return true;
       }
       return testing && !menu && !frozen && test(code);
@@ -272,6 +294,8 @@
       }
       // Before the scene forgets what has happened.
       if (world.happenings.length || world.won) gained(reap(world, progress.hero!, session.id));
+      scene.shake = settings.shake;
+      scene.key = keyName(settings.keys.interact);
       scene.draw(dt, owed / STEP, { x: input.pointer.x - box.clientWidth / 2, y: input.pointer.y - box.clientHeight / 2 });
       read();
       deadFor = world.player.act === 'dead' || world.won ? deadFor + dt : 0;
@@ -332,6 +356,7 @@
   <i class="edge"></i>
 
   {#if running && !menu}
+    <i class="curtain"></i>
     <Hud {shown} notice={notices[0] ?? null} {xp} />
     {#if testing}
       <dl>
@@ -341,10 +366,10 @@
         <div><dt>{frames || ''}</dt><dd>Frames per second</dd></div>
       </dl>
     {/if}
-    {#if dead}
-      <p class="over">You died</p>
-    {:else if won}
-      <p class="over won">The Ogre King is dead</p>
+    {#if dead || won}
+      <End {won} oncontinue={end} />
+    {:else if hero && hero.level < 2}
+      <Hints />
     {/if}
   {/if}
 
@@ -353,17 +378,19 @@
   {:else if frozen}
     <Apart mine={hero!} theirs={progress.apart!} />
   {:else if menu && hero}
-    <Menu {hero} {running} onchange={() => progress.changed()} onenter={() => void enter()} onresume={() => go(true)} onleave={end}>
+    <Menu {hero} {running} onchange={() => progress.changed()} onresume={() => go(true)} onleave={end}>
       {#snippet extras()}
-        {#if testing && !running}
+        {#if testing}
           <label class="test"><input type="checkbox" checked={progress.slot === 'test'} onchange={(e) => void progress.load(e.currentTarget.checked ? 'test' : 'real')} />Everything unlocked</label>
         {/if}
       {/snippet}
     </Menu>
+  {:else if !running && hero}
+    <Selector done={hero.done} {entering} onenter={() => void enter()} />
   {/if}
 
-  {#if running && !frozen && !dead && !won}
-    <div class="button"><IconButton icon="hero" label="Menu (I)" lit={menu} onclick={() => go(menu)} /></div>
+  {#if hero && !frozen && !dead && !won && !entering}
+    <div class="button"><IconButton icon="hero" label="Menu (I)" lit={menu} onclick={() => (running ? go(menu) : (menu = !menu))} /></div>
   {/if}
 </div>
 
@@ -486,10 +513,18 @@
     font-size: 18px;
   }
 
-  .won {
-    background: #06060755;
-    color: #ffe2b0;
-    animation-duration: 900ms;
+  /* Lifts once, when the run begins or goes on. */
+  .curtain {
+    position: absolute;
+    inset: 0;
+    background: #060607;
+    opacity: 0;
+    pointer-events: none;
+    animation: lift 420ms ease-out;
+  }
+
+  @keyframes lift {
+    from { opacity: 1; }
   }
 
   @keyframes appear {
@@ -500,9 +535,9 @@
     display: flex;
     align-items: center;
     gap: 9px;
-    padding: 0 6px 4px;
-    color: var(--text-faint);
-    font-size: 13px;
+    color: var(--text-soft);
+    font-size: 15px;
+    font-weight: 500;
     cursor: pointer;
   }
 

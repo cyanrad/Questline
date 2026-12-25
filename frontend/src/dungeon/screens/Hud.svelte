@@ -28,12 +28,13 @@
   import { ABILITIES, CLASSES } from '../data/abilities.ts';
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES } from '../data/items.ts';
-  import { KEY_NAMES } from '../data/keys.ts';
+  import { keyName } from '../data/keys.ts';
   import { RARITY_TONES } from '../data/describe.ts';
   import Glyph from '../menu/Glyph.svelte';
   import ItemIcon from '../menu/ItemIcon.svelte';
   import OrbIcon from '../menu/OrbIcon.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
+  import { settings } from '../settings.svelte.js';
   import { ENEMIES, RESOLVE, SLOTS, STAMINA } from '../tuning.ts';
   import Lights from './Lights.svelte';
 
@@ -84,7 +85,7 @@
           <PixelNumber value={notice.level} tone="#ffd9a8" size={5} still />
           {#if notice.ability}
             <Glyph glyph={ABILITY_GLYPHS[notice.ability[1]]} size={30} />
-            <p><strong>{ABILITIES[notice.ability[1]].name}</strong><span>{KEY_NAMES[notice.ability[0]]}</span></p>
+            <p><strong>{ABILITIES[notice.ability[1]].name}</strong><span>{keyName(settings.keys[notice.ability[0]])}</span></p>
           {/if}
         {:else if notice.type === 'item'}
           <ItemIcon item={notice.item} size={44} />

@@ -41,3 +41,18 @@ func TestSavesSurviveARestart(t *testing.T) {
 		t.Error("it read some other file")
 	}
 }
+
+func TestARunHoldsUpdatesBack(t *testing.T) {
+	s := NewSaves(t.TempDir())
+	if s.InRun() {
+		t.Error("a run is going on before the game was opened")
+	}
+	s.Playing(true)
+	if !s.InRun() {
+		t.Error("the run that was started isn't known")
+	}
+	s.Playing(false)
+	if s.InRun() {
+		t.Error("the run is over, but updates still wait for it")
+	}
+}

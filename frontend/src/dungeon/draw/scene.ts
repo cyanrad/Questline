@@ -70,6 +70,8 @@ export class Scene {
   /** Where the last one died. */
   #fell: Vec = { x: 0, y: 0 };
   #sinceGhost = 0;
+  /** How strongly blows shake the picture, from 0 to 1. */
+  shake = 1;
   #ready = false;
 
   async open(canvas: HTMLCanvasElement): Promise<void> {
@@ -82,6 +84,11 @@ export class Scene {
     this.resize(canvas.clientWidth, canvas.clientHeight, true);
     for (const t of allTextures()) this.#app.renderer.texture.initSource(t.source);
     this.#ready = true;
+  }
+
+  /** What is written on the key that uses things. */
+  set key(name: string) {
+    this.#place.key = name;
   }
 
   close(): void {
@@ -212,7 +219,7 @@ export class Scene {
     this.#placed = true;
     this.#camera.x += (x - this.#camera.x) * quick;
     this.#camera.y += (y - this.#camera.y) * quick;
-    const [sx, sy] = this.#shaker.step(dt);
+    const [sx, sy] = this.#shaker.step(dt).map((v) => v * this.shake);
     this.#room.scale.set(this.#scale);
     this.#room.position.set(width / 2 - this.#camera.x * this.#scale + sx, height / 2 - this.#camera.y * this.#scale + sy);
   }

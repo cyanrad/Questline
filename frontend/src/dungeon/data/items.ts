@@ -118,7 +118,7 @@ const items = {
       { health: 105, guard: [9, 11], trait: { id: 'fireproof', name: '', text: 'Fire hurts you half as much.' } },
       { health: 115, guard: [12, 14], trait: { id: 'quench', name: 'Quench', text: 'Crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire.' } },
       { health: 130, guard: [16, 18] },
-      { health: 135, guard: [18, 20], trait: { id: 'forge', name: 'Forge', text: 'A Plunge leaves a burning ring for 3 s. It hurts everyone but you, and lights your sword.' } },
+      { health: 135, guard: [18, 20], trait: { id: 'forge', name: 'Forge', text: 'A Plunge leaves a burning ring for 2 s. It hurts everyone but you, and lights your sword.' } },
     ],
   },
 
