@@ -392,6 +392,65 @@ func TestDescriptionBonusFollowsEdits(t *testing.T) {
 	f.wantBalance(54, 0)
 }
 
+func TestDescriptionsAddTwiceAsMuchToXP(t *testing.T) {
+	f := setup(t)
+	in := input(5)
+	in.Description, in.ExpectedMinutes = strings.Repeat("word ", 25), 80 // 10% more coins, and 20% more XP.
+	p, err := f.Preview(t.Context(), 0, in)
+	if err != nil || p.Coins != 79 || p.XP != 96 || len(p.Gains) != 1 {
+		t.Errorf("preview is %+v (%v), want 79 coins, 96 XP and a level", p, err)
+	}
+	task := f.create(in)
+	if gains, err := f.Gains(t.Context()); err != nil || task.XP != 96 || len(gains[task.ID]) != 1 {
+		t.Errorf("expected %d XP and %+v (%v)", task.XP, gains, err)
+	}
+	f.move(task.ID, Done, minutes(80))
+	if list, err := f.List(t.Context()); err != nil || list[0].XP != 96 {
+		t.Errorf("earned %+v (%v), want 96 XP", list, err)
+	}
+	f.wantBalance(79, 1)
+	f.wantXP(map[int64]int64{5: 96_000})
+
+	task.Status, task.ActualMinutes, task.Description = Done, minutes(80), ""
+	if task = f.update(task); task.XP != 80 {
+		t.Errorf("has %d XP without a description, want 80", task.XP)
+	}
+	f.wantBalance(72, 0)
+	f.wantXP(map[int64]int64{5: 80_000})
+}
+
+func TestRenamePreservesAwardFromBeforeXPBonus(t *testing.T) {
+	f := setup(t)
+	in := input(5)
+	in.Description = strings.Repeat("word ", 25)
+	task := f.create(in)
+	f.exec(`UPDATE tasks SET status = 'done', actual_minutes = 60 WHERE id = ?`, task.ID)
+	f.exec(`INSERT INTO awards (id, source_type, source_id, source_part, basis, granted_at)
+		VALUES (1, 'task', ?, 0, '{"importance":3,"impedance":3,"minutes":60,"bonus":10,"lineages":[[5]]}', 0)`, task.ID)
+	f.exec(`INSERT INTO ledger (award_id, currency, tag_id, amount, created_at)
+		VALUES (1, 'coin', NULL, 59, 0), (1, 'xp', 5, 60000, 0)`)
+	task.Status, task.ActualMinutes, task.Title = Done, minutes(60), "renamed"
+	if got := f.update(task); got.XP != 60 {
+		t.Errorf("renamed task shows %d XP, want original 60", got.XP)
+	}
+	f.wantXP(map[int64]int64{5: 60_000})
+}
+
+func TestDescriptionBonusPreservesFractionalContributions(t *testing.T) {
+	f := setup(t)
+	in := input(2)
+	in.Description = strings.Repeat("word ", 75)
+	task := f.create(in)
+	f.move(task.ID, Done, minutes(1))
+	f.wantXP(map[int64]int64{2: 1050, 1: 350})
+	list, err := ledger.Contributions(t.Context(), f.db, 1)
+	if err != nil || len(list) != 1 || list[0].XP != 350 || list[0].From[2] != 350 {
+		t.Fatalf("parent contribution = %+v (%v), want 0.35 XP from tag 2", list, err)
+	}
+	f.move(task.ID, Todo, nil)
+	f.wantXP(map[int64]int64{})
+}
+
 func TestGainsAndPreview(t *testing.T) {
 	f := setup(t)
 	big, small := f.create(input(2)), f.create(input(5))

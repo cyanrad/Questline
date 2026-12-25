@@ -28,6 +28,7 @@
   const parent = $derived(parents.find((p) => p.id === parentId) ?? ROOT);
 
   const detail = preview<Detail | null>(null, () => Tags.Detail(tag.id));
+  const remaining = $derived(tag.next - tag.into);
   const points = (xp: number) => `${Math.round(xp / 1000).toLocaleString('en')} XP`;
 
   async function remove(): Promise<void> {
@@ -67,7 +68,11 @@
         selected={parent}
         onpick={(p) => (parentId = p.id || null)}
       />
-      {#if detail.value}<span class="total">{points(detail.value.xp)}</span>{/if}
+      {#if detail.value}
+        <span class="total" title="{(remaining / 1000).toLocaleString('en')} XP to level {tag.level + 1}">
+          {Math.floor(detail.value.xp / 1000).toLocaleString('en')} / {points(detail.value.xp + remaining)}
+        </span>
+      {/if}
     </div>
 
     <ColorPicker
@@ -112,6 +117,7 @@
   }
 
   .total {
+    white-space: nowrap;
     color: var(--pearl);
     font-weight: 600;
     font-variant-numeric: tabular-nums;

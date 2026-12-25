@@ -86,11 +86,13 @@ func Apply(ctx context.Context, db *store.Store, emit event.Emitter, change func
 
 // taskBasis is everything a task's award was calculated from.
 type taskBasis struct {
-	Importance int              `json:"importance"`
-	Impedance  int              `json:"impedance"`
-	Minutes    int              `json:"minutes"`
-	Bonus      int              `json:"bonus,omitempty"`
-	Lineages   []config.Lineage `json:"lineages,omitempty"`
+	Importance int `json:"importance"`
+	Impedance  int `json:"impedance"`
+	Minutes    int `json:"minutes"`
+	Bonus      int `json:"bonus,omitempty"`
+	// XPBonus is missing in awards from before descriptions added to XP, which keep what they gave.
+	XPBonus  int              `json:"xpBonus,omitempty"`
+	Lineages []config.Lineage `json:"lineages,omitempty"`
 }
 
 // entry is one ledger line waiting to be written.
@@ -128,9 +130,12 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 		if want.Lineages, err = taskLineages(ctx, tx, taskID, held.Lineages); err != nil {
 			return nil, err
 		}
+		// Keep the original rate unless an input to the award actually changed.
+		want.XPBonus = held.XPBonus
 		if awardID != 0 && reflect.DeepEqual(want, held) {
 			return nil, nil
 		}
+		want.XPBonus = config.XPBonus(want.Bonus)
 	} else if awardID == 0 {
 		return nil, nil
 	}
@@ -146,7 +151,7 @@ func SyncTask(ctx context.Context, tx *sql.Tx, taskID, now int64) (*event.Award,
 	coins := config.Coins(want.Importance, want.Impedance, want.Minutes, want.Bonus)
 	if done {
 		entries := []entry{{currency: "coin", amount: coins}}
-		for _, s := range config.SplitXP(want.Minutes, want.Lineages) {
+		for _, s := range config.SplitXP(want.Minutes, want.XPBonus, want.Lineages) {
 			entries = append(entries, entry{currency: "xp", tagID: &s.TagID, amount: s.XP})
 		}
 		if err := grant(ctx, tx, sourceTask, taskID, 0, want, entries, now); err != nil {

@@ -20,6 +20,8 @@ const (
 	// XP is stored in thousandths so tag and ancestor splits always add up exactly.
 	XPScale     = 1000
 	XPPerMinute = 1
+	// A description adds this many times as much to the XP of a task as to its coins.
+	XPBonusFactor = 2
 
 	// Level n costs LevelBaseXP + LevelStepXP * (n - 1) XP.
 	LevelBaseXP = 90
@@ -265,6 +267,14 @@ func LengthBonus(words int) int {
 	return bonus
 }
 
+// XPBonus returns the percentage a description adds to the XP of a task that gets this length bonus.
+func XPBonus(lengthBonus int) int { return lengthBonus * XPBonusFactor }
+
+// TaskXP returns what a task gives in total, in thousandths. The bonus is a percentage.
+func TaskXP(minutes, bonus int) int64 {
+	return int64(minutes) * XPPerMinute * int64(100+bonus) * XPScale / 100
+}
+
 // Coins returns the award for a task, rounded to the nearest whole coin. The bonus is a percentage.
 func Coins(importance, impedance, minutes, bonus int) int64 {
 	m := CoinImpedanceMultiplier
@@ -330,9 +340,9 @@ type Share struct {
 
 // SplitByTag divides a task's XP evenly between its tags, then shares each part with that tag's
 // parent and grandparent. It returns one list of shares per tag, in order. Together they always
-// sum to exactly minutes * XPPerMinute.
-func SplitByTag(minutes int, lineages []Lineage) [][]Share {
-	total := int64(minutes) * XPPerMinute * XPScale
+// sum to exactly TaskXP.
+func SplitByTag(minutes, bonus int, lineages []Lineage) [][]Share {
+	total := TaskXP(minutes, bonus)
 	count := int64(len(lineages))
 	split := make([][]Share, len(lineages))
 	for i, line := range lineages {
@@ -359,10 +369,10 @@ func SplitByTag(minutes int, lineages []Lineage) [][]Share {
 }
 
 // SplitXP is SplitByTag with one combined share for a tag that is owed XP by several routes.
-func SplitXP(minutes int, lineages []Lineage) []Share {
+func SplitXP(minutes, bonus int, lineages []Lineage) []Share {
 	var shares []Share
 	index := map[int64]int{}
-	for _, split := range SplitByTag(minutes, lineages) {
+	for _, split := range SplitByTag(minutes, bonus, lineages) {
 		for _, s := range split {
 			if i, ok := index[s.TagID]; ok {
 				shares[i].XP += s.XP

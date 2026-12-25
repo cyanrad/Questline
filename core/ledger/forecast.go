@@ -60,7 +60,8 @@ func (s Skills) lineage(id int64) config.Lineage {
 }
 
 // Gains lists the skills that would level up if a task with these tags were finished, biggest gain first.
-func (s Skills) Gains(minutes int, tagIDs []int64) []Gain {
+// The bonus is the percentage added to its XP.
+func (s Skills) Gains(minutes, bonus int, tagIDs []int64) []Gain {
 	var lineages []config.Lineage
 	for _, id := range tagIDs {
 		if _, ok := s[id]; ok {
@@ -68,7 +69,7 @@ func (s Skills) Gains(minutes int, tagIDs []int64) []Gain {
 		}
 	}
 	gains := []Gain{}
-	for _, share := range config.SplitXP(minutes, lineages) {
+	for _, share := range config.SplitXP(minutes, bonus, lineages) {
 		skill := s[share.TagID]
 		if up := config.LevelFor(skill.XP+share.XP).Level - config.LevelFor(skill.XP).Level; up > 0 {
 			gains = append(gains, Gain{TagID: share.TagID, Name: skill.Name, Levels: up})
@@ -110,7 +111,7 @@ func Contributions(ctx context.Context, q store.Querier, tagID int64) ([]Contrib
 		if err := json.Unmarshal([]byte(raw), &basis); err != nil {
 			return nil, fmt.Errorf("read award basis: %w", err)
 		}
-		for i, shares := range config.SplitByTag(basis.Minutes, basis.Lineages) {
+		for i, shares := range config.SplitByTag(basis.Minutes, basis.XPBonus, basis.Lineages) {
 			for _, share := range shares {
 				if share.TagID == tagID {
 					c.XP += share.XP

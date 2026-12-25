@@ -108,7 +108,7 @@ func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, err
 		return p, nil
 	}
 	p.Coins = config.Coins(in.Importance, in.Impedance, minutes, p.Bonus)
-	p.XP = xp(minutes, in.TagIDs)
+	p.XP = xp(minutes, config.XPBonus(p.Bonus), in.TagIDs)
 
 	// A task that is already Done has given its levels.
 	var done bool
@@ -120,7 +120,7 @@ func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, err
 	if err != nil {
 		return p, err
 	}
-	p.Gains = skills.Gains(minutes, in.TagIDs)
+	p.Gains = skills.Gains(minutes, config.XPBonus(p.Bonus), in.TagIDs)
 	return p, nil
 }
 
@@ -138,18 +138,19 @@ func (s *Service) Gains(ctx context.Context) (map[int64][]ledger.Gain, error) {
 	}
 	all := map[int64][]ledger.Gain{}
 	for _, t := range open {
-		if gains := skills.Gains(t.ExpectedMinutes, t.TagIDs); len(gains) > 0 {
+		bonus := config.XPBonus(config.LengthBonus(words.Count(t.Description)))
+		if gains := skills.Gains(t.ExpectedMinutes, bonus, t.TagIDs); len(gains) > 0 {
 			all[t.ID] = gains
 		}
 	}
 	return all, nil
 }
 
-func xp(minutes int, tagIDs []int64) int {
+func xp(minutes, bonus int, tagIDs []int64) int {
 	if len(tagIDs) == 0 {
 		return 0
 	}
-	return minutes * config.XPPerMinute
+	return int(config.TaskXP(minutes, bonus) / config.XPScale)
 }
 
 func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
@@ -379,7 +380,10 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		       (SELECT json_group_array(tag_id ORDER BY position) FROM task_tags WHERE task_id = t.id),
 		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
 		        WHERE a.source_type = 'task' AND a.source_id = t.id AND a.reversed_at IS NULL
-		          AND l.currency = 'coin')
+		          AND l.currency = 'coin'),
+		       (SELECT sum(l.amount) FROM awards a JOIN ledger l ON l.award_id = a.id
+		        WHERE a.source_type = 'task' AND a.source_id = t.id AND a.reversed_at IS NULL
+		          AND l.currency = 'xp')
 		FROM tasks t `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read tasks: %w", err)
@@ -390,24 +394,25 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 	for rows.Next() {
 		var t Task
 		var tags string
-		var earned sql.NullInt64
+		var earned, learned sql.NullInt64
 		err := rows.Scan(&t.ID, &t.ProjectID, &t.Title, &t.Description, &t.Importance, &t.Impedance, &t.Status,
-			&t.ExpectedMinutes, &t.ActualMinutes, &t.TimerMS, &t.RunningSince, &t.CreatedAt, &t.UpdatedAt, &tags, &earned)
+			&t.ExpectedMinutes, &t.ActualMinutes, &t.TimerMS, &t.RunningSince, &t.CreatedAt, &t.UpdatedAt, &tags, &earned, &learned)
 		if err != nil {
 			return nil, err
 		}
 		if err := json.Unmarshal([]byte(tags), &t.TagIDs); err != nil {
 			return nil, fmt.Errorf("read task tags: %w", err)
 		}
-		t.Coins = earned.Int64
+		t.Coins, t.XP = earned.Int64, int(learned.Int64/config.XPScale)
 		minutes := t.ExpectedMinutes
 		if t.Status == Done {
 			minutes = *t.ActualMinutes
 		} else {
-			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, config.LengthBonus(words.Count(t.Description)))
+			bonus := config.LengthBonus(words.Count(t.Description))
+			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, bonus)
 			t.Shine = config.Shine(t.Coins)
+			t.XP = xp(minutes, config.XPBonus(bonus), t.TagIDs)
 		}
-		t.XP = xp(minutes, t.TagIDs)
 		t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 		list = append(list, t)
 	}

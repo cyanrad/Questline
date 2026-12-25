@@ -86,7 +86,7 @@ func TestSplitXP(t *testing.T) {
 		"tag and parent":  {60, []Lineage{{1, 2}, {2}}, []Share{{1, 22_500}, {2, 37_500}}},
 		"shared ancestor": {60, []Lineage{{1, 9}, {2, 9}}, []Share{{1, 22_500}, {9, 15_000}, {2, 22_500}}},
 	} {
-		if got := SplitXP(c.minutes, c.lineages); !reflect.DeepEqual(got, c.want) {
+		if got := SplitXP(c.minutes, 0, c.lineages); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %v, want %v", name, got, c.want)
 		}
 	}
@@ -97,10 +97,10 @@ func TestSplitXPNeverLosesXP(t *testing.T) {
 	for minutes := 1; minutes <= 500; minutes++ {
 		for n := 1; n <= len(lineages); n++ {
 			var sum int64
-			for _, s := range SplitXP(minutes, lineages[:n]) {
+			for _, s := range SplitXP(minutes, 20, lineages[:n]) {
 				sum += s.XP
 			}
-			if want := int64(minutes) * XPScale; sum != want {
+			if want := int64(minutes) * 1200; sum != want {
 				t.Fatalf("%d minutes over %d tags gave %d, want %d", minutes, n, sum, want)
 			}
 		}
