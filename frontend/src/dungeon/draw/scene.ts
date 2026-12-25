@@ -87,7 +87,8 @@ export class Scene {
     if (!(this.#ready || first) || !width || !height) return;
     this.#app.renderer.resize(width, height);
     this.#lit.resize(width, height);
-    this.#hidden.resize(width, height, this.#app.renderer.resolution);
+    // Half as fine is enough for a shadow, makes its edge soft, and spares the graphics chip a fifth of all its work.
+    this.#hidden.resize(width, height, this.#app.renderer.resolution / 2);
   }
 
   /** Where a point of the screen is in the room. The shake doesn't count, or the aim would shake as well. */

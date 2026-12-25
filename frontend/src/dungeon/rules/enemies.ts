@@ -161,33 +161,36 @@ function calmDown(e: Enemy): void {
 
 // Moving
 
+/** The corner of a wall or fire that leads around it the shortest way. */
+function detour(w: World, e: Enemy, to: Vec): Vec | null {
+  const room = e.radius + 2;
+  const gap = room + 3;
+  let best = Infinity;
+  let found: Vec | null = null;
+  for (const wall of w.blocks) {
+    for (let i = 0; i < 4; i++) {
+      const corner = { x: i % 2 ? wall.x + wall.w + gap : wall.x - gap, y: i < 2 ? wall.y - gap : wall.y + wall.h + gap };
+      const first = distance(e, corner);
+      const far = first + distance(corner, to);
+      if (far < best && first > 6 && clear(e, corner, w.blocks, room)) [best, found] = [far, corner];
+    }
+  }
+  return found;
+}
+
 /** Walks toward a point, and around walls and fire if some are in between. */
 function go(w: World, e: Enemy, to: Vec, speed: number): void {
-  let target = to;
-  const room = e.radius + 2;
   e.viaFor -= STEP;
-  const after = e.mood === 'hunting' && (to === e.known || to === w.player);
-  if (after && e.via && e.viaFor > 0) target = e.via;
-  else if (!clear(e, to, w.blocks, room)) {
-    if (after) {
-      e.via = w.wayToPlayer(e);
-      e.viaFor = 0.12;
-    }
-    if (after && e.via) target = e.via;
+  if (e.viaFor <= 0) {
+    if (clear(e, to, w.blocks, e.radius + 2)) e.via = null;
     else {
-    let best = Infinity;
-    for (const wall of w.blocks) {
-      const gap = room + 3;
-      for (const corner of [
-        { x: wall.x - gap, y: wall.y - gap }, { x: wall.x + wall.w + gap, y: wall.y - gap },
-        { x: wall.x - gap, y: wall.y + wall.h + gap }, { x: wall.x + wall.w + gap, y: wall.y + wall.h + gap },
-      ]) {
-        const far = distance(e, corner) + distance(corner, to);
-        if (far < best && distance(e, corner) > 6 && clear(e, corner, w.blocks, room)) [best, target] = [far, corner];
-      }
+      const after = e.mood === 'hunting' && (to === e.known || to === w.player);
+      e.via = (after ? w.wayToPlayer(e) : null) ?? detour(w, e, to);
+      // Looking for a way takes long, so everybody keeps to theirs for a moment, and not all of them look at once.
+      e.viaFor = 0.1 + 0.05 * e.quirk;
     }
-    }
-  } else e.via = null;
+  }
+  const target = e.via ?? to;
   const d = distance(e, target);
   const pace = Math.min(speed, d * 8);
   approach(e.velocity, ((target.x - e.x) / (d || 1)) * pace, ((target.y - e.y) / (d || 1)) * pace, ENEMY[e.kind].speed * 9 * STEP);
@@ -274,7 +277,7 @@ function surround(w: World, e: Enemy, d: number): void {
   const at = angleTo(p, e);
   // Everybody circles a little by themselves, one way or the other.
   let around = (e.quirk < 0.5 ? -1 : 1) * 0.2;
-  for (const other of w.enemies) {
+  for (const other of w.awake) {
     if (other === e || other.mood !== 'hunting' || distance(other, p) > GROUP.range) continue;
     const gap = turnTo(angleTo(p, other), at);
     if (Math.abs(gap) < 2) around += Math.sign(gap || e.quirk - 0.5) * (1 - Math.abs(gap) / 2) * 1.5;

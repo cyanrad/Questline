@@ -54,22 +54,27 @@ export function pushOut(c: Circle, walls: Rect[]): boolean {
 
 /** Whether nothing stands between two points. Room can be left on both sides of the line. */
 export function clear(a: Vec, b: Vec, walls: Rect[], room = 0): boolean {
+  // This runs thousands of times in every frame of a crowded fight, so it creates nothing and gives up early.
+  const [ax, ay, dx, dy] = [a.x, a.y, b.x - a.x, b.y - a.y];
+  const [left, right] = [Math.min(ax, b.x) - room, Math.max(ax, b.x) + room];
+  const [top, bottom] = [Math.min(ay, b.y) - room, Math.max(ay, b.y) + room];
   for (const w of walls) {
-    let [t0, t1] = [0, 1];
-    let apart = false;
-    for (const [from, d, low, high] of [
-      [a.x, b.x - a.x, w.x - room, w.x + w.w + room],
-      [a.y, b.y - a.y, w.y - room, w.y + w.h + room],
-    ]) {
-      if (d === 0) {
-        if (from <= low || from >= high) apart = true;
-        continue;
-      }
-      const [p, q] = [(low - from) / d, (high - from) / d];
+    if (w.x >= right || w.x + w.w <= left || w.y >= bottom || w.y + w.h <= top) continue;
+    let t0 = 0;
+    let t1 = 1;
+    if (dx !== 0) {
+      const p = (w.x - room - ax) / dx;
+      const q = (w.x + w.w + room - ax) / dx;
       t0 = Math.max(t0, Math.min(p, q));
       t1 = Math.min(t1, Math.max(p, q));
     }
-    if (!apart && t0 < t1) return false;
+    if (dy !== 0) {
+      const p = (w.y - room - ay) / dy;
+      const q = (w.y + w.h + room - ay) / dy;
+      t0 = Math.max(t0, Math.min(p, q));
+      t1 = Math.min(t1, Math.max(p, q));
+    }
+    if (t0 < t1) return false;
   }
   return true;
 }

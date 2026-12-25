@@ -40,7 +40,13 @@
 
   /** What stays between runs lives in the browser until the dungeon has a save file of its own. */
   const known = (what: string): boolean => localStorage.getItem(`dungeon.${what}`) === 'yes';
-  const learn = (what: string): void => localStorage.setItem(`dungeon.${what}`, 'yes');
+  const learnt = new Set<string>();
+  function learn(what: string): void {
+    // Asked in every frame, but writing it down once is enough.
+    if (learnt.has(what)) return;
+    learnt.add(what);
+    localStorage.setItem(`dungeon.${what}`, 'yes');
+  }
 
   /** What to show changes with every frame, so the world itself isn't a state. */
   function restart(): void {

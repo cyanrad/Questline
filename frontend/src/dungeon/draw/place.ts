@@ -18,9 +18,9 @@ interface Burning { view: Container; tongues: { sprite: Sprite; turn: number; hi
 
 /** Everything that doesn't fight: ground, walls, fire, light and shadow. */
 export class Place {
-  readonly ground = new Container();
+  readonly ground = new Container({ isRenderGroup: true });
   /** The tops of the walls. No shadow falls on them, or it would cut them into pieces. */
-  readonly tops = new Container();
+  readonly tops = new Container({ isRenderGroup: true });
   /** What the player can't see from where they stand, as one flat shape. */
   readonly shade = new Graphics();
   /** Everything here is added up to the light that the ground gets. */
@@ -33,6 +33,8 @@ export class Place {
   #fires = new Map<Fire, Burning>();
   #fireLayer = new Container();
   #edge = new Graphics();
+  /** The fires that it goes around. */
+  #edged: Fire[] = [];
   #walls = new Map<Wall, Container>();
   #patches: { view: Container; area: Rect }[] = [];
   #lights: Light[] = [];
@@ -110,6 +112,7 @@ export class Place {
     this.#gate = new Sprite({ texture: once('bars', ground.bars), anchor: 0.5, visible: false });
     if (room.gate) this.#gate.position.set(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h / 2);
     this.#edge = new Graphics();
+    this.#edged = [];
     this.ground.addChild(floors, things, this.stains, this.#fireLayer, this.#edge, seams, baskets, low);
     this.tops.addChild(tops, rims, this.#gate, high);
 
@@ -236,9 +239,11 @@ export class Place {
 
   /** This line is exactly where it starts to hurt. Fires that touch burn as one, and embers on the way have none. */
   #outline(fires: Set<Fire>): void {
+    const squares = [...fires].filter((f) => !f.starts && f.w >= SQUARE);
+    if (squares.length === this.#edged.length && squares.every((f, i) => f === this.#edged[i])) return;
+    this.#edged = squares;
     const g = this.#edge.clear();
     const hot = new Set<string>();
-    const squares = [...fires].filter((f) => !f.starts && f.w >= SQUARE);
     const each = (f: Fire, visit: (x: number, y: number) => void): void => {
       for (let y = f.y; y < f.y + f.h; y += SQUARE) for (let x = f.x; x < f.x + f.w; x += SQUARE) visit(x, y);
     };
