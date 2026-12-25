@@ -140,8 +140,8 @@ func (s *Rewards) Buy(ctx context.Context, id int64) (rewards.Purchase, error) {
 	return s.core.Rewards.Buy(ctx, id)
 }
 
-func (s *Rewards) Redeem(ctx context.Context, purchaseID int64) (rewards.Purchase, error) {
-	return s.core.Rewards.Redeem(ctx, purchaseID)
+func (s *Rewards) Adjust(ctx context.Context, id, left int64) error {
+	return s.core.Rewards.Adjust(ctx, id, left)
 }
 
 type Home struct{ core *core.Core }

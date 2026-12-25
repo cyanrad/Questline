@@ -38,7 +38,7 @@ var (
 	ErrPrice     = fmt.Errorf("a price goes from 1 to %d", config.MaxRewardPrice)
 	ErrCurrency  = errors.New("a reward costs coins or gems")
 	ErrFunds     = errors.New("you can't afford this yet")
-	ErrRedeemed  = errors.New("this was already used")
+	ErrLeft      = fmt.Errorf("what is left goes from 0 to %d", config.MaxLeft)
 )
 
 // Input is everything the user can set on a reward. With minutes, it buys time on whatever the title names.
@@ -56,9 +56,13 @@ type Reward struct {
 	// LockedUntil is when it can be changed again. It may be in the past.
 	LockedUntil int64 `json:"lockedUntil"`
 	CreatedAt   int64 `json:"createdAt"`
+	// Left is how much of what was bought is still there: minutes if it buys time, and pieces if not.
+	Left int64 `json:"left"`
+	// Gone is set once it is off the market. It is only still around because something of it is left.
+	Gone bool `json:"gone"`
 }
 
-// Origin is where something to redeem came from.
+// Origin is where something the user got came from.
 type Origin string
 
 const (
@@ -73,9 +77,8 @@ type Purchase struct {
 	ID     int64  `json:"id"`
 	Origin Origin `json:"origin"`
 	// RewardID is the reward on the market that it came from, if there was one.
-	RewardID   *int64 `json:"rewardId"`
-	BoughtAt   int64  `json:"boughtAt"`
-	RedeemedAt *int64 `json:"redeemedAt"`
+	RewardID *int64 `json:"rewardId"`
+	BoughtAt int64  `json:"boughtAt"`
 }
 
 type Service struct {
@@ -88,8 +91,9 @@ func New(db *store.Store, emit event.Emitter) *Service {
 	return &Service{db: db, emit: emit, now: time.Now}
 }
 
+// List shows what is for sale, and what was taken off the market but isn't used up.
 func (s *Service) List(ctx context.Context) ([]Reward, error) {
-	return Market(ctx, s.db)
+	return query(ctx, s.db, `WHERE archived_at IS NULL OR amount > 0 ORDER BY price, id`)
 }
 
 // Create adds a reward and locks it. If it looks like one that exists, it is refused unless the user is sure.
@@ -162,7 +166,7 @@ func (s *Service) Similar(ctx context.Context, id int64, title string) ([]Reward
 	return similar(ctx, s.db, id, title)
 }
 
-// Buy pays for a reward and keeps it until it is redeemed.
+// Buy pays for a reward and adds it to what is left of it.
 func (s *Service) Buy(ctx context.Context, id int64) (Purchase, error) {
 	var bought Purchase
 	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {
@@ -186,7 +190,8 @@ func (s *Service) Buy(ctx context.Context, id int64) (Purchase, error) {
 	return bought, err
 }
 
-// Hand gives the user something to redeem, as part of a larger change that sees to paying for it.
+// Hand gives the user something, as part of a larger change that sees to paying for it. If it is a reward, that much
+// more of it is left.
 func Hand(ctx context.Context, tx *sql.Tx, origin Origin, rewardID *int64, in Input, now int64) (Purchase, error) {
 	p := Purchase{Input: in, Origin: origin, RewardID: rewardID, BoughtAt: now}
 	kind, target := in.kind()
@@ -197,29 +202,36 @@ func Hand(ctx context.Context, tx *sql.Tx, origin Origin, rewardID *int64, in In
 	if err != nil {
 		return p, fmt.Errorf("record purchase: %w", err)
 	}
+	if rewardID == nil {
+		return p, nil
+	}
+	amount := 1
+	if in.Minutes != nil {
+		amount = *in.Minutes
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO stock (reward_id, type, amount) VALUES (?, ?, ?)
+		ON CONFLICT DO UPDATE SET amount = amount + excluded.amount`, *rewardID, kind, amount); err != nil {
+		return p, fmt.Errorf("add to what is left: %w", err)
+	}
 	return p, nil
 }
 
-// Redeem uses up something that was bought.
-func (s *Service) Redeem(ctx context.Context, purchaseID int64) (Purchase, error) {
-	var used Purchase
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE purchases SET redeemed_at = ? WHERE id = ? AND redeemed_at IS NULL`,
-			s.now().UnixMilli(), purchaseID)
-		if err != nil {
-			return fmt.Errorf("redeem: %w", err)
-		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return errors.Join(err, ErrRedeemed)
-		}
-		found, err := purchases(ctx, tx, `WHERE id = ?`, purchaseID)
-		if err != nil {
-			return err
-		}
-		used = found[0]
-		return nil
-	})
-	return used, err
+// Adjust sets how much of a reward is left, on the market or not.
+func (s *Service) Adjust(ctx context.Context, id, left int64) error {
+	if left < 0 || left > config.MaxLeft {
+		return ErrLeft
+	}
+	res, err := s.db.ExecContext(ctx, `
+		INSERT INTO stock (reward_id, type, amount) SELECT id, type, ? FROM rewards WHERE id = ?
+		ON CONFLICT DO UPDATE SET amount = excluded.amount`, left, id)
+	if err != nil {
+		return fmt.Errorf("set what is left: %w", err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return errors.Join(err, ErrNotFound)
+	}
+	return nil
 }
 
 // Purchases lists everything ever bought, latest first.
@@ -364,7 +376,8 @@ func one(ctx context.Context, q store.Querier, id int64) (Reward, error) {
 
 func query(ctx context.Context, q store.Querier, where string, args ...any) ([]Reward, error) {
 	rows, err := q.QueryContext(ctx,
-		`SELECT id, title, icon, minutes, currency, price, created_at, changed_at FROM rewards `+where, args...)
+		`SELECT id, title, icon, minutes, currency, price, created_at, changed_at, coalesce(amount, 0), archived_at IS NOT NULL
+		FROM rewards LEFT JOIN stock ON stock.reward_id = rewards.id AND stock.type = rewards.type `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read rewards: %w", err)
 	}
@@ -373,7 +386,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]R
 	for rows.Next() {
 		var r Reward
 		var changed int64
-		if err := rows.Scan(&r.ID, &r.Title, &r.Icon, &r.Minutes, &r.Currency, &r.Price, &r.CreatedAt, &changed); err != nil {
+		if err := rows.Scan(&r.ID, &r.Title, &r.Icon, &r.Minutes, &r.Currency, &r.Price, &r.CreatedAt, &changed, &r.Left, &r.Gone); err != nil {
 			return nil, err
 		}
 		r.LockedUntil = changed + config.RewardLock.Milliseconds()
@@ -387,7 +400,7 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]R
 func purchases(ctx context.Context, q store.Querier, where string, args ...any) ([]Purchase, error) {
 	rows, err := q.QueryContext(ctx,
 		`SELECT id, origin, reward_id, title, coalesce((SELECT r.icon FROM rewards r WHERE r.id = reward_id AND r.title = purchases.title), icon),
-			minutes, currency, price, bought_at, redeemed_at FROM purchases `+where, args...)
+			minutes, currency, price, bought_at FROM purchases `+where, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read purchases: %w", err)
 	}
@@ -395,7 +408,7 @@ func purchases(ctx context.Context, q store.Querier, where string, args ...any) 
 	list := []Purchase{}
 	for rows.Next() {
 		var p Purchase
-		err := rows.Scan(&p.ID, &p.Origin, &p.RewardID, &p.Title, &p.Icon, &p.Minutes, &p.Currency, &p.Price, &p.BoughtAt, &p.RedeemedAt)
+		err := rows.Scan(&p.ID, &p.Origin, &p.RewardID, &p.Title, &p.Icon, &p.Minutes, &p.Currency, &p.Price, &p.BoughtAt)
 		if err != nil {
 			return nil, err
 		}

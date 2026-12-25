@@ -5,17 +5,27 @@
   import { HOLD_MS, holdable } from '../ui/holdable.js';
   import IconButton from '../ui/IconButton.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
+  import Left from './Left.svelte';
   import { lockedFor } from './lock.js';
   import RewardIcon from './RewardIcon.svelte';
 
-  let { reward, onbuy }: { reward: Reward; onbuy: (reward: Reward, socket: Element) => void } = $props();
+  let {
+    reward,
+    arriving,
+    onbuy,
+  }: {
+    reward: Reward;
+    /** How much was just bought and hasn't landed yet. */
+    arriving: number;
+    onbuy: (reward: Reward, socket: Element) => void;
+  } = $props();
 
   const LIGHTS = 10;
   const HINT_MS = 1100;
 
   const kind = $derived(reward.currency === Kind.Gem ? 'gem' : 'coin');
   const balance = $derived(kind === 'gem' ? game.balances.gems : game.balances.coins);
-  const affordable = $derived(balance >= reward.price);
+  const affordable = $derived(!reward.gone && balance >= reward.price);
   const lit = $derived(affordable ? LIGHTS : Math.floor((Math.max(balance, 0) / reward.price) * LIGHTS));
   const locked = $derived(lockedFor(reward.lockedUntil));
 
@@ -24,6 +34,7 @@
   let timer = 0;
 
   function tap(): void {
+    if (reward.gone) return;
     clearTimeout(timer);
     hint = affordable ? 'hold' : 'short';
     timer = window.setTimeout(() => (hint = null), HINT_MS);
@@ -31,7 +42,7 @@
 </script>
 
 <article
-  class={['card tiltable', { affordable, short: hint === 'short' }]}
+  class={['card tiltable', { affordable, gone: reward.gone, short: hint === 'short' }]}
   style:--tone="var(--{kind})"
   style:--hold="{HOLD_MS}ms"
   data-reward={reward.id}
@@ -40,7 +51,9 @@
     type="button"
     class="buy"
     title={reward.title}
-    aria-label="Hold to buy {reward.title}{reward.minutes ? `, ${formatDuration(reward.minutes)}` : ''} for {reward.price} {kind}s"
+    aria-label={reward.gone
+      ? `${reward.title}, off the market`
+      : `Hold to buy ${reward.title}${reward.minutes ? `, ${formatDuration(reward.minutes)}` : ''} for ${reward.price} ${kind}s`}
     aria-disabled={!affordable}
     {@attach holdable(() => ({ enabled: affordable, onhold: () => onbuy(reward, socket), ontap: tap }))}
   >
@@ -52,29 +65,32 @@
       <RewardIcon name={reward.icon} size={58} />
     </span>
     <span class="title">{reward.title}</span>
-    {#if reward.minutes}<span class="minutes">{formatDuration(reward.minutes)}</span>{/if}
-    <span class="price">
+    {#if !reward.gone}<span class="price">
       {#if hint === 'hold'}
         <span class="hint">Hold to buy</span>
       {:else}
-        <Currency {kind} size={13} /><PixelNumber value={reward.price} tone={affordable ? `var(--${kind})` : 'var(--text-faint)'} />
+        {#if reward.minutes}<span class="minutes">{formatDuration(reward.minutes)}</span>{/if}
+        <Currency {kind} size={12} /><PixelNumber value={reward.price} tone={affordable ? `var(--${kind})` : 'var(--text-faint)'} />
       {/if}
     </span>
     <span class="lights" aria-hidden="true">
       {#each { length: LIGHTS }, i}<i class={{ on: i < lit }}></i>{/each}
-    </span>
+    </span>{/if}
   </button>
-  <span class="corner">
+  <Left {reward} {arriving} />
+  {#if !reward.gone}<span class="corner">
     {#if locked}
       <span class="lock" title="Locked for {locked}"><IconButton icon="lock" label="Locked for {locked}" disabled /></span>
     {/if}
     <IconButton icon="edit" label={locked ? 'Change the picture' : 'Edit'} onclick={() => (game.editingReward = reward)} />
-  </span>
+  </span>{/if}
 </article>
 
 <style>
   .card {
     position: relative;
+    display: flex;
+    flex-direction: column;
     width: 100%;
     height: 100%;
     border-radius: var(--radius-l);
@@ -88,10 +104,9 @@
     display: flex;
     flex-direction: column;
     align-items: center;
+    flex: 1;
     width: 100%;
-    /* Its border is part of the row. */
-    height: calc(var(--row) - 2px);
-    padding: calc(20 * var(--unit)) 12px calc(15 * var(--unit));
+    padding: 14px 10px 10px;
     border-radius: inherit;
     user-select: none;
     touch-action: none;
@@ -102,8 +117,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: calc(104 * var(--unit));
-    height: calc(104 * var(--unit));
+    width: 58px;
+    height: 58px;
     border-radius: 50%;
     background: var(--well);
     box-shadow: var(--shadow-well);
@@ -128,7 +143,7 @@
 
   .socket svg:first-child {
     position: absolute;
-    inset: -5px;
+    inset: -4px;
     transform: rotate(-90deg);
     overflow: visible;
   }
@@ -165,28 +180,28 @@
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     line-clamp: 2;
-    margin-top: calc(13 * var(--unit));
-    font-size: clamp(13px, 14 * var(--unit), 16px);
+    margin-top: 9px;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 1.3;
+    line-height: 1.25;
     text-align: center;
     overflow-wrap: anywhere;
   }
 
   .minutes {
-    margin-top: 2px;
+    margin-right: 3px;
     color: var(--text-soft);
-    font-size: 12.5px;
+    font-size: 12px;
     font-variant-numeric: tabular-nums;
   }
 
   .price {
     display: flex;
     align-items: center;
-    gap: 8px;
-    height: 20px;
+    gap: 6px;
+    height: 18px;
     margin-top: auto;
-    padding-top: calc(8 * var(--unit));
+    padding-top: 5px;
     box-sizing: content-box;
   }
 
@@ -199,12 +214,12 @@
   .lights {
     display: flex;
     gap: 4px;
-    margin-top: calc(10 * var(--unit));
+    margin-top: 6px;
   }
 
   .lights i {
-    width: 5px;
-    height: 5px;
+    width: 4px;
+    height: 4px;
     border-radius: 50%;
     background: var(--led-off);
   }
@@ -214,24 +229,18 @@
     box-shadow: 0 0 4px color-mix(in srgb, var(--tone) 65%, transparent);
   }
 
-  /* Low cards have room for one line. The whole title is in the tooltip. */
-  @container (max-height: 475px) {
-    .title {
-      -webkit-line-clamp: 1;
-      line-clamp: 1;
-    }
+  .gone .buy {
+    cursor: default;
   }
 
-  @container (max-height: 380px) {
-    .lights {
-      display: none;
-    }
+  .gone .title {
+    color: var(--text-soft);
   }
 
   .corner {
     position: absolute;
-    top: 6px;
-    right: 5px;
+    top: 4px;
+    right: 4px;
     display: flex;
     flex-direction: column;
   }

@@ -60,6 +60,7 @@ class Game {
   balances = $state<Balances>({ coins: 0, gems: 0, pearls: 0 });
   award = $state<Award | null>(null);
   #landed: Balances | null = null;
+  #adjusted: Promise<unknown> = Promise.resolve();
 
   page = $state<Page>('tasks');
   /** The project whose board is showing on the Projects page. */
@@ -301,22 +302,39 @@ class Game {
 
   async removeReward(id: number): Promise<void> {
     await Rewards.Delete(id);
-    this.rewards = this.rewards.filter((r) => r.id !== id);
+    // It stays until what is left of it is used up.
+    this.rewards = (await Rewards.List()) ?? [];
   }
 
   canAfford(price: number, currency: Currency): boolean {
     return (currency === Currency.Gem ? this.balances.gems : this.balances.coins) >= price;
   }
 
+  /** Buys a reward. What is left of it is already the new amount when this returns. */
   async buy(reward: Reward): Promise<Purchase> {
+    // A correction that is still on its way would undo it.
+    await this.#adjusted;
     const purchase = await Rewards.Buy(reward.id);
     this.purchases = [purchase, ...this.purchases];
+    const bought = this.rewards.find((r) => r.id === reward.id);
+    if (bought) bought.left += purchase.minutes ?? 1;
     return purchase;
   }
 
-  async redeem(purchase: Purchase): Promise<void> {
-    const used = await Rewards.Redeem(purchase.id);
-    this.purchases = this.purchases.map((p) => (p.id === used.id ? used : p));
+  /** Corrects how much is left. It shows at once, and reaches the server in the order it was done. */
+  setLeft(reward: Reward, left: number): void {
+    const { id } = reward;
+    reward.left = left;
+    this.#adjusted = this.#adjusted.then(() =>
+      this.attempt(async () => {
+        try {
+          await Rewards.Adjust(id, left);
+        } catch (error) {
+          this.rewards = (await Rewards.List()) ?? [];
+          throw error;
+        }
+      }),
+    );
   }
 
   async claim(reward: Mastery): Promise<Purchase> {

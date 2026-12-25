@@ -1,14 +1,14 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte';
+  import { onMount } from 'svelte';
   import { flip } from 'svelte/animate';
   import { Currency as Kind, game, type Purchase, type Reward } from '../game.svelte.js';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
+  import IconButton from '../ui/IconButton.svelte';
   import { PointerEffects } from '../ui/pointer.js';
   import { pay, sparks, toss } from './flights.js';
   import GrandPurchase from './GrandPurchase.svelte';
   import History from './History.svelte';
-  import Hotbar from './Hotbar.svelte';
   import { lockedFor } from './lock.js';
   import PictureDialog from './PictureDialog.svelte';
   import RewardCard from './RewardCard.svelte';
@@ -20,10 +20,11 @@
   ];
 
   let market: HTMLElement;
-  let hotbar: ReturnType<typeof Hotbar>;
   let effects: PointerEffects | undefined;
   let history = $state(false);
-  let arriving = $state<number | null>(null);
+  let buying = false;
+  /** What was just bought and hasn't landed yet. */
+  let arriving = $state<{ id: number; amount: number } | null>(null);
   let grand = $state<{ purchase: Purchase; land: (from: DOMRect) => void } | null>(null);
 
   onMount(() => {
@@ -31,14 +32,19 @@
     return () => effects?.stop();
   });
 
+  // Something taken off the market stays until it is used up.
+  const shown = $derived(game.rewards.filter((r) => !r.gone || r.left > 0));
+
   async function buy(reward: Reward, socket: Element): Promise<void> {
-    if (arriving !== null) return;
+    if (buying) return;
+    buying = true;
     await game.attempt(async () => {
-      const purchase = await game.buy(reward);
-      arriving = purchase.id;
       const picture = socket.querySelector('svg:last-child')!;
       const color = getComputedStyle(picture).color;
+      const strip = () => market?.querySelector(`[data-left="${reward.id}"]`);
       try {
+        const purchase = await game.buy(reward);
+        arriving = { id: reward.id, amount: purchase.minutes ?? 1 };
         await pay(reward.currency, reward.price, socket);
         sparks(socket.getBoundingClientRect(), color);
         let from = picture.getBoundingClientRect();
@@ -47,18 +53,17 @@
           // It fades by itself while the item is already on its way.
           setTimeout(() => (grand = null), 280);
         }
-        await tick();
-        const slot = hotbar.slotOf(purchase);
-        if (slot) await toss(picture, from, slot);
+        const into = strip();
+        if (into) await toss(picture, from, into);
       } finally {
         arriving = null;
+        buying = false;
       }
-      await tick();
-      const slot = hotbar.slotOf(purchase);
-      if (!slot) return;
-      slot.classList.add('landed');
-      setTimeout(() => slot.classList.remove('landed'), 400);
-      sparks(slot.getBoundingClientRect(), color, 9);
+      const landed = strip();
+      if (!landed) return;
+      landed.classList.add('landed');
+      setTimeout(() => landed.classList.remove('landed'), 400);
+      sparks(landed.getBoundingClientRect(), color, 9);
     });
   }
 </script>
@@ -66,8 +71,8 @@
 <main bind:this={market} onpointermove={(e) => effects?.move(e)} onpointerleave={() => effects?.release()}>
   {#each shelves as shelf (shelf.kind)}
     <section aria-label={shelf.name === 'coin' ? 'Coin rewards' : 'Gem rewards'}>
-      {#each game.rewards.filter((r) => r.currency === shelf.kind) as reward (reward.id)}
-        <div animate:flip={{ duration: 220 }}><RewardCard {reward} onbuy={buy} /></div>
+      {#each shown.filter((r) => r.currency === shelf.kind) as reward (reward.id)}
+        <div animate:flip={{ duration: 220 }}><RewardCard {reward} arriving={arriving?.id === reward.id ? arriving.amount : 0} onbuy={buy} /></div>
       {/each}
       <button type="button" class="new" title={shelf.label} aria-label={shelf.label} onclick={() => (game.editingReward = shelf.kind)}>
         <Icon name="add" size={20} />
@@ -76,7 +81,7 @@
     </section>
   {/each}
 </main>
-<Hotbar bind:this={hotbar} {arriving} onhistory={() => (history = true)} />
+<span class="history"><IconButton icon="history" label="Purchase history" onclick={() => (history = true)} /></span>
 
 {#if grand}
   <GrandPurchase purchase={grand.purchase} onend={grand.land} />
@@ -97,18 +102,14 @@
     overflow-y: auto;
     display: flex;
     flex-direction: column;
-    gap: var(--between);
-    padding: 12px 20px 20px;
-    container-type: size;
-    --between: 20px;
+    gap: 20px;
+    /* The last row can be scrolled clear of the history button. */
+    padding: 12px 20px 56px;
   }
 
   section {
-    /* One row of each currency always fits. A card is 256 units high, and everything on it is measured in them. */
-    --row: clamp(150px, (100cqh - var(--between)) / 2, 330px);
-    --unit: calc(var(--row) / 256);
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(calc(168 * var(--unit)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
     gap: var(--board-gap);
   }
 
@@ -118,7 +119,7 @@
     align-items: center;
     justify-content: center;
     gap: 14px;
-    min-height: var(--row);
+    min-height: 178px;
     border-radius: var(--radius-l);
     background: var(--well);
     border: 1px solid var(--edge);
@@ -131,21 +132,36 @@
     color: var(--text);
   }
 
+  /* Takes no room, right below the market, so it clears the tabs of a phone by itself. */
+  .history {
+    position: relative;
+    flex: none;
+    height: 0;
+  }
+
+  .history > :global(button) {
+    position: absolute;
+    right: 16px;
+    bottom: 12px;
+    border-radius: var(--radius-s);
+    background: var(--plate);
+    border: 1px solid var(--edge);
+    box-shadow: var(--shadow-plate);
+  }
+
   @media (max-width: 640px) {
     main {
-      --between: 12px;
-      padding: 4px 12px 12px;
+      gap: 12px;
+      padding: 4px 12px 60px;
     }
 
-    /* Two next to each other, and as high as that makes them. */
     section {
       --board-gap: 10px;
-      --row: calc((100cqw - var(--board-gap)) / 2 / 168 * 240);
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
     .new {
-      min-height: 116px;
+      min-height: 100px;
     }
   }
 </style>

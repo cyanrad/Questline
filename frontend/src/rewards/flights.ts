@@ -83,21 +83,3 @@ export function sparks(at: DOMRect, color: string, count = 14): void {
     ).finished.then(() => bit.remove());
   }
 }
-
-/** Something from the hotbar is used: it rises, swells and is gone. */
-export async function use(picture: Element, color: string): Promise<void> {
-  const box = picture.getBoundingClientRect();
-  if (prefersReducedMotion.current) return;
-  const item = lift(picture, middle(box), box.width);
-  const rise = item.animate(
-    [
-      { transform: 'none', opacity: 1 },
-      { transform: 'translateY(-120px) scale(3.4)', opacity: 1, offset: 0.55, easing: 'ease-in' },
-      { transform: 'translateY(-138px) scale(4.6)', opacity: 0 },
-    ],
-    { duration: 820, easing: 'cubic-bezier(0.2, 0.9, 0.3, 1.2)', fill: 'both' },
-  );
-  setTimeout(() => sparks(item.getBoundingClientRect(), color, 22), 430);
-  await rise.finished;
-  item.remove();
-}

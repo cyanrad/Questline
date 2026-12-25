@@ -239,7 +239,7 @@ func TestSimilarRewardsAreQuestioned(t *testing.T) {
 	}
 }
 
-func TestBuyAndRedeem(t *testing.T) {
+func TestBuy(t *testing.T) {
 	f := setup(t)
 	r := f.create(minecraft())
 	if _, err := f.Buy(t.Context(), r.ID); !errors.Is(err, ErrFunds) {
@@ -247,8 +247,7 @@ func TestBuyAndRedeem(t *testing.T) {
 	}
 	undo := f.earn(2) // 108 coins.
 	// A locked reward can still be bought. Only changing it is locked.
-	first, err := f.Buy(t.Context(), r.ID)
-	if err != nil {
+	if _, err := f.Buy(t.Context(), r.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.Buy(t.Context(), r.ID); err != nil {
@@ -259,13 +258,6 @@ func TestBuyAndRedeem(t *testing.T) {
 		t.Errorf("a third purchase gave %v", err)
 	}
 
-	if used, err := f.Redeem(t.Context(), first.ID); err != nil || used.RedeemedAt == nil {
-		t.Errorf("redeemed %+v, %v", used, err)
-	}
-	if _, err := f.Redeem(t.Context(), first.ID); !errors.Is(err, ErrRedeemed) {
-		t.Errorf("redeeming twice gave %v", err)
-	}
-
 	// Taking back spent coins leaves a debt, and a debt blocks spending.
 	undo()
 	f.wantCoins(-100)
@@ -273,6 +265,78 @@ func TestBuyAndRedeem(t *testing.T) {
 	f.wantCoins(8)
 	if _, err := f.Buy(t.Context(), r.ID); !errors.Is(err, ErrFunds) {
 		t.Errorf("buying after a debt gave %v", err)
+	}
+}
+
+func (f *fixture) wantLeft(id, want int64) {
+	f.Helper()
+	list, err := f.List(f.Context())
+	if err != nil {
+		f.Fatal(err)
+	}
+	var left int64
+	for _, r := range list {
+		if r.ID == id {
+			left = r.Left
+		}
+	}
+	if left != want {
+		f.Errorf("%d left of reward %d, want %d", left, id, want)
+	}
+}
+
+func TestWhatIsLeft(t *testing.T) {
+	f := setup(t)
+	f.earn(10)
+	game := f.create(minecraft())
+	snack := f.create(Input{Title: "Snack", Icon: "x", Currency: Coin, Price: 5})
+	for range 2 {
+		for _, id := range []int64{game.ID, snack.ID} {
+			if _, err := f.Buy(t.Context(), id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	f.wantLeft(game.ID, 60)
+	f.wantLeft(snack.ID, 2)
+
+	// It can be corrected while the reward is locked, and buying adds to that.
+	if err := f.Adjust(t.Context(), game.ID, 25); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Buy(t.Context(), game.ID); err != nil {
+		t.Fatal(err)
+	}
+	f.wantLeft(game.ID, 55)
+	f.wantLeft(snack.ID, 2)
+	for _, left := range []int64{-1, config.MaxLeft + 1} {
+		if err := f.Adjust(t.Context(), game.ID, left); !errors.Is(err, ErrLeft) {
+			t.Errorf("setting it to %d gave %v", left, err)
+		}
+	}
+	if err := f.Adjust(t.Context(), 99, 5); !errors.Is(err, ErrNotFound) {
+		t.Errorf("a reward that doesn't exist gave %v", err)
+	}
+
+	// Off the market, it stays until it is used up, but can't be bought.
+	f.age(game.ID, config.RewardLock+time.Minute)
+	if err := f.Delete(t.Context(), game.ID); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := f.List(t.Context()); err != nil || len(list) != 2 || !list[1].Gone || list[0].Gone {
+		t.Errorf("listed %+v (%v)", list, err)
+	}
+	if list, err := Market(t.Context(), f.db); err != nil || len(list) != 1 {
+		t.Errorf("for sale are %+v (%v)", list, err)
+	}
+	if _, err := f.Buy(t.Context(), game.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("buying it gave %v", err)
+	}
+	if err := f.Adjust(t.Context(), game.ID, 0); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := f.List(t.Context()); err != nil || len(list) != 1 {
+		t.Errorf("listed %+v (%v)", list, err)
 	}
 }
 

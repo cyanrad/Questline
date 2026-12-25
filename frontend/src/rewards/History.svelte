@@ -18,12 +18,9 @@
 <Dialog label="Purchase history" width="480px" {onclose}>
   <ul>
     {#each game.purchases as p (p.id)}
-      <li class={{ used: p.redeemedAt !== null }}>
+      <li>
         <span class="picture" style:color="var(--{kindOf(p)})"><RewardIcon name={p.icon} size={24} /></span>
         <span class="title">{p.title}{#if p.minutes}<small>{formatDuration(p.minutes)}</small>{/if}</span>
-        <span class="check" title={p.redeemedAt === null ? '' : `Used ${exact.format(p.redeemedAt)}`}>
-          {#if p.redeemedAt !== null}<Icon name="check" size={13} />{/if}
-        </span>
         <span class="price">{#if p.origin === Origin.FromChest}<Icon name="chest" size={13} />{:else}<Currency kind={kindOf(p)} size={11} />{p.price}{/if}</span>
         <time title={exact.format(p.boughtAt)}>{day.format(p.boughtAt)}</time>
       </li>
@@ -44,7 +41,7 @@
 
   li {
     display: grid;
-    grid-template-columns: 24px 1fr 16px 74px 52px;
+    grid-template-columns: 24px 1fr 74px 52px;
     align-items: center;
     gap: 12px;
     padding: 8px 20px;
@@ -58,11 +55,6 @@
     color: var(--text-soft);
   }
 
-  .used .picture,
-  .used .title {
-    opacity: 0.45;
-  }
-
   .title {
     min-width: 0;
     overflow: hidden;
@@ -74,11 +66,6 @@
     margin-left: 8px;
     color: var(--text-soft);
     font-size: 12px;
-  }
-
-  .check {
-    display: flex;
-    color: var(--status-done);
   }
 
   .price {

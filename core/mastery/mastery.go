@@ -101,7 +101,7 @@ func (s *Service) Remove(ctx context.Context, id int64) error {
 	})
 }
 
-// Claim pays for a reward that was unlocked, and keeps it until it is redeemed.
+// Claim pays for a reward that was unlocked.
 func (s *Service) Claim(ctx context.Context, id int64) (rewards.Purchase, error) {
 	var claimed rewards.Purchase
 	err := ledger.Apply(ctx, s.db, s.emit, func(tx *sql.Tx) (*event.Award, error) {

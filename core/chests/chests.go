@@ -50,7 +50,7 @@ type Prize struct {
 	Rarity config.Rarity `json:"rarity"`
 	Kind   string        `json:"kind"`
 	Item   string        `json:"item"`
-	// Purchase is what the user can now redeem, if it was a reward from the market.
+	// Purchase is set if it was a reward from the market.
 	Purchase *rewards.Purchase `json:"purchase"`
 	State    State             `json:"state"`
 }

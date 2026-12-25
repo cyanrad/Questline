@@ -288,7 +288,7 @@
 
   const rewardsTab = () => document.querySelector('[data-tab="rewards"]')!;
 
-  /** What can be redeemed goes to the hotbar, which is on another page. */
+  /** Rewards are kept on another page. */
   async function sendAway(picture: Element, from: DOMRect): Promise<void> {
     await toss(picture, from, rewardsTab());
     sparks(rewardsTab().getBoundingClientRect(), 'var(--pearl)', 9);

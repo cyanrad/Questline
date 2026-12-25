@@ -1,6 +1,7 @@
 /** 16-unit stroke paths. */
 export const ICONS = {
   add: 'M8 3v10M3 8h10',
+  less: 'M3 8h10',
   check: 'M3 8.5 6.5 12 13 4.5',
   trash: 'M3 4.5h10M6 4.5V3h4v1.5M4.5 4.5l.6 8.5h5.8l.6-8.5',
   /** With its lid up. */

@@ -54,6 +54,9 @@ const (
 
 	MaxRewardPrice = 1_000_000
 
+	// MaxLeft is how many minutes or pieces of a reward the user can say are left. Guards against typos.
+	MaxLeft = 1_000_000
+
 	// Starting a hobby or a side project costs this many pearls.
 	ExplorePrice = 10
 
