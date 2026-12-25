@@ -1,5 +1,5 @@
 import { ENEMY } from '../data/enemies.ts';
-import { COMBO, DASH, HIT_STOP, NOISE, PLAYER, SLASH, STAMINA, STEP, type Slash } from '../tuning.ts';
+import { COMBO, DASH, FIRE, FLASK, HIT_STOP, NOISE, PLAYER, SLASH, STAMINA, STEP, type Slash } from '../tuning.ts';
 import { hitEnemy, type Enemy } from './enemies.ts';
 import { angleTo, approach, clear, inSlice, rad, turnTo, type Vec } from './geometry.ts';
 import type { Controls, World } from './world.ts';
@@ -20,7 +20,7 @@ export interface Player {
   health: number;
   most: number;
   stamina: number;
-  act: 'free' | 'dash' | 'slash' | 'hurt' | 'dead';
+  act: 'free' | 'dash' | 'slash' | 'hurt' | 'drink' | 'dead';
   part: Part;
   /** Seconds in the current part, or in the current act. */
   t: number;
@@ -40,6 +40,9 @@ export interface Player {
   running: boolean;
   /** How far away it can be heard right now. */
   noise: number;
+  flasks: number;
+  /** Seconds that it is still on fire. */
+  burns: number;
 }
 
 /** How fast thrust fades. Something thrust at v ends up v / FADE away. */
@@ -49,7 +52,7 @@ export function newPlayer(at: Vec, health: number): Player {
   return {
     x: at.x, y: at.y, px: at.x, py: at.y, radius: PLAYER.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle: 0,
     health, most: health, stamina: STAMINA.most, act: 'free', part: 'windup', t: 0, combo: 0, sinceSlash: 9, sinceStamina: 9, side: 1,
-    struck: new Set(), dashAngle: 0, mercy: 0, tired: false, running: false, noise: 0,
+    struck: new Set(), dashAngle: 0, mercy: 0, tired: false, running: false, noise: 0, flasks: FLASK.count, burns: 0,
   };
 }
 
@@ -89,6 +92,11 @@ export function stepPlayer(w: World, c: Controls): void {
   if (w.wants('dash') && p.stamina > 0 && !uninterruptible(p) && p.act !== 'hurt' && p.act !== 'dash') {
     w.take('dash');
     dash(w, way ? Math.atan2(way.y, way.x) : angleTo(p, c.aim));
+  } else if (w.wants('heal') && p.act === 'free' && p.flasks > 0 && p.health < p.most) {
+    w.take('heal');
+    p.flasks--;
+    become(p, 'drink');
+    w.tell({ type: 'drink', x: p.x, y: p.y });
   } else if (w.wants('slash') && p.stamina > 0 && (p.act === 'free' || chains(p))) {
     w.take('slash');
     slash(w);
@@ -98,10 +106,27 @@ export function stepPlayer(w: World, c: Controls): void {
   else walk(p, way, c);
   if (p.act === 'slash') stepSlash(w, c);
   else if (p.act === 'hurt' && p.t >= PLAYER.hurt) become(p, 'free');
-  if (p.act === 'free') p.angle = angleTo(p, c.aim);
+  if (p.act === 'drink') {
+    p.health = Math.min(p.most, p.health + (FLASK.heals / FLASK.time) * STEP);
+    if (p.t >= FLASK.time) become(p, 'free');
+  }
+  if (p.act === 'free' || p.act === 'drink') p.angle = angleTo(p, c.aim);
+  burn(w);
 
   p.sinceStamina += STEP;
   if (p.sinceStamina >= STAMINA.delay) p.stamina = Math.min(STAMINA.most, p.stamina + STAMINA.perSecond * STEP);
+}
+
+/** Fire doesn't care about armor. Only a dash gets through it unharmed. */
+function burn(w: World): void {
+  const p = w.player;
+  if (p.act !== 'dash' && w.burning(p)) p.burns = FIRE.after;
+  if (!p.burns) return;
+  p.burns = Math.max(0, p.burns - STEP);
+  if (!w.safe) p.health = Math.max(0, p.health - FIRE.perSecond * STEP);
+  if (p.health > 0) return;
+  become(p, 'dead');
+  w.tell({ type: 'dead', x: p.x, y: p.y });
 }
 
 function become(p: Player, act: Player['act']): void {
@@ -125,6 +150,7 @@ function walk(p: Player, way: Vec | null, c: Controls): void {
   let speed = p.running ? PLAYER.run : c.sneak ? PLAYER.sneak : PLAYER.walk;
   if (p.act === 'slash') speed = Math.min(speed, PLAYER.walk) * SLASH.pace[p.part];
   if (p.act === 'hurt') speed = 0;
+  if (p.act === 'drink') speed *= FLASK.pace;
   if (p.running) {
     spend(p, STAMINA.run * STEP);
     p.tired = p.stamina === 0;
@@ -214,7 +240,7 @@ function cut(w: World, s: Slash): void {
   const at = -half + 2 * half * swept(p, s);
   const [from, to] = p.side === 1 ? [-half, at] : [-at, half];
   for (const e of [...w.enemies]) {
-    if (p.struck.has(e.id) || !inSlice(p, p.angle, from, to, s.reach, e) || !clear(p, e, w.room.walls)) continue;
+    if (p.struck.has(e.id) || !inSlice(p, p.angle, from, to, s.reach, e) || !clear(p, e, w.walls)) continue;
     p.struck.add(e.id);
     strike(w, e, s);
   }

@@ -4,6 +4,7 @@ import type { Enemy } from '../rules/enemies.ts';
 import { rad } from '../rules/geometry.ts';
 import { swept, type Player } from '../rules/player.ts';
 import { COMBO, DASH, PLAYER, SLASH } from '../tuning.ts';
+import * as ground from './ground.ts';
 import * as paint from './textures.ts';
 
 const ease = (t: number): number => 1 - (1 - Math.min(Math.max(t, 0), 1)) ** 3;
@@ -16,6 +17,18 @@ export function once(name: string, make: () => Texture): Texture {
   if (!t) cache.set(name, (t = make()));
   return t;
 }
+/** All pictures there are, so that none has to be made in the middle of a fight. */
+export function allTextures(): Texture[] {
+  return [
+    once('glow', paint.glow), once('dot', paint.dot), once('circle', paint.circle), once('question', paint.question), once('alarm', paint.alarm), once('bricks', paint.bricks),
+    ...[0, 1, 2, 3].map((i) => once(`splash ${i}`, () => paint.splash(i))),
+    ...(Object.keys(ENEMY) as EnemyKind[]).flatMap((kind) => [once(kind, () => paint.enemy(ENEMY[kind])), once(ENEMY[kind].look.weapon, paint.WEAPONS[ENEMY[kind].look.weapon])]),
+    once('timber weapon', paint.WEAPONS.timber),
+    ...(Object.keys(ground.FLOORS) as (keyof typeof ground.FLOORS)[]).map((floor) => once(floor, ground.FLOORS[floor])),
+    ...(['roof', 'coals', 'flame', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown', 'key'] as const).map((name) => once(name, ground[name])),
+  ];
+}
+
 export function forgetTextures(): void {
   for (const t of cache.values()) t.destroy(true);
   cache.clear();
@@ -30,6 +43,8 @@ class Actor {
   protected body = new Container();
   protected figure: Sprite;
   protected lit = 1;
+  /** From 0 to 1: whether the player can see it at all. */
+  seen = 1;
   #white: Sprite;
   #glow: Sprite;
   #weapon: Sprite;
@@ -63,8 +78,9 @@ class Actor {
     this.#glow.alpha = Math.min(1, (0.5 + 0.4 * this.#flash) * strong) * this.lit;
     this.light.position.copyFrom(this.view.position);
     this.light.setSize(this.#reach * (0.85 + 0.15 * strong));
-    this.light.alpha = Math.min(1, 0.48 * strong + 0.4 * this.#flash);
+    this.light.alpha = Math.min(1, 0.48 * strong + 0.4 * this.#flash) * this.seen;
     this.body.alpha = this.lit;
+    this.view.alpha = this.seen;
   }
 
   /** Looks in one direction, and holds the weapon in another, some way from the middle. */
@@ -74,6 +90,11 @@ class Actor {
     this.#weapon.rotation = turn;
     this.#weapon.position.set(Math.cos(turn) * hand, Math.sin(turn) * hand);
     this.#weapon.scale.set(size);
+  }
+
+  /** Takes something else into its hand. */
+  protected wield(weapon: Texture): void {
+    this.#weapon.texture = weapon;
   }
 
   destroy(): void {
@@ -90,7 +111,7 @@ export class Warrior extends Actor {
   #hand = PLAYER.radius;
 
   constructor() {
-    super(PLAYER.radius, 0xf4f4f5, 640, once('warrior', () => paint.warrior(PLAYER.radius)), once('sword', paint.sword));
+    super(PLAYER.radius, 0xf4f4f5, 800, once('warrior', () => paint.warrior(PLAYER.radius)), once('sword', paint.sword));
     this.light.tint = 0xfff1dc;
   }
 
@@ -132,11 +153,27 @@ export class Foe extends Actor {
   #size = 1;
   #swell = 1;
   #pop = 0;
+  #crown: Sprite | null = null;
+  #weapon: keyof typeof paint.LENGTH;
 
   constructor(kind: EnemyKind) {
     const { radius, look } = ENEMY[kind];
     super(radius, look.color, 90 + radius * 9, once(kind, () => paint.enemy(ENEMY[kind])), once(look.weapon, paint.WEAPONS[look.weapon]));
     this.kind = kind;
+    this.#weapon = look.weapon;
+    if (kind === 'king') this.body.addChild((this.#crown = new Sprite({ texture: once('crown', ground.crown), anchor: 0.5 })));
+  }
+
+  /** The crown lies next to him until he puts it on, and in the second half he fights with a burning beam. */
+  reign(risen: number, second: boolean): void {
+    if (!this.#crown) return;
+    const on = ease((risen - 0.45) / 0.2);
+    this.#crown.position.set(mix(26, -8, on), mix(58, 0, on));
+    this.#crown.scale.set(0.85 + 0.6 * Math.sin(on * Math.PI));
+    if (second && this.#weapon === 'club') {
+      this.#weapon = 'timber';
+      this.wield(once('timber weapon', paint.WEAPONS.timber));
+    }
   }
 
   override flash(): void {
@@ -160,13 +197,16 @@ export class Foe extends Actor {
       } else if ('radius' in a.shape) {
         [to, swell] = e.part === 'windup' ? [2.2, 1 - 0.18 * ease(t)] : e.part === 'active' ? [-0.3, 1.25] : [0.75, 1];
         quick = 40;
+      } else if (a.name === 'charge') {
+        // Shoulder first.
+        [to, hand, quick, strong] = [2.4, r * 0.7, 20, 1.6];
       } else if (a.leap && a.leap > 60) {
         // Drawn back, and then thrust.
         [to, hand, quick] = e.part === 'windup' ? [0, mix(r * 0.8, -r * 0.6, ease(t)), 30] : e.part === 'active' ? [0, r * 1.3, 80] : [0.2, r, 10];
       } else {
         const half = rad(a.shape.arc) / 2;
         if (e.part === 'windup') [to, hand, quick] = [-(half + 0.7) * ease(t * 1.6), r, 30];
-        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - paint.LENGTH[ENEMY[this.kind].look.weapon], Infinity];
+        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - paint.LENGTH[this.#weapon], Infinity];
         else [to, hand, quick] = [half, r, 10];
       }
     } else if (e.act === 'flinch') [to, strong] = [1.7, 0.6];

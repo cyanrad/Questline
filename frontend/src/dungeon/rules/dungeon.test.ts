@@ -1,0 +1,244 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { ENEMY } from '../data/enemies.ts';
+import { PRACTICE, type Room } from '../data/rooms.ts';
+import { BEAM, FIRE, FLASK, KING, SQUARE, STEP } from '../tuning.ts';
+import { angleTo, distance } from './geometry.ts';
+import { buildVillage } from './map.ts';
+import { World, type Before, type Controls } from './world.ts';
+
+const still: Controls = { move: { x: 0, y: 0 }, aim: { x: 9999, y: 380 }, run: false, sneak: false };
+const plain = (more: Partial<Room> = {}): World => new World({ ...PRACTICE, start: { x: 550, y: 380 }, enemies: [], ...more }, 1);
+const run = (w: World, seconds: number, c: Controls = still): void => {
+  for (let i = 0; i < Math.round(seconds / STEP); i++) w.step(c);
+};
+const near = (got: number, want: number, by: number): void => assert.ok(Math.abs(got - want) <= by, `${got} is not ${want}`);
+
+test('fire burns whoever stands in it, and two seconds longer, but not in the middle of a dash', () => {
+  const fires = [{ x: 500, y: 330, w: 100, h: 100, left: Infinity }];
+  const w = plain({ fires });
+  run(w, 1);
+  near(w.player.health, 100 - FIRE.perSecond, 0.2);
+  w.player.x = 700;
+  run(w, FIRE.after + 1);
+  near(w.player.health, 100 - FIRE.perSecond * (1 + FIRE.after), 0.3);
+
+  const dashes = plain({ fires: [{ x: 570, y: 330, w: 60, h: 100, left: Infinity }] });
+  dashes.press('dash');
+  run(dashes, 0.6);
+  assert.ok(dashes.player.x > 650);
+  assert.equal(dashes.player.health, 100);
+});
+
+test('enemies walk around fire to get to the player, and burn when they are pushed into it', () => {
+  const fires = [{ x: 700, y: 240, w: 60, h: 300, left: Infinity }];
+  const w = plain({ fires });
+  w.safe = true;
+  const e = w.add('goblin', 860, 390, Math.PI);
+  let touched = false;
+  for (let i = 0; i < 6 / STEP && distance(e, w.player) > 110; i++) {
+    w.step(still);
+    if (w.burning(e)) touched = true;
+  }
+  assert.ok(distance(e, w.player) <= 110, `it stopped ${distance(e, w.player)} away`);
+  assert.ok(!touched);
+  Object.assign(e, { x: 730, y: 400 });
+  const before = e.health;
+  run(w, 0.5);
+  assert.ok(e.health < before);
+});
+
+test('a beam falls when somebody comes close, leaves time to get away, and burns where it lies', () => {
+  const beams = [{ x: 500, y: 350, w: 180, h: 60, state: 'hangs' as const, t: 0 }];
+  const slow = plain({ beams });
+  run(slow, BEAM.falls + 0.2);
+  assert.ok(slow.player.health < 85);
+  assert.ok(slow.burning({ x: 600, y: 380 }));
+  const quick = plain({ beams });
+  run(quick, 0.3);
+  quick.press('dash');
+  run(quick, 0.25, { ...still, move: { x: 0, y: -1 } });
+  run(quick, 1, { ...still, move: { x: 0, y: -1 } });
+  assert.equal(quick.player.health, 100);
+});
+
+test('a flask heals bit by bit, and what a hit interrupts is lost', () => {
+  const w = plain();
+  w.player.health = 40;
+  w.press('heal');
+  run(w, FLASK.time + 0.05);
+  near(w.player.health, 40 + FLASK.heals, 0.7);
+  assert.equal(w.player.flasks, FLASK.count - 1);
+  w.player.health = 40;
+  w.press('heal');
+  run(w, FLASK.time / 2);
+  w.player.act = 'hurt';
+  run(w, 1);
+  near(w.player.health, 40 + FLASK.heals / 2, 1);
+  w.player.health = w.player.most;
+  w.press('heal');
+  run(w, 0.2);
+  assert.equal(w.player.flasks, FLASK.count - 2, 'nothing is wasted on full health');
+});
+
+test('the grate only opens from below, and then stays open', () => {
+  const link = (w: World) => w.room.links.find((l) => l.kind === 'grate')!;
+  const w = new World(buildVillage(3), 3);
+  Object.assign(w.player, { ...link(w).a });
+  w.press('interact');
+  run(w, 0.1);
+  near(w.player.y, link(w).a.y, 30);
+  Object.assign(w.player, { ...link(w).b });
+  w.press('interact');
+  run(w, 0.05);
+  assert.ok(w.shortcut);
+  w.press('interact');
+  run(w, 0.05);
+  near(w.player.y, link(w).a.y, 30);
+  const later = new World(buildVillage(4), 4, undefined, { shortcut: true });
+  Object.assign(later.player, { ...link(later).a });
+  later.press('interact');
+  run(later, 0.05);
+  near(later.player.y, link(later).b.y, 30);
+});
+
+test('enemies follow through doors, and whoever is left behind goes home', () => {
+  const w = new World({ ...buildVillage(5), enemies: [] }, 5);
+  w.safe = true;
+  const { lane, market } = w.room.places;
+  Object.assign(w.player, { x: lane.x + lane.w - 40, y: lane.y + lane.h / 2 });
+  const e = w.add('goblin', lane.x + lane.w - 260, lane.y + lane.h / 2, 0);
+  run(w, 0.8);
+  assert.equal(e.mood, 'hunting');
+  // Around the corner, into the way to the market and up into its corner.
+  const go = (x: number, y: number): void => {
+    for (let i = 0; i < 9 / STEP && distance(w.player, { x, y }) > 8; i++) w.step({ ...still, move: { x: x - w.player.x, y: y - w.player.y } });
+  };
+  go(market.x + 90, market.y + market.h / 2);
+  go(market.x + 60, market.y + 300);
+  run(w, 3);
+  assert.ok(distance(e, w.player) < 170, `it is ${Math.round(distance(e, w.player))} away`);
+  Object.assign(w.player, { x: w.room.places.hallyard.x + 200, y: w.room.places.hallyard.y + 400 });
+  run(w, 0.3);
+  assert.deepEqual([e.x, e.y, e.mood], [e.home.x, e.home.y, 'calm']);
+});
+
+/** In front of the hall, with the king alone. */
+function atTheHall(seed: number, before: Before = { king: true }): World {
+  const room = buildVillage(seed);
+  const { hall } = room.places;
+  return new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, undefined, before);
+}
+
+test('the king takes his time once, then less, and nothing hurts him before', () => {
+  for (const [before, rises] of [[{}, KING.rises], [{ king: true }, KING.risesAgain]] as const) {
+    const w = atTheHall(1, before);
+    run(w, rises - 0.1);
+    assert.equal(w.king!.open, false);
+    run(w, 0.2);
+    assert.equal(w.king!.open, true);
+    // And there is no way back.
+    run(w, 3, { ...still, move: { x: -1, y: 0 }, run: true });
+    assert.ok(w.player.x > w.room.places.hall.x - SQUARE * 2);
+  }
+});
+
+test('each attack of the king hits somebody who stands there, and a dash at the right time avoids it', () => {
+  for (const attack of ENEMY.king.attacks) {
+    for (const dodges of [false, true]) {
+      const w = atTheHall(2);
+      run(w, KING.risesAgain + 0.1);
+      const e = w.king!.enemy;
+      const d = attack.from ? attack.from + 60 : attack.name === 'stomp' ? 80 : 105;
+      Object.assign(w.player, { x: 9660 - d, y: 750, health: 100, mercy: 0 });
+      Object.assign(e, { x: 9660, y: 750, angle: Math.PI, act: 'attack', attack, part: 'windup', t: 0, landed: false, velocity: { x: 0, y: 0 } });
+      w.happenings = [];
+      const until = attack.windup + (['charge', 'bench', 'rake'].includes(attack.name) ? (d - 60) / KING[attack.name === 'charge' ? 'charge' : attack.name === 'bench' ? 'bench' : 'ember'] : 0);
+      run(w, until - 0.05);
+      if (dodges) w.press('dash');
+      run(w, attack.next ? 0.18 : 0.4, { ...still, move: dodges ? { x: 0, y: 1 } : { x: 0, y: 0 } });
+      const hurt = w.happenings.filter((h) => h.type === 'hurt').length;
+      assert.equal(hurt, dodges ? 0 : 1, `${attack.name}${dodges ? ' dodged' : ''}`);
+    }
+  }
+});
+
+/** Fights the king like somebody who knows him: dodges what comes, hits when he is open, and keeps out of the fire. */
+function knight(w: World, slips = 0): Controls {
+  const p = w.player;
+  const e = w.king!.enemy;
+  const d = distance(e, p);
+  const at = angleTo(p, e);
+  const a = e.attack;
+  const coming = e.act === 'attack' && ((e.part === 'windup' && e.t > a.windup - 0.1) || (e.part === 'active' && a.name === 'charge' && d < 150));
+  const missile = w.missiles.some((m) => distance(m, p) < 90 && !m.landed);
+  const burns = (angle: number, far: number): boolean => w.fires.some((f) => {
+    const [x, y] = [p.x + Math.cos(angle) * far, p.y + Math.sin(angle) * far];
+    return x > f.x - 14 && x < f.x + f.w + 14 && y > f.y - 14 && y < f.y + f.h + 14;
+  });
+  const best = (wish: number, far: number): number => [0, 0.6, -0.6, 1.2, -1.2, 1.9, -1.9, 2.6, -2.6, Math.PI].map((t) => wish + t).find((t) => !burns(t, far)) ?? wish;
+  // Whoever slips doesn't react to every other blow at all.
+  const slip = ((e.id * 7 + Math.floor(w.lastAttack * 10) + Math.round((w.time - e.t) * 10)) * 13) % 100 < slips;
+  if (((coming && d < 260) || missile) && !slip) w.press('dash');
+  const open = e.act === 'flinch' || (e.act === 'attack' && e.part === 'recovery') || (e.act === 'free' && e.rest > 0.25);
+  if (!coming && open && d < e.radius + 58 && p.stamina > 34) w.press('slash');
+  if (p.health < 50 && p.flasks && (open || d > 300)) w.press('heal');
+  let wish = coming ? at + 1.25 : d > e.radius + 50 ? at : at + Math.PI / 2;
+  if (e.act === 'attack' && e.part === 'windup' && !coming && d < 200) wish = at + Math.PI / 2;
+  const way = best(wish, coming ? 120 : 45);
+  return { move: { x: Math.cos(way), y: Math.sin(way) }, aim: e, run: open && d > 120 && p.stamina > 50, sneak: false };
+}
+
+test('the king can be beaten by someone who knows him, and not by clicking', () => {
+  const fight = (seed: number, play: (w: World) => Controls): { won: boolean; time: number; second: boolean; left: number } => {
+    const w = atTheHall(seed);
+    let second = false;
+    while (w.time < 300 && !w.won && w.player.act !== 'dead') {
+      w.step(play(w));
+      second ||= w.king?.phase === 2;
+      w.happenings = [];
+    }
+    return { won: w.won, time: w.time, second, left: w.player.health };
+  };
+  const good = Array.from({ length: 8 }, (_, i) => fight(i + 1, (w) => knight(w)));
+  const clumsy = Array.from({ length: 8 }, (_, i) => fight(i + 1, (w) => knight(w, 45)));
+  const clicks = Array.from({ length: 8 }, (_, i) => fight(i + 1, (w) => {
+    if (Math.round(w.time / STEP) % 20 === 0) w.press('slash');
+    if (w.player.health < 50) w.press('heal');
+    const e = w.king!.enemy;
+    return { ...still, move: { x: e.x - w.player.x, y: e.y - w.player.y }, aim: e };
+  }));
+  const wins = good.filter((g) => g.won);
+  const middle = (list: number[]): string => [...list].sort((a, b) => a - b)[list.length >> 1]?.toFixed(0) ?? '-';
+  const told = (name: string, all: typeof good): string => `${name} ${all.filter((g) => g.won).length}/${all.length}, ${middle(all.map((g) => g.time))} s, second phase ${all.filter((g) => g.second).length}, left ${middle(all.map((g) => g.left))}`;
+  console.log([told('knows him', good), told('clumsy', clumsy), told('clicks', clicks)].join(' | '));
+  assert.ok(wins.length >= 6);
+  assert.ok(clumsy.some((g) => g.won) && clumsy.some((g) => !g.won), 'mistakes count, but one is not the end');
+  assert.equal(clicks.filter((c) => c.won).length, 0);
+});
+
+test('running into a pillar leaves him open, and after half of his health nothing stands there anymore', () => {
+  const w = atTheHall(3);
+  w.safe = true;
+  run(w, KING.risesAgain + 0.1);
+  const king = w.king!;
+  const { wall } = king.pillars[0];
+  const y = wall.y + 30;
+  Object.assign(w.player, { x: wall.x - 200, y });
+  Object.assign(king.enemy, { x: wall.x + 420, y, angle: Math.PI, act: 'attack', attack: ENEMY.king.attacks.find((a) => a.name === 'charge'), part: 'windup', t: 0 });
+  run(w, 1.6);
+  assert.equal(king.enemy.act, 'flinch');
+  assert.equal(king.pillars[0].cracks, 1);
+  king.enemy.health = 100;
+  Object.assign(king.enemy, { act: 'free' });
+  run(w, KING.turns + 3);
+  assert.equal(king.phase, 2);
+  assert.equal(king.pillars.length, 0);
+  assert.ok(!w.walls.includes(wall));
+  const burnt = (): number => w.fires.filter((f) => f.x >= king.hall.x).length;
+  assert.ok(burnt() > 80);
+  Object.assign(king.enemy, { x: -9000 });
+  run(w, 150);
+  const all = (king.hall.w / SQUARE) * (king.hall.h / SQUARE);
+  assert.ok(burnt() <= all * (1 - KING.free) + 1 && burnt() > all * 0.6, `${burnt()} of ${all}`);
+});

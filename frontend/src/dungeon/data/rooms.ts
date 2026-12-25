@@ -1,31 +1,66 @@
-import type { EnemyKind } from './enemies.ts';
 import type { Rect, Vec } from '../rules/geometry.ts';
+import type { EnemyKind } from './enemies.ts';
+import type { Floor } from './village.ts';
+
+export interface Wall extends Rect { looks: 'bricks' | 'house' | 'basket' }
+export interface Edge { x0: number; y0: number; x1: number; y1: number }
+export interface Patch extends Rect { floor: Floor }
+/** It burns for this many more seconds. */
+export interface Fire extends Rect { left: number; /** Only smoulders for this long. */ starts?: number }
+/** Hangs by a thread until somebody comes close, and burns where it falls. */
+export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: number }
+/** Leads from one layer to the other. The hole only leads down, and the grate only opens from below. */
+export interface Link { kind: 'stairs' | 'hole' | 'grate'; a: Vec; b: Vec }
 
 export interface Room {
   width: number;
   height: number;
-  walls: Rect[];
-  /** Burning torches. They hang on walls, so nobody can walk into them. */
+  walls: Wall[];
+  /** Where the ground meets a wall, just for drawing. */
+  edges: Edge[];
+  floors: Patch[];
+  fires: Fire[];
+  beams: Beam[];
+  links: Link[];
+  /** Fire baskets. */
   torches: Vec[];
-  start: { x: number; y: number };
+  start: Vec;
   enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number }[];
+  /** Where each part of a whole dungeon is. The king lives in the one called hall. */
+  places: Record<string, Rect>;
+  /** Falls shut behind whoever enters the hall. */
+  gate?: Rect;
 }
 
 const EDGE = 60;
 
+const bricks = (x: number, y: number, w: number, h: number): Wall => ({ x, y, w, h, looks: 'bricks' });
+
 /** Four walls around a room. They are thick, so that nothing gets through however fast it is. */
-const around = (width: number, height: number): Rect[] => [
-  { x: -EDGE, y: -EDGE, w: width + 2 * EDGE, h: EDGE },
-  { x: -EDGE, y: height, w: width + 2 * EDGE, h: EDGE },
-  { x: -EDGE, y: 0, w: EDGE, h: height },
-  { x: width, y: 0, w: EDGE, h: height },
+const around = (width: number, height: number): Wall[] => [
+  bricks(-EDGE, -EDGE, width + 2 * EDGE, EDGE),
+  bricks(-EDGE, height, width + 2 * EDGE, EDGE),
+  bricks(-EDGE, 0, EDGE, height),
+  bricks(width, 0, EDGE, height),
 ];
+const outline = ({ x, y, w, h }: Rect): Edge[] => [
+  { x0: x, y0: y, x1: x + w, y1: y }, { x0: x + w, y0: y, x1: x + w, y1: y + h },
+  { x0: x, y0: y + h, x1: x + w, y1: y + h }, { x0: x, y0: y, x1: x, y1: y + h },
+];
+
+const [WIDTH, HEIGHT] = [1900, 1200];
+const PILLARS = [bricks(270, 200, 74, 74), bricks(1330, 270, 74, 210), bricks(620, 830, 280, 74)];
 
 /** The plain room in which the fighting is tuned. */
 export const PRACTICE: Room = {
-  width: 1900,
-  height: 1200,
-  walls: [...around(1900, 1200), { x: 270, y: 200, w: 74, h: 74 }, { x: 1330, y: 270, w: 74, h: 210 }, { x: 620, y: 830, w: 280, h: 74 }],
+  width: WIDTH,
+  height: HEIGHT,
+  walls: [...around(WIDTH, HEIGHT), ...PILLARS],
+  edges: [{ x: 0, y: 0, w: WIDTH, h: HEIGHT }, ...PILLARS].flatMap(outline),
+  floors: [{ x: 0, y: 0, w: WIDTH, h: HEIGHT, floor: 'slabs' }],
+  fires: [],
+  beams: [],
+  links: [],
   torches: [{ x: 640, y: 4 }, { x: 1330, y: 375 }, { x: 760, y: 830 }, { x: 4, y: 640 }, { x: 1896, y: 860 }, { x: 1300, y: 1196 }, { x: 344, y: 237 }],
   start: { x: 420, y: 600 },
   enemies: [
@@ -33,4 +68,5 @@ export const PRACTICE: Room = {
     { kind: 'goblin', x: 1080, y: 720, facing: 20 },
     { kind: 'ogre', x: 1560, y: 640, facing: 90 },
   ],
+  places: {},
 };

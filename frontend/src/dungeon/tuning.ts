@@ -6,6 +6,8 @@
 /** The rules advance in steps of this length, whatever the screen does. */
 export const STEP = 1 / 120;
 export const VIEW = 1000;
+/** The rooms of a dungeon are drawn in squares of this size. */
+export const SQUARE = 60;
 /** A low and wide window shows this much from left to right instead, or everything would be tiny in it. */
 export const WIDEST = 2400;
 
@@ -78,10 +80,23 @@ export const SLASH = {
   behind: 1.5,
 };
 
+export const FLASK = { count: 3, heals: 35, time: 0.9, /** How fast the player walks while drinking. */ pace: 0.4 };
+
+/** Fire hurts whoever stands in it, and for a while after. */
+export const FIRE = { perSecond: 6, after: 2 };
+
+/** A burning beam gives this much time to get away once it comes loose. */
+export const BEAM = { near: 45, falls: 0.8, damage: 25 };
+
+/** From how far away something can be used. */
+export const REACH = 52;
+/** Whoever is further away from the player than this does nothing. */
+export const AWAKE = 1300;
+
 /** Keys pressed this much too early still count. */
 export const BUFFER = 0.13;
 
-export const HIT_STOP = { slash: 0.04, finisher: 0.09, heavyKill: 0.12, hurt: 0.07 };
+export const HIT_STOP = { slash: 0.04, finisher: 0.09, heavyKill: 0.12, hurt: 0.07, king: 0.35 };
 
 /** From how far away the player is heard. */
 export const NOISE = { sneak: 45, walk: 150, run: 300, dash: 180, hit: 230, throughWalls: 0.5, /** By how much this shrinks each second. */ fades: 500 };
@@ -132,6 +147,8 @@ export interface Attack {
   leap?: number;
   /** Only against somebody who stood close for this long. */
   hugged?: number;
+  /** Another attack that follows at once. */
+  next?: string;
 }
 
 export interface EnemyNumbers {
@@ -185,4 +202,44 @@ export const ENEMIES = {
       { name: 'shove', from: 0, to: 56, windup: 0.45, active: 0.1, recovery: 0.6, damage: 12, push: 190, shape: { ahead: 0, radius: 66 }, hugged: 0.9 },
     ],
   },
+  king: {
+    radius: 36, health: 320, speed: 128, turn: 190, light: 0, cost: 0, hold: 0, shy: 0, rest: [0.45, 0.85],
+    flinch: { slash: 0, finisher: 0 }, stubborn: true, xp: 100,
+    attacks: [
+      { name: 'sweep', from: 0, to: 128, windup: 0.7, active: 0.14, recovery: 0.75, damage: 28, push: 110, shape: { arc: 210, reach: 142 } },
+      { name: 'slam', from: 0, to: 165, windup: 0.9, active: 0.1, recovery: 1.4, damage: 40, push: 130, shape: { ahead: 104, radius: 82 } },
+      { name: 'stomp', from: 0, to: 80, windup: 0.5, active: 0.12, recovery: 0.6, damage: 15, push: 210, shape: { ahead: 0, radius: 118 }, hugged: 1.5 },
+      { name: 'charge', from: 230, to: 1500, windup: 0.8, active: 2.4, recovery: 0.9, damage: 35, push: 170, shape: { arc: 180, reach: 40 }, leap: 640 },
+      { name: 'bench', from: 180, to: 900, windup: 0.75, active: 0.05, recovery: 0.8, damage: 20, push: 70, shape: { arc: 80, reach: 26 }, leap: 620 },
+      { name: 'left', from: 0, to: 135, windup: 0.6, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'right' },
+      { name: 'right', from: 0, to: 999, windup: 0.42, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'late slam' },
+      { name: 'late slam', from: 0, to: 999, windup: 1.05, active: 0.1, recovery: 1.6, damage: 35, push: 130, shape: { ahead: 104, radius: 88 } },
+      { name: 'rake', from: 200, to: 1200, windup: 0.7, active: 0.05, recovery: 0.9, damage: 20, push: 40, shape: { arc: 80, reach: 24 }, leap: 700 },
+    ],
+  },
 } satisfies Record<string, EnemyNumbers>;
+
+export const KING = {
+  /** How long it takes him to stand up, the first time and later. */
+  rises: 6,
+  risesAgain: 2,
+  /** Seconds far away until he does something about it, and what far is. */
+  waits: 2,
+  far: 300,
+  charge: 640,
+  bench: 520,
+  ember: 470,
+  /** How long he is open after running into a pillar, and how often a pillar takes that. */
+  dazed: 3,
+  cracks: 2,
+  /** The second phase begins at this part of his health, and the change takes this long. */
+  turnsAt: 0.5,
+  turns: 3.4,
+  /** How often another square catches fire, how much warning it gives, and how much of the floor can never burn. */
+  creeps: 0.3,
+  warns: 1.1,
+  free: 0.25,
+  /** How far a slam blows the fire out, and how long it stays out. */
+  blows: 190,
+  stays: 9,
+};

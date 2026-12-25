@@ -165,7 +165,7 @@ export const enemy = ({ radius, look }: EnemyData): Texture => figure(radius, cs
 });
 
 /** Weapons lie along the x axis with the hand at the left end, which is where they are held. */
-export const LENGTH = { sword: 46, knife: 14, cleaver: 27, trunk: 56 };
+export const LENGTH = { sword: 46, knife: 14, cleaver: 27, trunk: 56, club: 92, timber: 100 };
 
 export const sword = (): Texture => texture(LENGTH.sword, 14, (g) => {
   g.translate(0, 7);
@@ -187,7 +187,36 @@ export const sword = (): Texture => texture(LENGTH.sword, 14, (g) => {
   g.fillRect(12, -0.35, 22, 0.7);
 }, FINE);
 
-export const WEAPONS: Record<EnemyData['look']['weapon'], () => Texture> = {
+/** A tree that somebody pulled out, with nails in it that still glow. */
+const tree = (long: number): Texture => texture(long, (22 * long) / 56, (g) => {
+  g.scale(long / 56, long / 56);
+  g.translate(0, 11);
+  g.beginPath();
+  g.moveTo(0, -2.6);
+  g.lineTo(34, -5.4);
+  g.lineTo(51, -7);
+  g.lineTo(55.5, -3);
+  g.lineTo(56, 4);
+  g.lineTo(50, 7);
+  g.lineTo(33, 5.2);
+  g.lineTo(0, 2.6);
+  g.fillStyle = '#a06f42';
+  g.fill();
+  g.strokeStyle = '#4b2f1a';
+  g.lineWidth = 0.9;
+  for (const [y, from, to] of [[-2.6, 14, 48], [0.4, 6, 40], [3, 20, 50]]) {
+    g.beginPath();
+    g.moveTo(from, y * 0.7);
+    g.lineTo(to, y);
+    g.stroke();
+  }
+  g.fillStyle = '#5d6068';
+  g.fillRect(36, -6.2, 3.4, 12);
+  g.fillStyle = '#ffc074';
+  for (const [x, y] of [[43, -7.4], [49, -7.8], [44, 7], [54.5, 0], [50.5, 7.4]]) ball(g, x, y, 1.3);
+}, FINE);
+
+export const WEAPONS: Record<EnemyData['look']['weapon'] | 'timber', () => Texture> = {
   knife: () => texture(LENGTH.knife, 8, (g) => {
     g.translate(0, 4);
     g.fillStyle = '#6b4a2f';
@@ -220,32 +249,26 @@ export const WEAPONS: Record<EnemyData['look']['weapon'], () => Texture> = {
     g.fillStyle = '#16161a';
     ball(g, 22.5, -2, 1.1);
   }, FINE),
-  /** A tree that somebody pulled out, with nails in it that still glow. */
-  trunk: () => texture(LENGTH.trunk, 22, (g) => {
-    g.translate(0, 11);
-    g.beginPath();
-    g.moveTo(0, -2.6);
-    g.lineTo(34, -5.4);
-    g.lineTo(51, -7);
-    g.lineTo(55.5, -3);
-    g.lineTo(56, 4);
-    g.lineTo(50, 7);
-    g.lineTo(33, 5.2);
-    g.lineTo(0, 2.6);
-    g.fillStyle = '#a06f42';
-    g.fill();
-    g.strokeStyle = '#4b2f1a';
-    g.lineWidth = 0.9;
-    for (const [y, from, to] of [[-2.6, 14, 48], [0.4, 6, 40], [3, 20, 50]]) {
+  trunk: () => tree(LENGTH.trunk),
+  club: () => tree(LENGTH.club),
+  /** Out of the burning roof, and still hot. */
+  timber: () => texture(LENGTH.timber, 26, (g) => {
+    g.translate(0, 13);
+    g.fillStyle = '#3a2417';
+    g.fillRect(0, -4, 26, 8);
+    g.fillStyle = '#ff8a35';
+    g.fillRect(24, -10, 76, 20);
+    g.fillStyle = '#ffd98a';
+    g.fillRect(44, -6, 56, 12);
+    g.strokeStyle = '#7a2c10';
+    g.lineWidth = 1.8;
+    for (const [x, y] of [[30, -7], [46, 3], [62, -5], [78, 5], [36, 6]]) {
       g.beginPath();
-      g.moveTo(from, y * 0.7);
-      g.lineTo(to, y);
+      g.moveTo(x, y);
+      g.lineTo(x + 9, y + 2);
+      g.lineTo(x + 19, y - 1);
       g.stroke();
     }
-    g.fillStyle = '#5d6068';
-    g.fillRect(36, -6.2, 3.4, 12);
-    g.fillStyle = '#ffc074';
-    for (const [x, y] of [[43, -7.4], [49, -7.8], [44, 7], [54.5, 0], [50.5, 7.4]]) ball(g, x, y, 1.3);
   }, FINE),
 };
 
@@ -254,54 +277,6 @@ const dice = (seed: number) => (): number => {
   seed = (seed * 16807) % 2147483647;
   return seed / 2147483647;
 };
-
-/** Worn slabs in rows. It repeats without a seam, and it is only as bright as the light that falls on it. */
-export const SLABS = 512;
-export const slabs = (): Texture => texture(SLABS, SLABS, (g) => {
-  const next = dice(7);
-  g.fillStyle = '#0b0b0d';
-  g.fillRect(0, 0, SLABS, SLABS);
-  const high = SLABS / 8;
-  for (let row = 0; row < 8; row++) {
-    const widths = Array.from({ length: 6 }, () => 0.6 + next());
-    const all = widths.reduce((a, b) => a + b);
-    let x = next() * 80;
-    for (const part of widths) {
-      const w = (part / all) * SLABS;
-      const grey = 44 + next() * 20;
-      const cracked = next();
-      const [cx, cy, bend] = [next() * w * 0.5 + w * 0.25, row * high + 2, next() * 14 - 7];
-      const spots = Array.from({ length: 5 }, () => [next() * (w - 12) + 6, next() * (high - 12) + 6, next() * 1.4 + 0.5]);
-      // Whatever reaches over the right edge comes back in on the left.
-      for (const at of [x, x - SLABS]) {
-        g.beginPath();
-        g.roundRect(at + 1.5, row * high + 1.5, w - 3, high - 3, 5);
-        g.fillStyle = `rgb(${grey} ${grey} ${grey + 5})`;
-        g.fill();
-        g.strokeStyle = `rgb(${grey + 26} ${grey + 26} ${grey + 32})`;
-        g.lineWidth = 1.1;
-        g.beginPath();
-        g.moveTo(at + 4, row * high + high - 7);
-        g.lineTo(at + 4, row * high + 4);
-        g.lineTo(at + w - 7, row * high + 4);
-        g.stroke();
-        g.fillStyle = `rgb(${grey - 16} ${grey - 16} ${grey - 13})`;
-        for (const [sx, sy, r] of spots) ball(g, at + sx, row * high + sy, r);
-        if (cracked > 0.66) {
-          g.strokeStyle = '#0d0d10';
-          g.lineWidth = 1.4;
-          g.beginPath();
-          g.moveTo(at + cx, cy);
-          g.lineTo(at + cx + bend, cy + high * 0.3);
-          g.lineTo(at + cx - bend * 0.4, cy + high * 0.55);
-          g.lineTo(at + cx + bend * 1.3, cy + high * 0.8);
-          g.stroke();
-        }
-      }
-      x += w;
-    }
-  }
-}, 2);
 
 /** The top of a wall. */
 export const BRICKS = 96;

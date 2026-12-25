@@ -6,6 +6,8 @@ import { BUFFER, COMBO, DASH, GROUP, PLAYER, STAMINA, STEP } from '../tuning.ts'
 import { angleTo, distance, turnTo } from './geometry.ts';
 import { World, type Controls } from './world.ts';
 
+/** Everybody but the king, who has his own tests. */
+const CROWD: EnemyKind[] = ['goblet', 'goblin', 'ogre'];
 const EMPTY: Room = { ...PRACTICE, start: { x: 550, y: 380 }, enemies: [] };
 const still: Controls = { move: { x: 0, y: 0 }, aim: { x: 9999, y: 380 }, run: false, sneak: false };
 const right: Controls = { ...still, move: { x: 1, y: 0 } };
@@ -129,7 +131,7 @@ test('a slash hits what the arc shows, and nothing behind a wall', () => {
   assert.ok(!hit(550 + COMBO[0].reach + 40, 380));
   assert.ok(hit(568, 412));
   assert.ok(!hit(510, 380));
-  assert.ok(!hit(607, 380, { ...EMPTY, walls: [...EMPTY.walls, { x: 575, y: 300, w: 6, h: 160 }] }));
+  assert.ok(!hit(607, 380, { ...EMPTY, walls: [...EMPTY.walls, { x: 575, y: 300, w: 6, h: 160, looks: 'bricks' }] }));
 });
 
 test('hits from behind hurt more', () => {
@@ -144,7 +146,7 @@ test('hits from behind hurt more', () => {
 });
 
 test('every attack hits someone who just stands there, and a dash through it does not hurt', () => {
-  for (const kind of Object.keys(ENEMY) as EnemyKind[]) {
+  for (const kind of CROWD) {
     for (const attack of ENEMY[kind].attacks) {
       for (const dodges of [false, true]) {
         const w = empty();
@@ -286,7 +288,7 @@ function results(kinds: EnemyKind[], play: () => Play): { won: number; lost: num
 const many = (kind: EnemyKind, n: number): EnemyKind[] => Array<EnemyKind>(n).fill(kind);
 
 test('one enemy of each kind can be beaten by dodging and slashing', () => {
-  for (const kind of Object.keys(ENEMY) as EnemyKind[]) {
+  for (const kind of CROWD) {
     const { won, lost } = results([kind], () => careful);
     assert.ok(won >= 27 && lost < 50, `${kind}: ${won} of 30, ${lost} lost`);
   }

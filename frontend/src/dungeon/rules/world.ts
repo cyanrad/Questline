@@ -1,12 +1,14 @@
 import { STARTING_GEAR, type Gear } from '../data/items.ts';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
-import type { Room } from '../data/rooms.ts';
-import { BUFFER, STEP } from '../tuning.ts';
-import { newEnemy, stepEnemies, type Enemy } from './enemies.ts';
-import { clamp, dice, distance, pushOut, rad, type Vec } from './geometry.ts';
-import { newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
+import type { Beam, Fire, Link, Room, Wall } from '../data/rooms.ts';
+import { AWAKE, BEAM, BUFFER, HIT_STOP, REACH, STEP } from '../tuning.ts';
+import { hitEnemy, newEnemy, stepEnemies, type Enemy } from './enemies.ts';
+import { angleTo, clamp, dice, distance, pushOut, rad, type Circle, type Rect, type Vec } from './geometry.ts';
+import { King, stepMissiles, type Missile } from './king.ts';
+import { Paths } from './paths.ts';
+import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
 
-export type Action = 'slash' | 'dash';
+export type Action = 'slash' | 'dash' | 'heal' | 'interact';
 
 /** What is held down. Single presses go through World.press. */
 export interface Controls {
@@ -17,17 +19,31 @@ export interface Controls {
   sneak: boolean;
 }
 
-/** Whatever can be seen or heard. The rules only tell what happened, and don't know how it looks. */
+/** Whatever can be seen. The rules only tell what happened, and don't know how it looks. */
 export type Happening =
   | { type: 'swing'; combo: number; x: number; y: number }
-  | { type: 'dash' | 'dodge' | 'dead'; x: number; y: number }
+  | { type: 'dash' | 'dodge' | 'dead' | 'drink' | 'turn' | 'collapse' | 'won' | 'shut' | 'grate' | 'travel'; x: number; y: number }
   | { type: 'hit' | 'die'; id: number; kind: EnemyKind; x: number; y: number; angle: number; finisher: boolean; behind: boolean }
   | { type: 'hurt'; x: number; y: number; angle: number; damage: number }
   | { type: 'tell' | 'strike'; kind: EnemyKind; attack: string; time: number; x: number; y: number }
-  | { type: 'suspect' | 'notice'; id: number; kind: EnemyKind; x: number; y: number };
+  | { type: 'suspect' | 'notice'; id: number; kind: EnemyKind; x: number; y: number }
+  | { type: 'crack'; x: number; y: number; /** Whether nothing is left of it. */ gone: boolean }
+  | { type: 'splinter'; x: number; y: number; angle: number }
+  | ({ type: 'beam' } & Rect);
+
+/** What stays from earlier runs. */
+export interface Before {
+  /** The grate between the outskirts and the cellars is open. */
+  shortcut?: boolean;
+  /** The king has been seen, so he takes less time to stand up. */
+  king?: boolean;
+}
+
+/** Within this distance in each direction, walls count. Nobody further away is awake. */
+const NEAR = AWAKE + 200;
 
 /**
- * One room and everything in it. It knows nothing about the screen, and the same presses at the same steps always
+ * A place and everything in it. It knows nothing about the screen, and the same presses at the same steps always
  * give the same fight.
  */
 export class World {
@@ -36,6 +52,17 @@ export class World {
   readonly random: () => number;
   player: Player;
   enemies: Enemy[] = [];
+  /** Those who are close enough to do anything. */
+  awake: Enemy[] = [];
+  king: King | null = null;
+  fires: Fire[];
+  beams: Beam[];
+  missiles: Missile[] = [];
+  /** The walls around here, and together with the fires whatever nobody wants to walk through. */
+  walls: Wall[] = [];
+  blocks: Rect[] = [];
+  shortcut: boolean;
+  won = false;
   happenings: Happening[] = [];
   /** Seconds since the start, without those that stood still. */
   time = 0;
@@ -45,20 +72,30 @@ export class World {
   lastAttack = -1;
   /** For testing: nothing hurts. */
   safe = false;
+  #all: Wall[];
+  #around: Vec = { x: Infinity, y: 0 };
+  #paths = new Paths();
+  #pathsAt = -1;
   #pressed = new Map<Action, number>();
   #ids = 0;
 
-  constructor(room: Room, seed = 1, gear = STARTING_GEAR) {
+  constructor(room: Room, seed = 1, gear = STARTING_GEAR, before: Before = {}) {
     this.room = room;
     this.gear = gear;
     this.random = dice(seed);
+    this.shortcut = !!before.shortcut;
+    this.#all = [...room.walls];
+    this.fires = room.fires.map((f) => ({ ...f }));
+    this.beams = room.beams.map((b) => ({ ...b }));
     this.player = newPlayer(room.start, gear.armor.health);
     for (const e of room.enemies) this.add(e.kind, e.x, e.y, rad(e.facing));
+    if (room.places.hall) this.king = new King(this, room.places.hall, !!before.king);
+    this.#gather(true);
   }
 
   add(kind: EnemyKind, x: number, y: number, facing = 0): Enemy {
     const enemy = newEnemy(++this.#ids, kind, x, y, facing, this.random);
-    pushOut(enemy, this.room.walls);
+    pushOut(enemy, this.#all);
     this.enemies.push(enemy);
     return enemy;
   }
@@ -82,16 +119,64 @@ export class World {
     this.stopped = Math.max(this.stopped, seconds);
   }
 
+  /** Whether somebody's middle is over something that burns. */
+  burning(at: Vec): boolean {
+    for (const f of this.fires) if (!f.starts && at.x > f.x && at.x < f.x + f.w && at.y > f.y && at.y < f.y + f.h) return true;
+    return false;
+  }
+
+  wayToPlayer(e: Circle): Vec | null {
+    if (this.time - this.#pathsAt > 0.2) {
+      this.#pathsAt = this.time;
+      this.#paths.renew(this.player, this.blocks);
+    }
+    return this.#paths.next(e, this.blocks);
+  }
+
+  /** The stairs, hole or grate that the player stands at, and whether it leads anywhere from this side. */
+  get link(): { link: Link; to: Vec; opens: boolean; can: boolean } | null {
+    for (const link of this.room.links) {
+      const below = distance(this.player, link.b) < REACH && link.kind !== 'hole';
+      if (!below && distance(this.player, link.a) >= REACH) continue;
+      const closed = link.kind === 'grate' && !this.shortcut;
+      return { link, to: below ? link.a : link.b, opens: closed && below, can: !closed || below };
+    }
+    return null;
+  }
+
+  /** The gate of the hall falls shut. */
+  shut(): void {
+    const { gate } = this.room;
+    if (!gate) return;
+    this.#all.push({ ...gate, looks: 'bricks' });
+    this.#gather(true);
+    this.tell({ type: 'shut', x: gate.x + gate.w / 2, y: gate.y + gate.h / 2 });
+  }
+
+  /** Takes walls away for good. */
+  remove(walls: Wall[]): void {
+    this.#all = this.#all.filter((w) => !walls.includes(w));
+    this.#gather(true);
+  }
+
   step(controls: Controls): void {
-    for (const it of [this.player, ...this.enemies]) [it.px, it.py] = [it.x, it.y];
+    for (const it of [this.player, ...this.awake]) [it.px, it.py] = [it.x, it.y];
     // Presses don't grow old while everything stands still, so none is lost to a hit.
     if (this.stopped > 0) {
       this.stopped -= STEP;
       return;
     }
     this.time += STEP;
+    this.#gather();
     stepPlayer(this, controls);
+    if (this.wants('interact') && this.player.act === 'free') this.#use();
+    this.#stepFires();
     stepEnemies(this);
+    if (this.king) {
+      this.king.step(this);
+      if (!this.won && !this.enemies.includes(this.king.enemy)) this.#win();
+    }
+    stepMissiles(this);
     this.#makeRoom();
     for (const [action, left] of this.#pressed) {
       // A dash pressed in the middle of a swing waits for its end, however long that is.
@@ -101,17 +186,94 @@ export class World {
     }
   }
 
+  #win(): void {
+    const { x, y, w, h } = this.king!.hall;
+    this.won = true;
+    this.king = null;
+    this.missiles = [];
+    this.fires = this.fires.filter((f) => f.x < x - 1 || f.x > x + w || f.y < y - 1 || f.y > y + h);
+    this.player.burns = 0;
+    this.stop(HIT_STOP.king);
+    this.tell({ type: 'won', x: this.player.x, y: this.player.y });
+  }
+
+  #use(): void {
+    this.take('interact');
+    const { link } = this;
+    if (!link?.can) return;
+    const p = this.player;
+    if (link.opens) {
+      this.shortcut = true;
+      this.tell({ type: 'grate', x: p.x, y: p.y });
+      return;
+    }
+    [p.x, p.y] = [p.px, p.py] = [link.to.x, link.to.y];
+    p.velocity = { x: 0, y: 0 };
+    p.thrust = { x: 0, y: 0 };
+    p.mercy = 0.8;
+    this.#gather(true);
+    this.tell({ type: 'travel', x: p.x, y: p.y });
+  }
+
+  /** Looks again at what is around the player, once it has gone a little further. */
+  #gather(now = false): void {
+    const p = this.player;
+    if (now || distance(p, this.#around) > 120) {
+      this.#around = { x: p.x, y: p.y };
+      this.walls = this.#all.filter((w) => w.x < p.x + NEAR && w.x + w.w > p.x - NEAR && w.y < p.y + NEAR && w.y + w.h > p.y - NEAR);
+      this.blocks = [...this.walls, ...this.fires];
+    }
+    this.awake = [];
+    for (const e of this.enemies) {
+      if (distance(e, p) < AWAKE) this.awake.push(e);
+      else if (e.mood !== 'calm') {
+        // Whoever was left behind goes back, and nobody watches.
+        Object.assign(e, { x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, angle: e.home.angle, mood: 'calm', act: 'free', doubt: 0, turn: false, burns: 0, via: null });
+      }
+    }
+  }
+
+  #stepFires(): void {
+    let changed = false;
+    for (const f of this.fires) {
+      if (f.starts) f.starts = Math.max(0, f.starts - STEP);
+      f.left -= STEP;
+      if (f.left <= 0) changed = true;
+    }
+    if (changed) this.fires = this.fires.filter((f) => f.left > 0);
+    const p = this.player;
+    for (const b of this.beams) {
+      if (b.state === 'lies') continue;
+      if (b.state === 'hangs') {
+        const near = Math.hypot(p.x - clamp(p.x, b.x, b.x + b.w), p.y - clamp(p.y, b.y, b.y + b.h)) < BEAM.near;
+        if (near) b.state = 'falls';
+        continue;
+      }
+      b.t += STEP;
+      if (b.t < BEAM.falls) continue;
+      b.state = 'lies';
+      const under = (c: Circle): boolean => Math.hypot(c.x - clamp(c.x, b.x, b.x + b.w), c.y - clamp(c.y, b.y, b.y + b.h)) < c.radius * 0.8;
+      const middle = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+      if (under(p)) hurtPlayer(this, BEAM.damage, angleTo(middle, p), 60);
+      for (const e of this.awake) if (under(e)) hitEnemy(this, e, { damage: BEAM.damage, angle: angleTo(middle, e), push: 60, finisher: true, behind: false });
+      this.fires.push({ x: b.x, y: b.y, w: b.w, h: b.h, left: Infinity });
+      this.tell({ type: 'beam', x: b.x, y: b.y, w: b.w, h: b.h });
+      changed = true;
+    }
+    if (changed) this.blocks = [...this.walls, ...this.fires];
+  }
+
   /** Nobody stands inside anybody else. They give way softly, by their size. */
   #makeRoom(): void {
-    const all = this.enemies;
+    const all = this.awake;
     const most = 420 * STEP;
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) this.#part(all[i], all[j], all[j].radius ** 2 / (all[i].radius ** 2 + all[j].radius ** 2), most);
       // A dash goes through everybody.
       if (this.player.act !== 'dash' && this.player.act !== 'dead') this.#part(this.player, all[i], ENEMY[all[i].kind].light < 0.5 ? 1 : 0.35, most);
     }
-    pushOut(this.player, this.room.walls);
-    for (const e of all) pushOut(e, this.room.walls);
+    pushOut(this.player, this.walls);
+    for (const e of all) pushOut(e, this.walls);
   }
 
   /** The first gives way by some part of what is needed, and the second by the rest. */

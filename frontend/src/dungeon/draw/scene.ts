@@ -1,14 +1,15 @@
-import { Application, Container, Graphics, RenderTexture, Sprite, TilingSprite, type Texture } from 'pixi.js';
+import { Application, Container, Graphics, RenderTexture, Sprite, type Texture } from 'pixi.js';
 import { Shaker } from '../../reward/shake.ts';
 import { ENEMY } from '../data/enemies.ts';
-import type { Room } from '../data/rooms.ts';
 import { AIMS_UNTIL, type Enemy } from '../rules/enemies.ts';
-import { TAU, clamp, rad, type Vec } from '../rules/geometry.ts';
+import { TAU, clamp, clear, rad, type Vec } from '../rules/geometry.ts';
 import { swept } from '../rules/player.ts';
 import type { Happening, World } from '../rules/world.ts';
-import { COMBO, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
-import { Foe, Warrior, forgetTextures, once } from './actors.ts';
+import { BEAM, COMBO, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
+import { Foe, Warrior, allTextures, forgetTextures, once } from './actors.ts';
+import { bench, crown } from './ground.ts';
 import { Particles } from './particles.ts';
+import { Place } from './place.ts';
 import * as paint from './textures.ts';
 
 const DANGER = 0xff3b3b;
@@ -16,11 +17,8 @@ const EMBER = 0xff7a45;
 const GOLD = 0xffd08a;
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
 const DOT = (): Texture => once('dot', paint.dot);
-/** The glass that everything glows on, and a lamp that is off. */
+/** The glass that everything glows on. */
 const BLACK = 0x060607;
-const OFF = 0x3f3f47;
-/** How much of the ground shows where no light is. */
-const DARK = 0x1a1a20;
 const MOST_STAINS = 40;
 /** The upper wall stays this many pixels below the edge, or it would run through the bars. */
 const BARS = 60;
@@ -30,21 +28,22 @@ export class Scene {
   /** Draws the shapes that the rules use. */
   shapes = false;
   #app = new Application();
-  #ground = new Container();
-  #floor = new Container();
-  #lights = new Container();
   #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5, dynamic: true });
   #stains: Sprite[] = [];
-  #torches: { at: Vec; light: Sprite; flame: Sprite; heart: Sprite; turn: number }[] = [];
-  #time = 0;
+  /** Goes from 1 to 0 after the stairs. */
+  #blink = 0;
+  #dark = new Graphics();
+  #missiles = new Container();
+  /** Rolls to the feet of whoever has beaten the king. */
+  #crown: { sprite: Sprite; from: Vec; t: number } | null = null;
   #room = new Container();
   #tells = new Graphics();
   #foes = new Container();
   #trail = new Graphics();
   #bars = new Graphics();
   #debug = new Graphics();
-  #over = new Container();
   #particles = new Particles();
+  #place = new Place(this.#particles);
   #shaker = new Shaker();
   #warrior!: Warrior;
   #views = new Map<number, Foe>();
@@ -54,6 +53,8 @@ export class Scene {
   #camera: Vec = { x: 0, y: 0 };
   #scale = 1;
   #world: World | null = null;
+  /** Where the last one died. */
+  #fell: Vec = { x: 0, y: 0 };
   #sinceGhost = 0;
   #ready = false;
 
@@ -63,8 +64,9 @@ export class Scene {
       resolution: Math.min(devicePixelRatio, 2), autoDensity: true, width: canvas.clientWidth || 800, height: canvas.clientHeight || 600,
     });
     this.#warrior = new Warrior();
-    this.#app.stage.addChild(this.#ground, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room);
+    this.#app.stage.addChild(this.#place.ground, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room, this.#dark);
     this.resize(canvas.clientWidth, canvas.clientHeight, true);
+    for (const t of allTextures()) this.#app.renderer.texture.initSource(t.source);
     this.#ready = true;
   }
 
@@ -96,88 +98,32 @@ export class Scene {
     for (const m of this.#marks) m.sprite.destroy();
     this.#marks = [];
     this.#room.removeChildren();
-    this.#over.removeChildren().forEach((c) => c.destroy());
     this.#warrior.light.removeFromParent();
-    this.#build(world.room);
-    this.#room.addChild(this.#tells, this.#over, this.#foes, this.#trail, this.#warrior.view, this.#particles.view, this.#bars, this.#debug);
+    this.#stains = [];
+    this.#crown?.sprite.destroy();
+    this.#crown = null;
+    this.#place.build(world.room);
+    this.#room.addChild(this.#tells, this.#foes, this.#missiles, this.#trail, this.#warrior.view, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
-    this.#lights.addChild(this.#warrior.light);
-  }
-
-  /** Stone that is black until some light falls on it, and the torches that do that. */
-  #build({ width, height, walls, torches }: Room): void {
-    for (const layer of [this.#ground, this.#lights]) layer.removeChildren().forEach((c) => c.destroy());
-    this.#stains = [];
-    this.#torches = [];
-    this.#ground.addChild(new TilingSprite({ texture: once('slabs', paint.slabs), width, height }));
-    this.#ground.addChild(this.#floor = new Container());
-    const edges = new Graphics();
-    const lamps = new Graphics();
-    for (const w of walls) {
-      const top = new TilingSprite({ texture: once('bricks', paint.bricks), width: w.w, height: w.h });
-      top.position.set(w.x, w.y);
-      // It stands on the floor, so there is a dark seam around it, and its edge catches the light.
-      edges.rect(w.x - 7, w.y - 7, w.w + 14, w.h + 14).fill({ color: 0x000000, alpha: 0.55 });
-      this.#ground.addChild(top);
-    }
-    this.#ground.addChildAt(edges, 2);
-    const rims = new Graphics();
-    const row = (x0: number, y0: number, x1: number, y1: number): void => {
-      const count = Math.max(1, Math.round(Math.hypot(x1 - x0, y1 - y0) / 14));
-      for (let i = 0; i < count; i++) lamps.circle(x0 + ((x1 - x0) * i) / count, y0 + ((y1 - y0) * i) / count, 1.7);
-    };
-    const outline = (x: number, y: number, w: number, h: number): void => {
-      rims.rect(x, y, w, h);
-      row(x, y, x + w, y);
-      row(x + w, y, x + w, y + h);
-      row(x + w, y + h, x, y + h);
-      row(x, y + h, x, y);
-    };
-    outline(-3, -3, width + 6, height + 6);
-    for (const w of walls) if (w.x >= 0 && w.y >= 0 && w.x < width && w.y < height) outline(w.x + 3, w.y + 3, w.w - 6, w.h - 6);
-    this.#ground.addChild(rims.stroke({ color: 0xffffff, width: 2, alpha: 0.5 }));
-    this.#over.addChild(lamps.fill(OFF));
-    for (const at of torches) {
-      const light = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff9a4a, blendMode: 'add', position: at });
-      const flame = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff8a3c, blendMode: 'add', position: at });
-      const heart = new Sprite({ texture: once('dot', paint.dot), anchor: 0.5, tint: 0xffdca0, position: at });
-      this.#lights.addChild(light);
-      this.#over.addChild(flame, heart);
-      this.#torches.push({ at, light, flame, heart, turn: Math.random() * 9 });
-    }
-  }
-
-  #burn(dt: number): void {
-    this.#time += dt;
-    for (const t of this.#torches) {
-      // Several slow waves together look like a flame, and never jitter.
-      const now = this.#time + t.turn;
-      const high = 1 + 0.09 * Math.sin(now * 5.3) + 0.06 * Math.sin(now * 8.9 + 1) + 0.04 * Math.sin(now * 2.1);
-      t.light.setSize(620 * high);
-      t.light.alpha = 0.85 * high;
-      t.flame.setSize(64 * high);
-      t.heart.setSize(9 * high, 11 * high * high);
-      if (Math.random() < dt * 2.4) this.#particles.add({ x: t.at.x + random(-4, 4), y: t.at.y, vx: random(-10, 14), vy: random(-46, -18), size: random(1.6, 3), texture: DOT(), color: EMBER, life: random(0.9, 2), glows: true });
-    }
-    for (const s of this.#stains) s.alpha = Math.max(0.16, s.alpha - dt * 0.12);
+    this.#place.lights.addChildAt(this.#warrior.light, 1);
   }
 
   #stain(x: number, y: number, size: number, color: number): void {
     const stain = new Sprite({ texture: once(`splash ${this.#stains.length % 4}`, () => paint.splash(this.#stains.length % 4)), anchor: 0.5, tint: color, alpha: 0.95, position: { x, y }, rotation: Math.random() * 6 });
     stain.setSize(size);
-    this.#floor.addChild(stain);
+    this.#place.stains.addChild(stain);
     this.#stains.push(stain);
     if (this.#stains.length > MOST_STAINS) this.#stains.shift()!.destroy();
   }
 
   /** What the lights reach is worked out in a picture of its own, and the ground is darkened by it. */
-  #shine(): void {
-    for (const layer of [this.#ground, this.#lights]) {
+  #shine(w: World): void {
+    for (const layer of [this.#place.ground, this.#place.lights]) {
       layer.scale.copyFrom(this.#room.scale);
       layer.position.copyFrom(this.#room.position);
     }
-    this.#app.renderer.render({ container: this.#lights, target: this.#lit, clear: true, clearColor: DARK });
+    this.#app.renderer.render({ container: this.#place.lights, target: this.#lit, clear: true, clearColor: this.#place.dark(w) });
   }
 
   /**
@@ -197,12 +143,21 @@ export class Scene {
     this.#bars.clear();
     this.#drawFoes(w, at, dt);
     this.#warrior.update(w.player, player.x, player.y, dt);
+    if (w.player.burns && Math.random() < dt * 40) this.#particles.add({ x: player.x + random(-10, 10), y: player.y + random(-10, 10), vy: random(-80, -35), size: random(2, 5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
+    if (w.player.act === 'drink' && Math.random() < dt * 34) this.#particles.add({ x: player.x + random(-16, 16), y: player.y + 12, vy: random(-60, -30), size: random(1.8, 3.4), texture: DOT(), color: 0xffffff, life: 0.6, glows: true });
     this.#drawTrail(w, player);
     this.#drawGhosts(w, player, dt);
     this.#drawMarks(w, dt);
-    this.#burn(dt);
+    this.#drawBeams(w);
+    this.#drawMissiles(w, part, dt);
+    this.#drawCrown(player, dt);
+    const [halfW, halfH] = [this.#app.screen.width / this.#scale / 2, this.#app.screen.height / this.#scale / 2];
+    this.#place.draw(w, dt, player, { x: halfW, y: halfH }, this.#camera);
     this.#particles.step(dt);
-    this.#shine();
+    this.#shine(w);
+    this.#blink = Math.max(0, this.#blink - dt * 2.6);
+    this.#dark.clear();
+    if (this.#blink) this.#dark.rect(0, 0, this.#app.screen.width, this.#app.screen.height).fill({ color: 0x000000, alpha: this.#blink });
     this.#debug.clear();
     if (this.shapes) this.#drawShapes(w);
     this.#app.render();
@@ -215,9 +170,17 @@ export class Scene {
     // It looks a little ahead to where the player aims, and never far beyond the walls.
     const within = (v: number, half: number, size: number, before = 40): number =>
       size + before + 40 < half * 2 ? (size + 40 - before) / 2 : clamp(v, half - before, size + 40 - half);
-    const x = within(player.x + (aim.x / this.#scale) * 0.13, halfW, w.room.width);
-    const y = within(player.y + (aim.y / this.#scale) * 0.13, halfH, w.room.height, BARS / this.#scale);
-    const quick = this.#placed ? 1 - Math.exp(-dt * 9) : 1;
+    let [x, y] = [player.x + (aim.x / this.#scale) * 0.13, player.y + (aim.y / this.#scale) * 0.13];
+    let slow = 9;
+    // The streets begin and end somewhere, and there is nothing to see behind that.
+    if (w.room.places.hall) x = within(x, halfW, w.room.width, 0);
+    if (!w.room.places.hall) [x, y] = [within(x, halfW, w.room.width), within(y, halfH, w.room.height, BARS / this.#scale)];
+    else if (w.king && (w.king.stage === 'rises' || w.king.stage === 'turns')) {
+      // Everybody looks at the king.
+      const { enemy } = w.king;
+      [x, y, slow] = [player.x + (enemy.x - player.x) * 0.5, player.y + (enemy.y - player.y) * 0.5, 2.5];
+    }
+    const quick = this.#placed ? 1 - Math.exp(-dt * slow) : 1;
     this.#placed = true;
     this.#camera.x += (x - this.#camera.x) * quick;
     this.#camera.y += (y - this.#camera.y) * quick;
@@ -235,13 +198,21 @@ export class Scene {
         view = new Foe(e.kind);
         this.#views.set(e.id, view);
         this.#foes.addChild(view.view);
-        this.#lights.addChild(view.light);
+        this.#place.lights.addChildAt(view.light, 1);
+        view.seen = 0;
       }
       const { x, y } = at(e);
+      // Whoever is behind a wall isn't shown.
+      const shows = Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.walls) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
+      view.seen = clamp(view.seen + (shows ? dt : -dt) * 6, 0, 1);
+      view.view.visible = view.light.visible = view.seen > 0;
+      if (!view.seen) continue;
+      if (w.king?.enemy === e) view.reign(w.king.risen, w.king.phase === 2);
       view.update(e, x, y, dt);
+      if (e.burns && Math.random() < dt * 26) this.#particles.add({ x: x + random(-e.radius, e.radius), y: y + random(-e.radius, e.radius), vy: random(-70, -30), size: random(2, 4.5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
       if (e.act === 'attack' && e.part !== 'recovery') this.#drawTell(e, x, y);
       const most = ENEMY[e.kind].health;
-      if (e.health >= most) continue;
+      if (e.health >= most || e.kind === 'king') continue;
       // What is left of it, as a ring that runs out.
       const r = e.radius + 5;
       this.#bars.moveTo(x, y - r).arc(x, y, r, -TAU / 4, -TAU / 4 + (TAU * e.health) / most).stroke({ color: ENEMY[e.kind].look.color, width: 1.4, alpha: 0.8 });
@@ -271,7 +242,7 @@ export class Scene {
       return;
     }
     const { arc, reach } = a.shape;
-    const left = windup ? (a.leap ?? 0) : (a.leap ?? 0) * (1 - e.t / a.active);
+    const left = windup ? (a.leap ?? 0) : a.name === 'charge' ? Math.max(0, a.leap! - KING.charge * e.t) : (a.leap ?? 0) * (1 - e.t / a.active);
     if ((a.leap ?? 0) > 60) {
       // A thrust covers a lane as wide as its weapon.
       const [cos, sin] = [Math.cos(e.angle), Math.sin(e.angle)];
@@ -329,6 +300,49 @@ export class Scene {
     this.#particles.add({ x: at.x, y: at.y, size: PLAYER.radius * (dashes ? 3.4 : 2.8), texture: once('glow', paint.glow), color: 0xf4f4f5, alpha: dashes ? 0.35 : 0.12, life: dashes ? 0.32 : 0.24, glows: true });
   }
 
+  /** Where a loose beam comes down. */
+  #drawBeams(w: World): void {
+    for (const b of w.beams) {
+      if (b.state !== 'falls') continue;
+      const t = b.t / BEAM.falls;
+      this.#tells.rect(b.x, b.y, b.w, b.h).fill({ color: DANGER, alpha: 0.05 }).stroke({ color: DANGER, alpha: t > AIMS_UNTIL ? 0.9 : 0.4, width: 1.5 });
+      this.#tells.rect(b.x + (b.w / 2) * (1 - t), b.y + (b.h / 2) * (1 - t), b.w * t, b.h * t).fill({ color: DANGER, alpha: 0.1 + 0.16 * t });
+    }
+  }
+
+  #drawMissiles(w: World, part: number, dt: number): void {
+    while (this.#missiles.children.length < w.missiles.length) this.#missiles.addChild(new Sprite({ anchor: 0.5 }));
+    this.#missiles.children.forEach((c, i) => {
+      const sprite = c as Sprite;
+      const m = w.missiles[i];
+      sprite.visible = !!m;
+      if (!m) return;
+      const [x, y] = [m.px + (m.x - m.px) * part, m.py + (m.y - m.py) * part];
+      sprite.position.set(x, y);
+      if (m.kind === 'bench') {
+        sprite.texture = once('bench', bench);
+        sprite.scale.set(1);
+        sprite.rotation += dt * 13;
+        return;
+      }
+      sprite.texture = once('glow', paint.glow);
+      sprite.tint = EMBER;
+      sprite.setSize(90);
+      this.#sparks(x, y, 1, m.angle + Math.PI, 0.9, 260, 4, 0.4, [EMBER, GOLD]);
+    });
+  }
+
+  #drawCrown(player: Vec, dt: number): void {
+    const c = this.#crown;
+    if (!c) return;
+    c.t += dt;
+    // It takes its time to come to rest at the feet of the player.
+    const t = 1 - (1 - clamp((c.t - 0.7) / 2.2, 0, 1)) ** 2.4;
+    const to = { x: player.x + 34, y: player.y + 10 };
+    c.sprite.position.set(c.from.x + (to.x - c.from.x) * t, c.from.y + (to.y - c.from.y) * t);
+    c.sprite.rotation = t * 15;
+  }
+
   #drawMarks(w: World, dt: number): void {
     this.#marks = this.#marks.filter((m) => {
       m.age += dt;
@@ -373,6 +387,7 @@ export class Scene {
       this.#sparks(x, y, h.finisher ? 12 : 6, h.angle, 0.7, h.finisher ? 560 : 380, 3.4, 0.32, [0xffffff, h.finisher ? GOLD : look.color]);
       if (h.finisher || h.behind) this.#wave(x, y, 18, h.finisher ? 3 : 1.8, h.behind ? GOLD : 0xffffff, 0.6, 0.26);
       if (h.type === 'hit') return;
+      this.#fell = { x: h.x, y: h.y };
       // The light goes out: it breaks into small ones.
       this.#sparks(h.x, h.y, 8 + Math.round(radius * 0.9), h.angle, 1.6, 300, 3 + radius * 0.14, 0.8, [look.color]);
       this.#stain(h.x + Math.cos(h.angle) * radius, h.y + Math.sin(h.angle) * radius, radius * 5.5, look.color);
@@ -383,12 +398,12 @@ export class Scene {
       this.#sparks(h.x, h.y, 12, h.angle, 1, 380, 3.6, 0.4, [DANGER, 0xffffff]);
     } else if (h.type === 'dodge') {
       this.#wave(h.x, h.y, 26, 2.6, 0xbcd2ff, 0.9, 0.34);
-    } else if (h.type === 'strike' && h.attack === 'slam') {
+    } else if (h.type === 'strike' && (h.kind === 'ogre' || h.kind === 'king')) {
       const e = w.enemies.find((other) => other.kind === h.kind && Math.hypot(other.x - h.x, other.y - h.y) < 4);
-      if (!e || !('ahead' in e.attack.shape)) return;
+      if (!e || !('ahead' in e.attack.shape) || h.attack === 'shove') return;
       const { ahead, radius } = e.attack.shape;
       const [x, y] = [e.x + Math.cos(e.angle) * ahead, e.y + Math.sin(e.angle) * ahead];
-      this.#shaker.kick(8);
+      this.#shaker.kick(h.kind === 'king' ? 11 : 8);
       this.#wave(x, y, radius * 1.6, 0.9, ENEMY.ogre.look.color, 0.7, 0.4);
       this.#sparks(x, y, 18, 0, Math.PI, 420, 4, 0.55, [ENEMY.ogre.look.color, 0x6b6b76]);
     } else if (h.type === 'dead') {
@@ -396,6 +411,29 @@ export class Scene {
       this.#wave(h.x, h.y, 30, 7, 0xffffff, 0.7, 0.8);
       this.#sparks(h.x, h.y, 40, 0, Math.PI, 330, 4.4, 1.5, [0xf4f4f5]);
     } else if (h.type === 'suspect' || h.type === 'notice') this.#mark(h.id, h.type === 'notice');
+    else if (h.type === 'travel') [this.#blink, this.#placed] = [1.15, false];
+    else if (h.type === 'crack') {
+      this.#shaker.kick(h.gone ? 12 : 9);
+      this.#place.crack(w, h);
+      this.#sparks(h.x, h.y, h.gone ? 34 : 16, 0, Math.PI, 420, h.gone ? 9 : 6, 0.9, [0x8a8580, 0x5c5854, 0xb5aca4]);
+      this.#wave(h.x, h.y, 60, 2, 0xb5aca4, 0.5, 0.4);
+    } else if (h.type === 'beam') {
+      this.#shaker.kick(8);
+      this.#sparks(h.x + h.w / 2, h.y + h.h / 2, 30, 0, Math.PI, 420, 5, 0.8, [EMBER, GOLD, 0x5c4030]);
+    } else if (h.type === 'splinter') this.#sparks(h.x, h.y, 16, h.angle + Math.PI, 1.3, 330, 5, 0.6, [0x8a5a35, 0xb9834f]);
+    else if (h.type === 'shut' || h.type === 'grate') {
+      this.#shaker.kick(6);
+      this.#sparks(h.x, h.y, 18, 0, Math.PI, 240, 3.4, 0.5, [0xb8b8c4, GOLD]);
+    } else if (h.type === 'turn') this.#wave(h.x, h.y, 70, 9, EMBER, 0.8, 1);
+    else if (h.type === 'collapse') this.#shaker.kick(16);
+    else if (h.type === 'won') {
+      this.#shaker.kick(14);
+      const from = this.#fell;
+      const sprite = new Sprite({ texture: once('crown', crown), anchor: 0.5, position: { x: from.x, y: from.y } });
+      this.#room.addChildAt(sprite, 1);
+      this.#crown = { sprite, from, t: 0 };
+      this.#wave(from.x, from.y, 90, 5, GOLD, 0.6, 1.1);
+    }
   }
 
   /** The bare shapes that decide everything, and what everybody hears and sees. */

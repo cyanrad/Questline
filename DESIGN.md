@@ -1,6 +1,6 @@
 # Dungeon game: design
 
-Status: the design is approved, and phase 2 is ready for review.
+Status: the design is approved, phases 1 and 2 are done, and phase 3 is ready for review.
 Every number here is a starting point for tuning, and all of them will live in one file.
 
 ## 0. Decided
@@ -57,7 +57,7 @@ A larger window shows the same height, only sharper, so nobody sees further on a
 | Breaking off | A dash can cancel the **first half of the wind-up** and the whole recovery of a slash, but nothing in between |
 | Input buffer             | 0.13 s                                                                                                         |
 | Hit-stop                 | 0.04 s, 0.09 s for a finisher, 0.12 s for a kill on something large                                            |
-| Flask                    | heals 35 over 0.9 s, at 40% speed, and a hit interrupts it. What was not drunk yet is lost.                    |
+| Flask                    | 3 per run, each heals 35 over 0.9 s, at 40% speed, and a hit interrupts it. What was not drunk yet is lost.                    |
 
 An action can start with any stamina above zero, so the last swing always comes out.
 Running dry has no extra punishment: it refills like at any other time.
@@ -466,9 +466,10 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
   A run uses 10 or 11.
 - The plan has fixed places, and the rooms for each are drawn anew every run.
   They can be mirrored, and enemy groups are drawn separately.
-  A test builds 10,000 maps and walks through all of them.
+  A test builds hundreds of maps and walks through all of them.
 - **The shortcut** is the grate between the outskirts and the vaults.
   It only opens from the inside, and then stays open **in later runs too**.
+  Until phase 4 brings the save file, the browser of the app remembers it.
 - The way from start to king takes about 5 minutes if you know it, and clearing everything about 20.
 - Rooms that you haven't seen are dark, and what is behind a wall or a closed door isn't shown.
 
