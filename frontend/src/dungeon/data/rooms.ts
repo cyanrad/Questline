@@ -40,8 +40,10 @@ export interface Room {
   enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number; group?: number; /** Where it walks to and fro. */ rounds?: Vec[] }[];
   /** From the top down. */
   layers?: { id: string; area: Rect }[];
-  /** Where each part of a whole dungeon is. The king lives in the one called hall. */
+  /** Where each part of a whole dungeon is. The boss lives in the one called hall. */
   places: Record<string, Rect>;
+  /** Who that is, if it isn't the king. */
+  boss?: EnemyKind;
   /** How bright the ground is without any light, if not as usual there. */
   ambient?: number;
   /** Falls shut behind whoever enters the hall. */

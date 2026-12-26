@@ -16,8 +16,8 @@
     abilities: Record<Exclude<AbilitySlot, 'slash'>, number | null>;
     /** How many hooks there are to throw. */
     hooks: number;
-    /** The health of the king, once he has stood up. */
-    king: number | null;
+    /** Who it is all about, once he has stood up. */
+    boss: { name: string; health: number; most: number } | null;
   }
   export type Notice = { id: number } & ({ type: 'level'; level: number; ability: [AbilitySlot, AbilityId] | null } | { type: 'item'; item: ItemId } | { type: 'orb'; orb: Orb });
 </script>
@@ -35,7 +35,7 @@
   import OrbIcon from '../menu/OrbIcon.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
   import { settings } from '../settings.svelte.js';
-  import { ENEMIES, RESOLVE, STAMINA } from '../tuning.ts';
+  import { RESOLVE, STAMINA } from '../tuning.ts';
   import Lights from './Lights.svelte';
 
   let { shown, of, notice, xp, level }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there. */ xp: number; level: number } = $props();
@@ -71,10 +71,10 @@
       {/each}
     </div>
   </div>
-  {#if shown.king !== null}
-    <div class="king">
-      <span>Ogre King</span>
-      <Lights label="Ogre King" value={shown.king} most={ENEMIES.king.health} tone="#ff9a3c" count={48} />
+  {#if shown.boss}
+    <div class="boss">
+      <span>{shown.boss.name}</span>
+      <Lights label={shown.boss.name} value={shown.boss.health} most={shown.boss.most} tone="#ff9a3c" count={48} />
     </div>
   {/if}
   {#key notice?.id}
@@ -223,7 +223,7 @@
   }
 
   /* It burns in from the middle. */
-  .king {
+  .boss {
     display: grid;
     justify-items: center;
     gap: 6px;
@@ -231,7 +231,7 @@
     animation: burn 1.1s ease-out;
   }
 
-  .king span {
+  .boss span {
     font-size: 13px;
     font-weight: 600;
     color: #ffd9a8;

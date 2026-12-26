@@ -3,7 +3,7 @@ import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, S
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, clamp, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
-import type { Missile } from './king.ts';
+import type { Missile } from './boss.ts';
 import { become, push, spend } from './player.ts';
 import { banish, castWhile, blink, canBlink, grow, startDeath } from './wizard.ts';
 import type { Controls, World } from './world.ts';
@@ -166,8 +166,8 @@ export function deflected(w: World, by: Enemy | Missile, damage: number, angle: 
   p.stamina = Math.min(STAMINA.most, p.stamina + DEFLECT.gives);
   if ('speed' in by) {
     // It goes back to where it came from.
-    const king = w.king?.enemy;
-    Object.assign(by, { angle: king ? angleTo(by, king) : by.angle + Math.PI, back: true, landed: false, speed: by.speed * 1.25 });
+    const from = w.enemies.includes(by.from) ? by.from : null;
+    Object.assign(by, { angle: from ? angleTo(by, from) : by.angle + Math.PI, back: true, landed: false, speed: by.speed * 1.25 });
   } else {
     stun(w, by, (heavy(by) ? STUN.heavy : STUN.light) * (strong ? 0.5 : 1));
     by.marks.deflected = 1;

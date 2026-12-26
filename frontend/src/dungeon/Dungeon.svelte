@@ -60,7 +60,9 @@
   let ready = $state(false);
   let dead = $state(false);
   let won = $state(false);
-  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, king: null });
+  /** The boss that this run was won against. */
+  let beaten = $state<EnemyKind | null>(null);
+  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, boss: null });
   let notices = $state.raw<Notice[]>([]);
   let trouble = $state('');
   let slow = $state(false);
@@ -102,6 +104,7 @@
     // Only in test builds, to look at things that take long to get to.
     if (testing) Object.assign(window, { dungeon: world, hero: progress });
     dead = won = false;
+    beaten = null;
     scene.show(world);
   }
 
@@ -114,7 +117,7 @@
     if (!available(h.class)) { menu = true; return; }
     const seed = Date.now();
     const room = place === 'practice' ? PRACTICE : buildVillage(seed, place === 'king' ? HALL : 0);
-    session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, king: h.king, burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
+    session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, met: [...(h.king ? ['king' as const] : []), ...h.met], burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
     h.lastPlayed = Date.now();
     progress.running = running = true;
     void Saves.Playing(true);
@@ -180,7 +183,7 @@
     const { kit, hook } = world;
     const step = (part: number): number => Math.floor(Math.min(1, Math.max(0, part)) * 12 + 1e-6) / 12;
     const open = (slot: AbilitySlot, part: number): number | null => (kit.level >= kit.class.levels[slot] ? step(part) : null);
-    const he = world.king;
+    const he = world.boss;
     const now: Shown = {
       health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
       abilities: {
@@ -190,7 +193,7 @@
         special: open('special', p.resolve / needs(world)),
       },
       hooks: hook.charges,
-      king: he && he.stage !== 'sits' && he.risen > 0.75 ? Math.ceil(Math.max(0, he.enemy.health)) : null,
+      boss: he && he.stage !== 'sits' && he.risen > 0.75 ? { name: he.data.name, health: Math.ceil(Math.max(0, he.enemy.health)), most: he.data.health } : null,
     };
     if (JSON.stringify(now) !== JSON.stringify(shown)) shown = now;
   }
@@ -306,6 +309,7 @@
       dead = world.player.act === 'dead' && deadFor > 0.5;
       // The crown gets to roll first.
       won = world.won && deadFor > 3.4;
+      beaten = won ? world.met : null;
     }
 
     const away = (): void => void (playing && go(false));
@@ -374,7 +378,7 @@
       </dl>
     {/if}
     {#if dead || won}
-      <End {won} oncontinue={end} />
+      <End over={beaten} oncontinue={end} />
     {:else if hero && hero.level < 2}
       <Hints of={CLASSES[hero.class]} />
     {/if}

@@ -1,4 +1,4 @@
-import { ENEMY } from '../data/enemies.ts';
+import { ENEMY, isBoss } from '../data/enemies.ts';
 import { HEAVY, HIT_STOP, NOISE, RESOLVE, SLASH, STUN } from '../tuning.ts';
 import { hitEnemy, type Enemy } from './enemies.ts';
 import { angleTo, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
@@ -34,13 +34,15 @@ export interface Hit {
 }
 
 export const heavy = (e: Enemy): boolean => ENEMY[e.kind].light < HEAVY;
+/** A boss who isn't fighting yet, or is busy with something else. Nothing touches him. */
+export const closed = (w: World, e: Enemy): boolean => isBoss(e.kind) && !w.boss?.open;
 export const marked = (e: Enemy, what: string): boolean => (e.marks[what] ?? 0) > 0;
 /** Everybody that something around a point reaches, without going through walls. */
 export const around = (w: World, at: Vec, reach: number): Enemy[] =>
   w.awake.filter((e) => w.enemies.includes(e) && distance(e, at) < reach + e.radius && clear(at, e, w.tall));
 
 export function stun(w: World, e: Enemy, seconds = heavy(e) ? STUN.heavy : STUN.light): void {
-  if (!w.enemies.includes(e) || (e.kind === 'king' && !w.king?.open)) return;
+  if (!w.enemies.includes(e) || closed(w, e)) return;
   const left = Math.max(seconds, e.stunned);
   Object.assign(e, { act: 'flinch', flinch: left, stunned: left, t: 0, turn: false, rest: Math.max(e.rest, left) });
   e.velocity = { x: 0, y: 0 };
@@ -63,7 +65,7 @@ export const isBehind = (w: World, e: Enemy): boolean => Math.abs(turnTo(e.angle
 export function strike(w: World, e: Enemy, how: { source: Source; finisher?: boolean; push: number } & Partial<Hit>): boolean {
   const p = w.player;
   const [low, high] = w.kit.damage;
-  if (e.kind === 'king' && !w.king?.open) return false;
+  if (closed(w, e)) return false;
   const hit: Hit = {
     enemy: e, best: false, behind: isBehind(w, e), back: SLASH.behind, times: 1, extra: 0, exactly: 0, stuns: 0, quiet: false,
     finisher: false, angle: angleTo(p, e), stunned: e.stunned > 0, unaware: !e.noticed, damage: 0, ...how,

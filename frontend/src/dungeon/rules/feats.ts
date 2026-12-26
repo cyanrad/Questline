@@ -35,7 +35,7 @@ export const FEATS: Hooks = {
   drinks: (w) => void add(w, 'drinks'),
   hurt(w) {
     w.count.finishers = 0;
-    if (w.king?.phase === 2) add(w, 'hurt by a tired king');
+    if (w.boss?.phase === 2) add(w, 'hurt by a tired king');
   },
   hits(w, { finisher, source }) {
     // One slash counts once, however many it hits.

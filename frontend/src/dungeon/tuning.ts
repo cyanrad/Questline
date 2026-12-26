@@ -96,7 +96,7 @@ export const AWAKE = 1300;
 /** Keys pressed this much too early still count. */
 export const BUFFER = 0.13;
 
-export const HIT_STOP = { slash: 0.04, finisher: 0.09, heavyKill: 0.12, hurt: 0.07, king: 0.35 };
+export const HIT_STOP = { slash: 0.04, finisher: 0.09, heavyKill: 0.12, hurt: 0.07, boss: 0.35 };
 
 /** From how far away the player is heard. */
 export const NOISE = { sneak: 45, walk: 150, run: 300, dash: 180, hit: 230, throughWalls: 0.5, /** By how much this shrinks each second. */ fades: 500 };
@@ -156,6 +156,42 @@ export interface Attack {
   hugged?: number;
   /** Another attack that follows at once. */
   next?: string;
+  /** Only for bosses: runs on this fast until something stops him, and leaves him dazed if that was a pillar. */
+  charges?: number;
+  /** Only for bosses: blows out the fire where it lands. */
+  quenches?: boolean;
+  /** Lets go of something instead of striking: how many, how far apart in degrees, and how fast. */
+  shoots?: { what: 'bench' | 'ember' | 'shot'; speed: number; count?: number; spread?: number };
+}
+
+/** What makes somebody a boss: he waits in a hall of his own, nothing throws him off, and he fights in two halves. */
+export interface BossNumbers {
+  /** How long it takes him to stand up, the first time and later. */
+  rises: number;
+  risesAgain: number;
+  /** Seconds far away until he does something about it, and what far is. */
+  waits: number;
+  far: number;
+  /** How long he is open after running into a pillar, and how often a pillar takes that. */
+  dazed: number;
+  cracks: number;
+  /** The second half begins at this part of his health, and the change takes this long. */
+  turnsAt: number;
+  turns: number;
+  /** What he does up close and what against somebody who stays away, in each half. */
+  near: [string[], string[]];
+  afar: [string[], string[]];
+  /** The hall burns from the edge in the second half. */
+  burns?: boolean;
+  /** Who comes to help him then. */
+  calls?: string[];
+  /** How often another square catches fire, how much warning it gives, and how much of the floor can never burn. */
+  creeps: number;
+  warns: number;
+  free: number;
+  /** How far a slam blows the fire out, and how long it stays out. */
+  blows: number;
+  stays: number;
 }
 
 export interface EnemyNumbers {
@@ -214,28 +250,25 @@ export const ENEMIES = {
     flinch: { slash: 0, finisher: 0 }, stubborn: true, xp: 100,
     attacks: [
       { name: 'sweep', from: 0, to: 128, windup: 0.7, active: 0.14, recovery: 0.75, damage: 28, push: 110, shape: { arc: 210, reach: 142 } },
-      { name: 'slam', from: 0, to: 165, windup: 0.9, active: 0.1, recovery: 1.4, damage: 40, push: 130, shape: { ahead: 104, radius: 82 }, low: true, heavy: true },
+      { name: 'slam', from: 0, to: 165, windup: 0.9, active: 0.1, recovery: 1.4, damage: 40, push: 130, shape: { ahead: 104, radius: 82 }, low: true, heavy: true, quenches: true },
       { name: 'stomp', from: 0, to: 80, windup: 0.5, active: 0.12, recovery: 0.6, damage: 15, push: 210, shape: { ahead: 0, radius: 118 }, hugged: 1.5, low: true },
-      { name: 'charge', from: 230, to: 1500, windup: 0.8, active: 2.4, recovery: 0.9, damage: 35, push: 170, shape: { arc: 180, reach: 40 }, leap: 640, heavy: true },
-      { name: 'bench', from: 180, to: 900, windup: 0.75, active: 0.05, recovery: 0.8, damage: 20, push: 70, shape: { arc: 80, reach: 26 }, leap: 620 },
+      { name: 'charge', from: 230, to: 1500, windup: 0.8, active: 2.4, recovery: 0.9, damage: 35, push: 170, shape: { arc: 180, reach: 40 }, leap: 640, heavy: true, charges: 640 },
+      { name: 'bench', from: 180, to: 900, windup: 0.75, active: 0.05, recovery: 0.8, damage: 20, push: 70, shape: { arc: 80, reach: 26 }, leap: 620, shoots: { what: 'bench', speed: 520 } },
       { name: 'left', from: 0, to: 135, windup: 0.6, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'right' },
       { name: 'right', from: 0, to: 999, windup: 0.42, active: 0.12, recovery: 0.1, damage: 18, push: 40, shape: { arc: 170, reach: 142 }, leap: 26, next: 'late slam' },
-      { name: 'late slam', from: 0, to: 999, windup: 1.05, active: 0.1, recovery: 1.6, damage: 35, push: 130, shape: { ahead: 104, radius: 88 }, low: true, heavy: true },
-      { name: 'rake', from: 200, to: 1200, windup: 0.7, active: 0.05, recovery: 0.9, damage: 20, push: 40, shape: { arc: 80, reach: 24 }, leap: 700, low: true },
+      { name: 'late slam', from: 0, to: 999, windup: 1.05, active: 0.1, recovery: 1.6, damage: 35, push: 130, shape: { ahead: 104, radius: 88 }, low: true, heavy: true, quenches: true },
+      { name: 'rake', from: 200, to: 1200, windup: 0.7, active: 0.05, recovery: 0.9, damage: 20, push: 40, shape: { arc: 80, reach: 24 }, leap: 700, low: true, shoots: { what: 'ember', speed: 470 } },
     ],
   },
 } satisfies Record<string, EnemyNumbers>;
 
-export const KING = {
+export const KING: BossNumbers = {
   /** How long it takes him to stand up, the first time and later. */
   rises: 6,
   risesAgain: 2,
   /** Seconds far away until he does something about it, and what far is. */
   waits: 2,
   far: 300,
-  charge: 640,
-  bench: 520,
-  ember: 470,
   /** How long he is open after running into a pillar, and how often a pillar takes that. */
   dazed: 3,
   cracks: 2,
@@ -249,6 +282,9 @@ export const KING = {
   /** How far a slam blows the fire out, and how long it stays out. */
   blows: 190,
   stays: 9,
+  near: [['sweep', 'slam'], ['sweep', 'slam', 'left']],
+  afar: [['charge', 'bench'], ['rake']],
+  burns: true,
 };
 
 // Abilities
@@ -321,7 +357,7 @@ export const BLINK = {
 
 export const PRISM = { reach: 300, lasts: 8, radius: 13, /** How many rays come out, how far they reach, and how strong each is. */ rays: 3, leaps: 260, times: 0.65 };
 
-export const DEATH = { windup: 0.9, pace: 0.25, reach: 1000, half: 9, recovery: 0.45, /** The king only loses this much. */ king: 60 };
+export const DEATH = { windup: 0.9, pace: 0.25, reach: 1000, half: 9, recovery: 0.45, /** A boss only loses this much. */ boss: 60 };
 
 /** What the wizard's items and nodes come down to. */
 export const ARCANE = {
@@ -400,6 +436,6 @@ export const LEVELS = { most: 100, first: 100, grows: 1.155 };
 /** A drop isn't luck: every kill is worth something, and the one that fills the meter drops the orb. */
 export const ORBS = {
   worth: { goblet: 1, goblin: 4, ogre: 15, king: 0 },
-  /** The uncommon and rare meters count what the dead were worth, and the epic one counts kings. */
+  /** The uncommon and rare meters count what the dead were worth, and the epic one counts bosses. */
   uncommon: 120, rare: 480, epic: 6,
 };

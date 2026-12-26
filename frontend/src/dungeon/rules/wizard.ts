@@ -1,4 +1,5 @@
 import { ARCANE, BANISH, BLINK, DEATH, NOISE, PRISM, RAY, SLASH, STEP, VAULT } from '../tuning.ts';
+import { isBoss } from '../data/enemies.ts';
 import { landing, needs, use } from './abilities.ts';
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
@@ -204,7 +205,7 @@ function refract(w: World, prism: Prism, ray: Ray, used: Prism[], struck: Set<En
 export function banish(w: World, e: Enemy): void {
   const p = w.player;
   const from = { x: e.x, y: e.y };
-  if (e.kind !== 'king') {
+  if (!isBoss(e.kind)) {
     const angle = angleTo(p, e);
     const far = heavy(e) ? BANISH.heavy : BANISH.far;
     const to = landing(w, e, { x: e.x + Math.cos(angle) * far, y: e.y + Math.sin(angle) * far }, far);
@@ -275,7 +276,7 @@ function collapse(w: World, strong: number): void {
   for (const e of all) {
     if (strike(w, e, { source: 'rift', times: BLINK.times * strong, push: 0, behind: false })) continue;
     const part = w.has('undertow') ? ARCANE.undertow : BLINK.drags;
-    if (e.kind !== 'king') push(e, angleTo(e, rift), distance(e, rift) * (heavy(e) ? part * 0.3 : part));
+    if (!isBoss(e.kind)) push(e, angleTo(e, rift), distance(e, rift) * (heavy(e) ? part * 0.3 : part));
     if (fuel || w.has('undertow')) stun(w, e);
   }
   w.each('collapses', all.length);
@@ -331,7 +332,7 @@ function die(w: World): void {
 
 function dust(w: World, e: Enemy, angle: number): void {
   const { id, x, y, radius } = e;
-  const dead = strike(w, e, { source: 'doom', finisher: true, exactly: e.kind === 'king' ? DEATH.king : e.health, push: 0, angle, behind: false });
+  const dead = strike(w, e, { source: 'doom', finisher: true, exactly: isBoss(e.kind) ? DEATH.boss : e.health, push: 0, angle, behind: false });
   if (!dead) return;
   w.tell({ type: 'dust', id, x, y, radius });
   recharge(w);

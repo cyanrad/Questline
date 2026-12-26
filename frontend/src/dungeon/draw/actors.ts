@@ -261,7 +261,7 @@ export class Foe extends Actor {
       } else if ('radius' in a.shape) {
         [to, swell] = e.part === 'windup' ? [2.2, 1 - 0.18 * ease(t)] : e.part === 'active' ? [-0.3, 1.25] : [0.75, 1];
         quick = 40;
-      } else if (a.name === 'charge') {
+      } else if (a.charges) {
         // Shoulder first.
         [to, hand, quick, strong] = [2.4, r * 0.7, 20, 1.6];
       } else if (a.leap && a.leap > 60) {

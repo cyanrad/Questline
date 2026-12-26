@@ -4,7 +4,7 @@ import { gather, heal, heavy, resolve, strike } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, approach, clear, inSlice, rad, type Vec } from './geometry.ts';
 import type { Kit } from './kit.ts';
-import type { Missile } from './king.ts';
+import type { Missile } from './boss.ts';
 import type { Swing } from './traits.ts';
 import { dim, startRay } from './wizard.ts';
 import type { Controls, World } from './world.ts';

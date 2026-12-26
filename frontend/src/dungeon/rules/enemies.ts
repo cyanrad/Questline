@@ -1,7 +1,8 @@
-import { ENEMY, type EnemyKind } from '../data/enemies.ts';
+import { ENEMY, isBoss, type EnemyKind } from '../data/enemies.ts';
 import { FIRE, GROUP, HOOK, NOISE, ROUNDS, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
 import { TAU, angleTo, approach, clear, distance, inSlice, rad, turnBy, turnTo, type Vec } from './geometry.ts';
-import type { Hit } from './combat.ts';
+import { shoot } from './boss.ts';
+import { closed, type Hit } from './combat.ts';
 import { fadeThrust, hurtPlayer, push, type Part } from './player.ts';
 import type { World } from './world.ts';
 
@@ -95,7 +96,7 @@ export function stepEnemies(w: World): void {
     e.stride = (e.stride + Math.hypot(e.velocity.x, e.velocity.y) * STEP) % HOOK.step;
     for (const mark in e.marks) if (e.marks[mark] > 0) e.marks[mark] = Math.max(0, e.marks[mark] - STEP);
   }
-  const crowd = w.awake.filter((e) => e.kind !== 'king');
+  const crowd = w.awake.filter((e) => !isBoss(e.kind));
   for (const e of crowd) sense(w, e);
   giveTurns(w);
   for (const e of crowd) {
@@ -167,7 +168,7 @@ function sense(w: World, e: Enemy): void {
 }
 
 function notice(w: World, e: Enemy): void {
-  if (e.mood === 'hunting' || e.kind === 'king') return;
+  if (e.mood === 'hunting' || isBoss(e.kind)) return;
   e.mood = 'hunting';
   e.noticed = true;
   e.doubt = 1;
@@ -354,7 +355,7 @@ function giveTurns(w: World): void {
     return e.waited + fromBehind - distance(e, p) / GROUP.range;
   };
   const ready = w.enemies
-    .filter((e) => e.mood === 'hunting' && e.kind !== 'king' && e.act === 'free' && !e.turn && !e.rest && e.flee <= 0 && e.unseen < 0.2 && distance(e, p) < ENEMY[e.kind].hold + 60)
+    .filter((e) => e.mood === 'hunting' && !isBoss(e.kind) && e.act === 'free' && !e.turn && !e.rest && e.flee <= 0 && e.unseen < 0.2 && distance(e, p) < ENEMY[e.kind].hold + 60)
     .sort((a, b) => keen(b) - keen(a));
   for (const e of ready) {
     // Nobody jumps the line, or the big ones would never get their turn.
@@ -397,9 +398,10 @@ function fight(w: World, e: Enemy): void {
     e.part = 'active';
     e.t = 0;
     w.tell({ type: 'strike', kind: e.kind, attack: a.name, time: a.active, x: e.x, y: e.y });
+    if (a.shoots) shoot(w, e, a);
   } else if (e.part === 'active') {
-    if (a.leap) walk(a.leap / a.active);
-    if (!e.landed && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
+    if (a.leap && !a.shoots) walk(a.leap / a.active);
+    if (!e.landed && !a.shoots && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
     // It may have been stopped by that.
     if (e.act !== 'attack') return;
     if (e.t < a.active) return;
@@ -431,14 +433,14 @@ function fall(w: World, e: Enemy, blow: Blow, hit: Hit | null): void {
 /** Tells whether it died. */
 export function hitEnemy(w: World, e: Enemy, blow: Blow | Hit): boolean {
   const data = ENEMY[e.kind];
-  if (e.kind === 'king' && !w.king?.open) return false;
+  if (closed(w, e)) return false;
   e.health -= blow.damage;
   if (e.health <= 0) {
     fall(w, e, blow, 'source' in blow ? blow : null);
     return true;
   }
   w.tell({ type: 'hit', id: e.id, kind: e.kind, x: e.x, y: e.y, angle: blow.angle, finisher: blow.finisher, behind: blow.behind });
-  if (e.kind === 'king') return false;
+  if (isBoss(e.kind)) return false;
   notice(w, e);
   push(e, blow.angle, blow.push * data.light);
   // Nobody stops in the middle of a blow, and the stubborn ones not even before it.
@@ -460,9 +462,9 @@ export function hitEnemy(w: World, e: Enemy, blow: Blow | Hit): boolean {
 export function provoke(w: World, reach: number): void {
   const p = w.player;
   const e = w.awake
-    .filter((o) => o.kind !== 'king' && (o.act === 'free' || o.act === 'hop') && distance(o, p) < reach && clear(o, p, w.tall))
+    .filter((o) => !isBoss(o.kind) && (o.act === 'free' || o.act === 'hop') && distance(o, p) < reach && clear(o, p, w.tall))
     .sort((a, b) => distance(a, p) - distance(b, p))[0];
-  const he = w.king?.open ? w.king.enemy : null;
+  const he = w.boss?.open ? w.boss.enemy : null;
   if (he && he.act === 'free' && distance(he, p) < reach + he.radius && (!e || distance(he, p) < distance(e, p))) {
     he.rest = 0;
     return;

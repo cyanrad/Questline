@@ -248,7 +248,7 @@ export class Place {
     this.#burn(w, dt, player, near);
     this.#drawBeams(w);
     this.#drawLink(w, now, dt);
-    this.#gate.visible = !w.room.chamber && !!w.king && w.king.stage !== 'sits';
+    this.#gate.visible = !w.room.chamber && !!w.boss && w.boss.stage !== 'sits';
     this.#cast(w, player, Math.hypot(half.x, half.y) + 200);
   }
 

@@ -8,7 +8,7 @@ import { heavy, marked, stun } from './combat.ts';
 import { hitEnemy, newEnemy, stepEnemies, type Enemy } from './enemies.ts';
 import { angleTo, clamp, dice, distance, pushOut, rad, type Circle, type Rect, type Vec } from './geometry.ts';
 import { FEATS } from './feats.ts';
-import { King, stepMissiles, type Missile } from './king.ts';
+import { Boss, stepMissiles, type Missile } from './boss.ts';
 import { makeKit, type Kit } from './kit.ts';
 import { chamber } from './map.ts';
 import { Paths } from './paths.ts';
@@ -57,8 +57,8 @@ export type Happening =
 export interface Before {
   /** The grate between the outskirts and the cellars is open. */
   shortcut?: boolean;
-  /** The king has been seen, so he takes less time to stand up. */
-  king?: boolean;
+  /** The bosses who have been seen, so they take less time to stand up. */
+  met?: readonly EnemyKind[];
   /** Enemies killed with fire so far. */
   burnt?: number;
 }
@@ -75,14 +75,14 @@ export class World {
   readonly visited = new Set<number>();
   // Only spent beams persist in a cleared room. No actors or simulation are kept alive.
   #fallen = new Map<number, number[]>();
-  #metKing: boolean;
+  #met: (kind: EnemyKind) => boolean;
   kit: Kit;
   readonly random: () => number;
   player: Player;
   enemies: Enemy[] = [];
   /** Those who are close enough to do anything. */
   awake: Enemy[] = [];
-  king: King | null = null;
+  boss: Boss | null = null;
   fires: Fire[] = [];
   beams: Beam[] = [];
   missiles: Missile[] = [];
@@ -95,6 +95,8 @@ export class World {
   /** How many layers down the player has been. */
   depth = 0;
   won = false;
+  /** The boss of this run, once he has stood up. */
+  met: EnemyKind | null = null;
   happenings: Happening[] = [];
   /** Seconds since the start, without those that stood still. */
   time = 0;
@@ -136,7 +138,7 @@ export class World {
 
   constructor(room: Room, seed = 1, kit: Kit = makeKit(), before: Before = {}) {
     this.room = room;
-    this.#metKing = !!before.king;
+    this.#met = (kind) => !!before.met?.includes(kind);
     this.kit = kit;
     this.hook = { charges: kit.hook.charges, hits: 0, needs: kit.hook.hits, out: null };
     this.burnt = before.burnt ?? 0;
@@ -154,7 +156,7 @@ export class World {
     this.fires = room.fires.map((f) => ({ ...f }));
     this.beams = room.beams.map((b) => ({ ...b }));
     this.enemies = [];
-    this.king = null;
+    this.boss = null;
     if (id !== undefined && this.visited.has(id)) {
       for (const i of this.#fallen.get(id) ?? []) {
         const b = this.beams[i];
@@ -164,7 +166,7 @@ export class World {
     } else {
       if (id !== undefined) this.visited.add(id);
       for (const e of room.enemies) Object.assign(this.add(e.kind, e.x, e.y, rad(e.facing)), { group: e.group ?? 0, rounds: e.rounds ?? null });
-      if (room.places.hall) this.king = new King(this, room.places.hall, this.#metKing);
+      if (room.places.hall) this.boss = new Boss(this, room.places.hall, room.boss ?? 'king', this.#met(room.boss ?? 'king'));
     }
     // Nobody leaves before the fight is over.
     this.#bars = this.open ? [] : (room.chamber?.doors ?? []).flatMap((d) => (d.gate ? [{ ...d.gate, looks: 'bricks' as const }] : []));
@@ -332,9 +334,10 @@ export class World {
     }
     this.#stepFires();
     stepEnemies(this);
-    if (this.king) {
-      this.king.step(this);
-      if (!this.won && !this.enemies.includes(this.king.enemy)) this.#win();
+    if (this.boss) {
+      this.boss.step(this);
+      if (this.boss.stage !== 'sits' && this.boss.risen > 0.75) this.met = this.boss.enemy.kind;
+      if (!this.won && !this.enemies.includes(this.boss.enemy)) this.#win();
     }
     stepMissiles(this);
     stepHook(this);
@@ -349,18 +352,21 @@ export class World {
   }
 
   #win(): void {
-    const { x, y, w, h } = this.king!.hall;
+    const { x, y, w, h } = this.boss!.hall;
     this.won = true;
-    this.king = null;
+    // Whoever came to help him is done for as well.
+    for (const e of this.enemies) this.tell({ type: 'die', id: e.id, kind: e.kind, x: e.x, y: e.y, angle: angleTo(this.player, e), finisher: false, behind: false });
+    this.enemies = [];
+    this.boss = null;
     this.missiles = [];
     this.fires = this.fires.filter((f) => f.x < x - 1 || f.x > x + w || f.y < y - 1 || f.y > y + h);
     this.player.burns = 0;
-    this.stop(HIT_STOP.king);
+    this.stop(HIT_STOP.boss);
     this.tell({ type: 'won', x: this.player.x, y: this.player.y });
   }
 
   get open(): boolean {
-    return !this.won && !this.enemies.length && !this.king;
+    return !this.won && !this.enemies.length && !this.boss;
   }
 
   get door(): Door | undefined {

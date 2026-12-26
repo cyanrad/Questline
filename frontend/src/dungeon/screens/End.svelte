@@ -1,10 +1,12 @@
 <script lang="ts">
   import { inkBitmap, inkImage } from '../../bosses/image.js';
   import { CROWN } from '../../bosses/art.js';
+  import { ENEMY, type EnemyKind } from '../data/enemies.ts';
   import { STYLES } from '../data/styles.ts';
 
   /** How a run ends. */
-  let { won, oncontinue }: { won: boolean; oncontinue: () => void } = $props();
+  let { over, oncontinue }: { /** The boss that is dead, if it was him. */ over: EnemyKind | null; oncontinue: () => void } = $props();
+  const won = $derived(!!over);
 
   let box = $state<HTMLElement>();
   const ink = $derived(won ? { ...STYLES.fire.ink, layers: [{ tone: 'high' as const, transform: 'translate(82 66) scale(.68)', d: CROWN }] } : STYLES.berserker.ink);
@@ -17,7 +19,7 @@
     {/if}
     {#if !won}<h2>You died</h2>{/if}
   </div>
-  {#if won}<h2>The Ogre King is dead</h2>{/if}
+  {#if over}<h2>{over === 'king' ? 'The Ogre King' : ENEMY[over].name} is dead</h2>{/if}
   <button type="button" onclick={oncontinue}>Continue</button>
 </div>
 

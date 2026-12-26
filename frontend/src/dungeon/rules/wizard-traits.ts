@@ -1,4 +1,5 @@
 import { ARCANE, PLAYER, PRISM, STAMINA } from '../tuning.ts';
+import { isBoss } from '../data/enemies.ts';
 import { around, heavy, stun } from './combat.ts';
 import { angleTo, distance } from './geometry.ts';
 import { push } from './player.ts';
@@ -51,7 +52,7 @@ export const WIZARD = hooks({
   anchor: { banishes: (w, _e, from) => place(w, from) },
   collision: {
     banishes(w, e) {
-      if (e.kind === 'king') return;
+      if (isBoss(e.kind)) return;
       const other = w.awake
         .filter((o) => o !== e && w.enemies.includes(o) && distance(o, e) < ARCANE.collision)
         .sort((a, b) => distance(a, e) - distance(b, e))[0];

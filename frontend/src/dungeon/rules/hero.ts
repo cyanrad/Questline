@@ -1,8 +1,8 @@
 import type { ClassId } from '../data/abilities.ts';
 import { ITEMS, ITEM_IDS, STARTS, topOf, wearer, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
-import type { EnemyKind } from '../data/enemies.ts';
+import { ENEMY, isBoss, type EnemyKind } from '../data/enemies.ts';
 import { NODES, ROOTS, TREES, beside, connected, type Division, type NodeId } from '../data/nodes.ts';
-import { ENEMIES, LEVELS, ORBS } from '../tuning.ts';
+import { LEVELS, ORBS } from '../tuning.ts';
 import { makeKit, type Kit } from './kit.ts';
 
 /** Goes up when an older app couldn't make sense of a save anymore. */
@@ -37,6 +37,8 @@ export interface Hero {
   done: string[];
   shortcut: boolean;
   king: boolean;
+  /** The other bosses who have stood up before. */
+  met: EnemyKind[];
   /** Seconds spent in runs, and when the last one was. */
   played: number;
   lastPlayed: number;
@@ -46,7 +48,7 @@ export function newHero(origin: string): Hero {
   return {
     format: FORMAT, origin, class: 'warrior', others: {}, level: 0, xp: 0, counted: [],
     items: Object.fromEntries(Object.values(STARTS).flatMap((worn) => Object.values(worn)).map((id) => [id, 0])), worn: { ...STARTS.warrior },
-    orbs: { 1: 0, 2: 0, 3: 0, 4: 0 }, meters: { 1: 0, 2: 0, 3: 0, 4: 0 }, nodes: [], burnt: 0, done: [], shortcut: false, king: false, played: 0, lastPlayed: 0,
+    orbs: { 1: 0, 2: 0, 3: 0, 4: 0 }, meters: { 1: 0, 2: 0, 3: 0, 4: 0 }, nodes: [], burnt: 0, done: [], shortcut: false, king: false, met: [], played: 0, lastPlayed: 0,
   };
 }
 
@@ -114,11 +116,11 @@ export function collect(hero: Hero, kind: EnemyKind): Orb[] {
     hero.orbs[orb]++;
     return [orb];
   };
-  const worth = ORBS.worth[kind];
-  return [...fill(1, worth, ORBS.uncommon), ...fill(2, worth, ORBS.rare), ...fill(3, Number(kind === 'king'), ORBS.epic)];
+  const worth = ENEMY[kind].worth;
+  return [...fill(1, worth, ORBS.uncommon), ...fill(2, worth, ORBS.rare), ...fill(3, Number(isBoss(kind)), ORBS.epic)];
 }
 
-export const xpOf = (kind: EnemyKind): number => ENEMIES[kind].xp;
+export const xpOf = (kind: EnemyKind): number => ENEMY[kind].xp;
 
 // Items
 

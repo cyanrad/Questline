@@ -1,4 +1,5 @@
 import { Container, GlProgram, Mesh, MeshGeometry, Shader, UniformGroup } from 'pixi.js';
+import { isBoss } from '../data/enemies.ts';
 import type { Enemy } from '../rules/enemies.ts';
 import { clamp, distance, rad, type Rect, type Vec } from '../rules/geometry.ts';
 import type { World } from '../rules/world.ts';
@@ -127,7 +128,7 @@ export class Gazes {
     const here = new Set<number>();
     for (const e of w.enemies) {
       // Those who are already after the player look everywhere.
-      const looks = sneaks && e.mood !== 'hunting' && e.kind !== 'king';
+      const looks = sneaks && e.mood !== 'hunting' && !isBoss(e.kind);
       let gaze = this.#all.get(e.id);
       if (!gaze && !looks) continue;
       if (!gaze) this.#all.set(e.id, (gaze = new Gaze(lights, this.air)));

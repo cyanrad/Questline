@@ -24,7 +24,7 @@ const MAGIC_LATE = makeKit(14, undefined, { wand: 2, robe: 2, band: 2 }, [], 'wi
 function dethrone(kit: Kit, fighter: Fighter, seed: number): boolean {
   const room = buildVillage(seed, HALL);
   const { hall } = room.places;
-  const w = new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, kit, { king: true });
+  const w = new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, kit, { met: ['king'] });
   while (w.time < 150 && !w.won && w.player.act !== 'dead') {
     w.step(think(w, fighter));
     w.happenings = [];

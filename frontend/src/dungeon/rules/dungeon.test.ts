@@ -170,19 +170,19 @@ test('getting deeper gives a flask back, once for each layer', () => {
 });
 
 /** In front of the hall, with the king alone. */
-function atTheHall(seed: number, before: Before = { king: true }): World {
+function atTheHall(seed: number, before: Before = { met: ['king'] }): World {
   const room = buildVillage(seed, HALL);
   const { hall } = room.places;
   return new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, undefined, before);
 }
 
 test('the king takes his time once, then less, and nothing hurts him before', () => {
-  for (const [before, rises] of [[{}, KING.rises], [{ king: true }, KING.risesAgain]] as const) {
+  for (const [before, rises] of [[{}, KING.rises], [{ met: ['king'] }, KING.risesAgain]] as const) {
     const w = atTheHall(1, before);
     run(w, rises - 0.1);
-    assert.equal(w.king!.open, false);
+    assert.equal(w.boss!.open, false);
     run(w, 0.2);
-    assert.equal(w.king!.open, true);
+    assert.equal(w.boss!.open, true);
     // And there is no way back.
     run(w, 3, { ...still, move: { x: -1, y: 0 }, run: true });
     assert.ok(w.player.x > w.room.places.hall.x - SQUARE * 2);
@@ -194,13 +194,13 @@ test('each attack of the king hits somebody who stands there, and a dash at the 
     for (const dodges of [false, true]) {
       const w = atTheHall(2);
       run(w, KING.risesAgain + 0.1);
-      const e = w.king!.enemy;
+      const e = w.boss!.enemy;
       const d = attack.from ? attack.from + 60 : attack.name === 'stomp' ? 80 : 105;
-      const at = { x: w.king!.hall.x + 720, y: w.king!.hall.y + w.king!.hall.h / 2 };
+      const at = { x: w.boss!.hall.x + 720, y: w.boss!.hall.y + w.boss!.hall.h / 2 };
       Object.assign(w.player, { x: at.x - d, y: at.y, health: 100, mercy: 0 });
       Object.assign(e, { ...at, angle: Math.PI, act: 'attack', attack, part: 'windup', t: 0, landed: false, velocity: { x: 0, y: 0 } });
       w.happenings = [];
-      const until = attack.windup + (['charge', 'bench', 'rake'].includes(attack.name) ? (d - 60) / KING[attack.name === 'charge' ? 'charge' : attack.name === 'bench' ? 'bench' : 'ember'] : 0);
+      const until = attack.windup + (d - 60) / (attack.charges ?? attack.shoots?.speed ?? Infinity);
       run(w, until - 0.05);
       if (dodges) w.press('dash');
       run(w, attack.next ? 0.18 : 0.4, { ...still, move: dodges ? { x: 0, y: 1 } : { x: 0, y: 0 } });
@@ -213,7 +213,7 @@ test('each attack of the king hits somebody who stands there, and a dash at the 
 /** Fights the king like somebody who knows him: dodges what comes, hits when he is open, and keeps out of the fire. */
 function knight(w: World, slips = 0): Controls {
   const p = w.player;
-  const e = w.king!.enemy;
+  const e = w.boss!.enemy;
   const d = distance(e, p);
   const at = angleTo(p, e);
   const a = e.attack;
@@ -242,7 +242,7 @@ test('the king can be beaten by someone who knows him, and not by clicking', () 
     let second = false;
     while (w.time < 300 && !w.won && w.player.act !== 'dead') {
       w.step(play(w));
-      second ||= w.king?.phase === 2;
+      second ||= w.boss?.phase === 2;
       w.happenings = [];
     }
     return { won: w.won, time: w.time, second, left: w.player.health };
@@ -252,7 +252,7 @@ test('the king can be beaten by someone who knows him, and not by clicking', () 
   const clicks = Array.from({ length: 8 }, (_, i) => fight(i + 1, (w) => {
     if (Math.round(w.time / STEP) % 20 === 0) w.press('slash');
     if (w.player.health < 50) w.press('heal');
-    const e = w.king!.enemy;
+    const e = w.boss!.enemy;
     return { ...still, move: { x: e.x - w.player.x, y: e.y - w.player.y }, aim: e };
   }));
   const wins = good.filter((g) => g.won);
@@ -268,7 +268,7 @@ test('running into a pillar leaves him open, and after half of his health nothin
   const w = atTheHall(3);
   w.safe = true;
   run(w, KING.risesAgain + 0.1);
-  const king = w.king!;
+  const king = w.boss!;
   const { wall } = king.pillars[0];
   const y = wall.y + 30;
   Object.assign(w.player, { x: wall.x - 200, y });

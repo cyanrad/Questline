@@ -35,7 +35,12 @@ export function reap(w: World, hero: Hero, run: string): Harvest {
   note('burnt', w.burnt);
   if (w.shortcut) note('shortcut', true);
   // He has stood up, or is dead already.
-  if (w.won || (w.king && w.king.stage !== 'sits' && w.king.risen > 0.75)) note('king', true);
+  const who = w.met;
+  if (who === 'king') note('king', true);
+  else if (who && !hero.met.includes(who)) {
+    hero.met.push(who);
+    got.changed = true;
+  }
   if (w.won && !hero.done.includes('village')) {
     hero.done.push('village');
     got.changed = true;

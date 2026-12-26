@@ -37,7 +37,7 @@ test('a deed gives its item once, and a finished world is remembered', () => {
   assert.deepEqual(reap(w, hero, 'r').items, ['headsman']);
   assert.deepEqual(reap(w, hero, 'r').items, []);
   assert.equal(hero.items.headsman, 1);
-  w.won = true;
+  [w.won, w.met] = [true, 'king'];
   assert.ok(reap(w, hero, 'r').changed);
   assert.deepEqual([hero.done, hero.king], [['village'], true]);
   assert.equal(reap(w, hero, 'r').changed, false);

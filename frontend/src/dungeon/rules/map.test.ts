@@ -136,7 +136,7 @@ test('every room can be entered and left in a single run without simulating dist
     const steps = [];
     for (let i = HALL; i !== 0; i = path.get(i)!) steps.unshift(i);
     for (const to of steps) cross(to);
-    assert.ok(w.king);
+    assert.ok(w.boss);
     assert.equal(w.visited.size, 30);
   }
 });

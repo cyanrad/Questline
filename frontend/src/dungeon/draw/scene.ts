@@ -1,13 +1,13 @@
 import { Application, Container, Graphics, RenderTexture, Sprite, type Texture } from 'pixi.js';
 import { Shaker } from '../../reward/shake.ts';
-import { ENEMY } from '../data/enemies.ts';
+import { ENEMY, isBoss } from '../data/enemies.ts';
 import { AIMS_UNTIL, type Enemy } from '../rules/enemies.ts';
 import { TAU, clamp, clear, rad, type Vec } from '../rules/geometry.ts';
 import { swept } from '../rules/player.ts';
 import type { Happening, World } from '../rules/world.ts';
 import { RARITY_TONES } from '../data/describe.ts';
 import type { Orb } from '../rules/hero.ts';
-import { BEAM, BLOWS, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
+import { BEAM, BLOWS, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once, useTextures } from './actors.ts';
 import { bench, crown } from './ground.ts';
 import { Arcane, PALE, VIOLET } from './arcane.ts';
@@ -231,9 +231,9 @@ export class Scene {
       size + before + 40 < half * 2 ? (size + 40 - before) / 2 : clamp(v, half - before, size + 40 - half);
     let [x, y] = [player.x + (aim.x / this.#scale) * 0.13, player.y + (aim.y / this.#scale) * 0.13];
     let slow = 9;
-    if (w.king && (w.king.stage === 'rises' || w.king.stage === 'turns')) {
-      // Everybody looks at the king.
-      const { enemy } = w.king;
+    if (w.boss && (w.boss.stage === 'rises' || w.boss.stage === 'turns')) {
+      // Everybody looks at the boss.
+      const { enemy } = w.boss;
       [x, y, slow] = [player.x + (enemy.x - player.x) * 0.5, player.y + (enemy.y - player.y) * 0.5, 2.5];
     }
     [x, y] = [within(x, halfW, w.room.width), within(y, halfH, w.room.height, BARS / this.#scale)];
@@ -268,13 +268,13 @@ export class Scene {
       view.seen = clamp(view.seen + (shows ? dt : -dt) * 6, 0, 1);
       view.view.visible = view.light.visible = view.seen > 0;
       if (!view.seen) continue;
-      if (w.king?.enemy === e) view.reign(w.king.risen, w.king.phase === 2);
+      if (w.boss?.enemy === e) view.reign(w.boss.risen, w.boss.phase === 2);
       view.update(e, x, y, dt);
       if (e.burns && Math.random() < dt * 26) this.#particles.add({ x: x + random(-e.radius, e.radius), y: y + random(-e.radius, e.radius), vy: random(-70, -30), size: random(2, 4.5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
       if (e.act === 'attack' && e.part !== 'recovery') this.#drawTell(e, x, y);
       marks(this.#bars, w, e, x, y);
       const most = ENEMY[e.kind].health;
-      if (e.health >= most || e.kind === 'king') continue;
+      if (e.health >= most || isBoss(e.kind)) continue;
       // What is left of it, as a ring that runs out.
       const r = e.radius + 5;
       this.#bars.moveTo(x, y - r).arc(x, y, r, -TAU / 4, -TAU / 4 + (TAU * e.health) / most).stroke({ color: ENEMY[e.kind].look.color, width: 1.4, alpha: 0.8 });
@@ -304,7 +304,7 @@ export class Scene {
       return;
     }
     const { arc, reach } = a.shape;
-    const left = windup ? (a.leap ?? 0) : a.name === 'charge' ? Math.max(0, a.leap! - KING.charge * e.t) : (a.leap ?? 0) * (1 - e.t / a.active);
+    const left = windup ? (a.leap ?? 0) : a.charges ? Math.max(0, a.leap! - a.charges * e.t) : (a.leap ?? 0) * (1 - e.t / a.active);
     if ((a.leap ?? 0) > 60) {
       // A thrust covers a lane as wide as its weapon.
       const [cos, sin] = [Math.cos(e.angle), Math.sin(e.angle)];
@@ -462,6 +462,15 @@ export class Scene {
         return;
       }
       sprite.texture = once('glow', paint.glow);
+      if (m.kind === 'shot') {
+        // A small light with a tail, in the color of whoever sent it.
+        const { color } = ENEMY[m.from.kind].look;
+        sprite.tint = color;
+        sprite.setSize(52);
+        this.#particles.add({ x, y, size: 10, texture: DOT(), color: WHITE, alpha: 0.9, life: 0.05, glows: true });
+        if (Math.random() < dt * 90) this.#particles.add({ x, y, size: random(3, 7), texture: DOT(), color, life: 0.3, glows: true });
+        return;
+      }
       sprite.tint = EMBER;
       sprite.setSize(90);
       this.#sparks(x, y, 1, m.angle + Math.PI, 0.9, 260, 4, 0.4, [EMBER, GOLD]);
@@ -613,14 +622,15 @@ export class Scene {
       }
       this.#wave(h.x, h.y, h.radius * 2, 2.4, PALE, 1, 0.4);
     } else if (h.type === 'beat' || h.type === 'ready') this.#wave(h.x, h.y, 26, 0.9, h.type === 'beat' ? 0xb9a8ff : 0x7fe8dc, 0.8, 0.24);
-    else if (h.type === 'strike' && (h.kind === 'ogre' || h.kind === 'king')) {
+    else if (h.type === 'strike' && ENEMY[h.kind].light < 0.5) {
       const e = w.enemies.find((other) => other.kind === h.kind && Math.hypot(other.x - h.x, other.y - h.y) < 4);
-      if (!e || !('ahead' in e.attack.shape) || h.attack === 'shove') return;
+      if (!e || !('ahead' in e.attack.shape) || (!e.attack.shape.ahead && !isBoss(e.kind))) return;
       const { ahead, radius } = e.attack.shape;
       const [x, y] = [e.x + Math.cos(e.angle) * ahead, e.y + Math.sin(e.angle) * ahead];
-      this.#shaker.kick(h.kind === 'king' ? 11 : 8);
-      this.#wave(x, y, radius * 1.6, 0.9, ENEMY.ogre.look.color, 0.7, 0.4);
-      this.#sparks(x, y, 18, 0, Math.PI, 420, 4, 0.55, [ENEMY.ogre.look.color, 0x6b6b76]);
+      this.#shaker.kick(isBoss(h.kind) ? 11 : 8);
+      const { color } = ENEMY[h.kind].look;
+      this.#wave(x, y, radius * 1.6, 0.9, color, 0.7, 0.4);
+      this.#sparks(x, y, 18, 0, Math.PI, 420, 4, 0.55, [color, 0x6b6b76]);
     } else if (h.type === 'dead') {
       this.#shaker.kick(10);
       this.#wave(h.x, h.y, 30, 7, 0xffffff, 0.7, 0.8);
