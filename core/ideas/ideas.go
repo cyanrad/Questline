@@ -25,12 +25,13 @@ import (
 type Kind string
 
 const (
-	Reward    Kind = "reward"
-	Mastery   Kind = "mastery"
-	Furniture Kind = "furniture"
-	Medal     Kind = "medal"
-	Room      Kind = "room"
-	Theme     Kind = "theme"
+	Reward     Kind = "reward"
+	Restrictor Kind = "restrictor"
+	Mastery    Kind = "mastery"
+	Furniture  Kind = "furniture"
+	Medal      Kind = "medal"
+	Room       Kind = "room"
+	Theme      Kind = "theme"
 )
 
 // main is the part that the only drawing of something shows.
@@ -49,12 +50,13 @@ type Idea struct {
 	Decided  bool   `json:"decided"`
 	Approved bool   `json:"approved"`
 
-	Reward    *rewards.Input  `json:"reward"`
-	Mastery   *MasteryIdea    `json:"mastery"`
-	Furniture *home.Furniture `json:"furniture"`
-	Medal     *home.Medal     `json:"medal"`
-	Theme     *home.Theme     `json:"theme"`
-	Room      *home.Room      `json:"room"`
+	Reward     *rewards.Input           `json:"reward"`
+	Restrictor *rewards.RestrictorInput `json:"restrictor"`
+	Mastery    *MasteryIdea             `json:"mastery"`
+	Furniture  *home.Furniture          `json:"furniture"`
+	Medal      *home.Medal              `json:"medal"`
+	Theme      *home.Theme              `json:"theme"`
+	Room       *home.Room               `json:"room"`
 	// Window is the one that comes with a room, if it has one.
 	Window *home.Furniture `json:"window"`
 	// Dungeon is set for everything that belongs into the game.
@@ -157,6 +159,12 @@ func (s *Service) Approve(ctx context.Context, id int64) ([]Idea, error) {
 		}
 		now := s.now()
 		switch r.kind {
+		case Restrictor:
+			var in rewards.RestrictorInput
+			if err := json.Unmarshal(r.content, &in); err != nil {
+				return err
+			}
+			err = rewards.AddRestrictor(ctx, tx, in, now.UnixMilli())
 		case Reward:
 			var in rewards.Input
 			if err := json.Unmarshal(r.content, &in); err != nil {
@@ -335,6 +343,8 @@ func (s *Service) list(ctx context.Context) ([]Idea, error) {
 		switch r.kind {
 		case Reward:
 			err = json.Unmarshal(r.content, &idea.Reward)
+		case Restrictor:
+			err = json.Unmarshal(r.content, &idea.Restrictor)
 		case Mastery:
 			var in mastery.Input
 			err = json.Unmarshal(r.content, &in)

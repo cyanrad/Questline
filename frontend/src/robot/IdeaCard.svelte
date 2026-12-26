@@ -35,6 +35,7 @@
     void import('./dungeon.js').then(({ cardOf }) => cardOf(one)).then((url) => (node.src = url), () => {});
   };
   const YES = {
+    restrictor: 'Approve this restrictor',
     furniture: 'Put it in the shop', room: 'Add it to the house', medal: 'Put it in the book', theme: 'Put it in the shop',
     reward: 'Put it on the market, locked for 7 days', mastery: 'Keep it, locked for 7 days', class: 'Let it into the dungeon', node: 'Add it to the skill tree', world: 'Open the way there',
   } as Record<string, string>;
@@ -73,11 +74,20 @@
       </button>
     {:else if idea.theme}
       <button type="button" class="view" aria-label="Try it on" onclick={() => onlook(idea)}><Swatch theme={idea.theme.key} tall /></button>
+    {:else if idea.restrictor}
+      <span class="view"><Icon name="shield" size={38} /></span>
     {:else if idea.reward}
       <span class="view" style:color="var(--{currency})"><RewardIcon name={idea.reward.icon} size={54} /></span>
     {/if}
     <div class="about">
       <b>{idea.name}</b>
+      {#if idea.restrictor}
+        {const rule = $derived(idea.restrictor)}
+        <span class="story targets">{[rule.sites, rule.windows, rule.android].flat().filter(Boolean).join(' · ')}</span>
+        {#if !idea.decided}
+          <small>{rule.rewardId ? `Block now · ${game.rewards.find((r) => r.id === rule.rewardId)?.title ?? 'Missing reward'} · Locked for 7 days` : 'Attach later in Rewards'}</small>
+        {/if}
+      {/if}
       {#if idea.medal}<span class="story">{idea.medal.story}</span>{/if}
       {#if made}
         {#if made.what}<small>{made.what}</small>{/if}
@@ -107,6 +117,7 @@
 {/if}
 
 <style>
+  .targets { overflow-wrap: anywhere; }
   article {
     display: flex;
     align-items: stretch;

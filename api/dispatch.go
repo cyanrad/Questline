@@ -22,6 +22,7 @@ var (
 // quiet are the calls that change nothing anybody else would want to know about. What happens in a conversation
 // with the robot has events of its own.
 var quiet = map[string]bool{
+	"Rewards.Access": true,
 	"Tasks.List": true, "Tasks.Preview": true, "Tasks.Gains": true,
 	"Projects.List": true, "Projects.Preview": true,
 	"Tags.List": true, "Tags.Detail": true,

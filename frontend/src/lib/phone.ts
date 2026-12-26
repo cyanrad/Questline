@@ -8,6 +8,8 @@ interface Phone {
   tick(): void;
   /** Installs the newer version that was downloaded. */
   install(): void;
+  restrictors(): void;
+  restricting(): boolean;
 }
 
 declare global {
