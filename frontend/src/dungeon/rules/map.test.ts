@@ -37,7 +37,7 @@ test('every seed has 30 distinct connected rooms, a single throne entrance and m
 test('all doorways, patrols and enemies are reachable on cool ground even with the beams down', () => {
   for (const [id, plan] of VILLAGE.entries()) {
     // With every door that it can have.
-    const route = VILLAGE.map((_, n) => ({ id: n, x: 9 * n, y: 9, depth: 0, next: [] as number[] }));
+    const route = VILLAGE.map((_, n) => ({ id: n, plan: n, x: 9 * n, y: 9, depth: 0, next: [] as number[] }));
     const others = route.filter((r) => r.id !== id).slice(0, 4);
     [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => Object.assign(others[i], { x: route[id].x + dx, y: 9 + dy }));
     route[id].next = others.map((o) => o.id);

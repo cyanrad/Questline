@@ -41,8 +41,9 @@ export function reap(w: World, hero: Hero, run: string): Harvest {
     hero.met.push(who);
     got.changed = true;
   }
-  if (w.won && !hero.done.includes('village')) {
-    hero.done.push('village');
+  const world = w.room.chamber?.world ?? 'village';
+  if (w.won && !hero.done.includes(world)) {
+    hero.done.push(world);
     got.changed = true;
   }
   if (got.levels) w.learn(kitOf(hero));

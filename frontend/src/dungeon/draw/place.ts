@@ -61,7 +61,7 @@ export class Place {
   /** The light where the ground is dark. */
   dark(w: World): number {
     if (w.room.ambient !== undefined) return w.room.ambient;
-    const region = w.room.chamber ? ['village', 'cellars', 'caves', 'depths'][w.layer] : w.room.layers?.[w.layer].id;
+    const region = w.room.chamber?.district ?? w.room.layers?.[w.layer].id;
     return DARK[region ?? ''] ?? 0x1e1e24;
   }
 
@@ -260,7 +260,7 @@ export class Place {
   }
 
   #burn(w: World, dt: number, player: Vec, near: (x: number, y: number, more: number) => boolean): void {
-    const molten = !!w.room.chamber && w.layer === 2;
+    const molten = w.room.chamber?.district === 'caves';
     this.#fire.draw(w.fires, molten, dt);
     const still = new Set<Fire>();
     for (const f of w.fires) {

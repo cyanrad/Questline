@@ -1,6 +1,8 @@
 import type { Rect, Vec } from '../rules/geometry.ts';
 import type { EnemyKind } from './enemies.ts';
-import type { Floor } from './village.ts';
+import type { Made } from './made.ts';
+import type { District, Floor, PlanId } from './village.ts';
+import type { WorldId } from './worlds.ts';
 
 /** The low ones block the way, but everybody looks over them. */
 export const LOW = ['basket', 'crates', 'grave', 'table', 'barrel', 'boulder', 'stump'] as const;
@@ -16,10 +18,24 @@ export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: numbe
 /** Leads from one layer (a) to one below it (b). The hole only leads down, and the grate only opens from below. */
 export interface Link { kind: 'stairs' | 'hole' | 'grate'; a: Vec; b: Vec }
 
-export interface Stop extends Vec { id: number; depth: number; next: number[] }
+export interface Stop extends Vec {
+  id: number;
+  /** Which room it is this time. */
+  plan: PlanId;
+  depth: number;
+  next: number[];
+  /** Who waits in its hall. */
+  boss?: EnemyKind;
+  /** Who stands in for some of its guards this time, by their letters. */
+  others?: Record<string, EnemyKind>;
+  /** What lies in it, and a number that says where. */
+  finds?: { what: Made; roll: number }[];
+  /** How dark it is, if not as usual in its district. */
+  dark?: number;
+}
 /** It stands in the wall itself, where the bars are until nobody is left. */
 export interface Door extends Vec { to: number; dx: number; dy: number; hatch?: boolean; /** The three squares that the bars take up. */ gate?: Rect; /** Where whoever comes through it stands. */ inside: Vec }
-export interface Chamber { route: Stop[]; id: number; doors: Door[] }
+export interface Chamber { world: WorldId; route: Stop[]; id: number; district: District; doors: Door[] }
 
 export interface Room {
   chamber?: Chamber;
@@ -38,6 +54,8 @@ export interface Room {
   crystals?: Vec[];
   start: Vec;
   enemies: { kind: EnemyKind; x: number; y: number; /** Degrees. */ facing: number; group?: number; /** Where it walks to and fro. */ rounds?: Vec[] }[];
+  /** What can be picked up. */
+  finds?: (Vec & { what: Made })[];
   /** From the top down. */
   layers?: { id: string; area: Rect }[];
   /** Where each part of a whole dungeon is. The boss lives in the one called hall. */

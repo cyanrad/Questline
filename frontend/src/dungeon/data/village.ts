@@ -1,4 +1,5 @@
 import type { EnemyKind } from './enemies.ts';
+import type { Made } from './made.ts';
 import type { Low } from './rooms.ts';
 
 /**
@@ -14,10 +15,16 @@ import type { Low } from './rooms.ts';
  *   a-h  somebody in `who`    1-4  where they walk to and back
  */
 export type Floor = 'cobbles' | 'soil' | 'planks' | 'slabs' | 'rock' | 'hall' | 'rug';
-type Way = 'n' | 'e' | 's' | 'w' | 'ne' | 'se' | 'sw' | 'nw';
-export interface Guard { kind: Exclude<EnemyKind, 'king'>; looks: Way; walks?: string }
+export type District = 'village' | 'cellars' | 'caves' | 'depths';
+/** The built-in ones have numbers. */
+export type PlanId = number | Made;
+export type Way = 'n' | 'e' | 's' | 'w' | 'ne' | 'se' | 'sw' | 'nw';
+export interface Guard { kind: EnemyKind; looks: Way; walks?: string }
 export interface Plan {
   name: string;
+  district: District;
+  /** Where a boss waits. It has one door, in the west. */
+  hall?: boolean;
   floor: Floor;
   rows: string[];
   who: Record<string, Guard>;
@@ -30,14 +37,14 @@ export const WAYS: Record<Way, number> = { e: 0, se: 45, s: 90, sw: 135, w: 180,
 const knife = (looks: Way, walks?: string): Guard => ({ kind: 'goblet', looks, walks });
 const guard = (looks: Way, walks?: string): Guard => ({ kind: 'goblin', looks, walks });
 const ogre = (looks: Way, walks?: string): Guard => ({ kind: 'ogre', looks, walks });
-const plan = (name: string, floor: Floor, who: Plan['who'], drawing: string, patches?: Plan['patches']): Plan =>
+const plan = (name: string, floor: Floor, who: Plan['who'], drawing: string, patches?: Plan['patches']): Omit<Plan, 'district'> =>
   ({ name, floor, who, patches, rows: drawing.trim().split('\n').map((row) => row.trim()) });
 
 export const HALL = 29;
 export const SHORTCUT = [0, 9];
 
 /** The route changes in every run, but a room never does, so each can be learned. */
-export const VILLAGE: Plan[] = [
+export const VILLAGE: Plan[] = ([
   // THE VILLAGE
 
   // 0. Both look away from the road. Whoever walks up quietly gets a free first hit.
@@ -592,4 +599,11 @@ export const VILLAGE: Plan[] = [
     #.........................#
     #.........................#
     ####^########^########^####`),
-];
+] as Omit<Plan, 'district'>[]).map((p, id) => ({ ...p, hall: id === HALL, district: id < 9 ? 'village' : id < 17 ? 'cellars' : id < 25 ? 'caves' : 'depths' }));
+
+/** Every room there is, by what it is called. */
+export const PLANS: Record<PlanId, Plan> = { ...VILLAGE };
+/** Which rooms of each district can be anywhere in it. A made one sometimes takes the place of one of them. */
+export const LOOSE: Record<District, number[]> = {
+  village: [2, 3, 4, 6, 7, 8], cellars: [10, 11, 12, 14, 15, 16], caves: [18, 19, 20, 22, 23, 24], depths: [26, 27],
+};

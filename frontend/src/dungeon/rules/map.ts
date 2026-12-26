@@ -1,5 +1,7 @@
 import { around, type Door, type Edge, type Room, type Stop, type Wall } from '../data/rooms.ts';
-import { HALL, SHORTCUT, THINGS, VILLAGE, WAYS, type Floor } from '../data/village.ts';
+import type { EnemyKind } from '../data/enemies.ts';
+import { HALL, LOOSE, PLANS, SHORTCUT, THINGS, WAYS, type District, type Floor } from '../data/village.ts';
+import { ADDED, WORLDS, type Layout, type WorldId } from '../data/worlds.ts';
 import { SQUARE } from '../tuning.ts';
 import { dice, distance, type Rect, type Vec } from './geometry.ts';
 
@@ -68,7 +70,7 @@ export function routeFor(seed: number): Stop[] {
   }
   const route: Stop[] = [];
   const put = (id: number, x: number, y: number, depth: number): void => {
-    route[id] = { id, x, y, depth, next: [] };
+    route[id] = { id, plan: id, x, y, depth, next: [] };
   };
   const join = (a: number, b: number): void => {
     route[a].next.push(b);
@@ -121,15 +123,101 @@ export function routeFor(seed: number): Stop[] {
   join(27, 28);
   join(25, 28);
   join(28, HALL);
+  return add(route, seed);
+}
+
+/** How many made rooms one district can have in one run, and how often somebody else stands where a guard would. */
+const [MOST_ADDED, HAUNTED] = [2, 0.3];
+
+/** Lets what was made into the village. It has dice of its own, so that the village itself stays as it is for each seed. */
+function add(route: Stop[], seed: number): Stop[] {
+  const random = dice(seed * 31 + 7);
+  const pick = <T>(from: T[]): T => from.splice(Math.floor(random() * from.length), 1)[0];
+  for (const stop of route) stop.plan = ADDED.instead[stop.id] ?? stop.plan;
+  for (const district of Object.keys(LOOSE) as District[]) {
+    const [rooms, slots] = [[...ADDED.rooms[district]], LOOSE[district].filter((id) => !(id in ADDED.instead))];
+    for (let i = 0; i < MOST_ADDED && rooms.length && slots.length > 1; i++) route[pick(slots)].plan = pick(rooms);
+  }
+  const bosses: EnemyKind[] = ['king', ...ADDED.bosses];
+  route[HALL].boss = bosses[Math.floor(random() * bosses.length)];
+  return haunt(route, (stop) => PLANS[stop.plan].district, random);
+}
+
+/** Who and what else is in the rooms this time. `where` is the place that a room counts as. */
+function haunt(route: Stop[], where: (stop: Stop) => string, random: () => number): Stop[] {
+  for (const stop of route) {
+    for (const [letter, { kind }] of Object.entries(PLANS[stop.plan].who)) {
+      const others = ADDED.haunts.filter((h) => h.insteadOf === kind && h.places.includes(where(stop)));
+      if (others.length && random() < HAUNTED) (stop.others ??= {})[letter] = others[Math.floor(random() * others.length)].kind;
+    }
+  }
+  for (const { what, count, places } of ADDED.finds) {
+    const rooms = route.filter((stop) => stop.id && !PLANS[stop.plan].hall && places.includes(where(stop)));
+    for (let i = 0; i < count && rooms.length; i++) (rooms.splice(Math.floor(random() * rooms.length), 1)[0].finds ??= []).push({ what, roll: random() });
+  }
   return route;
 }
 
-export function buildVillage(seed: number, id = 0): Room {
-  return chamber(routeFor(seed), id);
+/** Lays out any other world: one district after the other, each grown room by room in three rows. */
+export function layOut({ start, hall, boss, districts }: Layout, world: WorldId, seed: number): Stop[] {
+  const random = dice(seed);
+  const one = <T>(from: T[]): T => from[Math.floor(random() * from.length)];
+  const route: Stop[] = [];
+  const put = (plan: Stop['plan'], x: number, y: number, depth: number, dark?: number): Stop => {
+    const stop: Stop = { id: route.length, plan, x, y, depth, next: [], dark };
+    route.push(stop);
+    return stop;
+  };
+  const join = (a: Stop, b: Stop): void => {
+    a.next.push(b.id);
+    b.next.push(a.id);
+  };
+  const near = (a: Stop, b: Stop): boolean => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
+  let last = put(start, 0, 1, 0, districts[0].dark);
+  districts.forEach(({ rooms, dark }, depth) => {
+    const left = last.x + 1;
+    const plans = [...rooms];
+    const next = (): Stop['plan'] => plans.splice(Math.floor(random() * plans.length), 1)[0];
+    const first = put(next(), left, last.y, depth, dark);
+    join(last, first);
+    const here = [first];
+    // It is about as wide as it takes to fill two of the three rows.
+    const wide = Math.max(1, Math.ceil(rooms.length / 2.2));
+    while (plans.length) {
+      const free = here.flatMap((from) => ([[1, 0], [0, 1], [0, -1], [-1, 0]] as const)
+        .map(([dx, dy]) => ({ from, x: from.x + dx, y: from.y + dy }))
+        .filter(({ x, y }) => x >= left && x < left + wide && y >= 0 && y <= 2 && !here.some((s) => s.x === x && s.y === y)));
+      // The last ones have to reach the other end.
+      const far = Math.max(...here.map((s) => s.x));
+      const onward = free.filter((f) => f.x > far);
+      const { from, x, y } = one(onward.length && plans.length <= left + wide - 1 - far ? onward : free);
+      const stop = put(next(), x, y, depth, dark);
+      join(from, stop);
+      here.push(stop);
+    }
+    const loops = here.flatMap((a) => here.filter((b) => b.id > a.id && near(a, b) && !a.next.includes(b.id)).map((b) => [a, b]));
+    for (let i = 0; i < 2 && loops.length; i++) {
+      const [a, b] = loops.splice(Math.floor(random() * loops.length), 1)[0];
+      join(a, b);
+    }
+    const end = Math.max(...here.map((s) => s.x));
+    last = one(here.filter((s) => s.x === end));
+  });
+  const end = put(hall, last.x + 1, last.y, districts.length - 1, districts.at(-1)!.dark);
+  end.boss = boss;
+  join(last, end);
+  return haunt(route, () => world, random);
 }
 
-export function chamber(route: Stop[], id: number): Room {
-  const { floor, rows: drawing, who, patches = [] } = VILLAGE[id];
+/** A room of some world, as the seed lays it out. It begins in the first one. */
+export function build(world: WorldId, seed: number, id = 0): Room {
+  const layout = WORLDS.find((w) => w.id === world)?.layout;
+  return chamber(layout ? layOut(layout, world, seed) : routeFor(seed), id, world);
+}
+export const buildVillage = (seed: number, id = 0): Room => build('village', seed, id);
+
+export function chamber(route: Stop[], id: number, world: WorldId = 'village'): Room {
+  const { floor, rows: drawing, who, patches = [], hall: isHall, district } = PLANS[route[id].plan];
   const [cols, count] = [drawing[0].length, drawing.length];
   const [width, height] = [cols * SQUARE, count * SQUARE];
   const area = { x: 0, y: 0, w: width, h: height };
@@ -167,7 +255,6 @@ export function chamber(route: Stop[], id: number): Room {
   }).join(''));
   const all = (letter: string): Vec[] => bare.flatMap((row, y) => [...row].flatMap((l, x) => (l === letter ? [tile(x, y)] : [])));
 
-  const king = id === HALL;
   const hall = { x: SQUARE, y: SQUARE, w: width - 2 * SQUARE, h: height - 2 * SQUARE };
   const walls: Wall[] = [
     ...around(width, height, BEYOND, outer),
@@ -180,7 +267,7 @@ export function chamber(route: Stop[], id: number): Room {
   };
   const start = find('@') ?? { x: 1, y: find('W')!.y };
   return {
-    chamber: { route, doors, id }, width, height, walls, edges: rims(bare, wall),
+    chamber: { world, route, doors, id, district }, width, height, walls, edges: rims(bare, wall),
     floors: [{ ...area, floor }, ...patches.map(([f, x, y, w, h]) => ({ ...rect(x, y, w, h), floor: f }))],
     fires: blocks(bare, 'F').map(({ x, y, w, h }) => ({ x, y, w, h, left: Infinity })),
     beams: blocks(bare, '=').map(({ x, y, w, h }) => ({ x, y, w, h, state: 'hangs', t: 0 })),
@@ -188,9 +275,28 @@ export function chamber(route: Stop[], id: number): Room {
     start: tile(start.x, start.y),
     enemies: Object.entries(who).map(([letter, { kind, looks, walks }]) => {
       const at = marker(letter);
-      return { kind, ...at, facing: WAYS[looks], group: id + 1, rounds: walks ? [at, marker(walks)] : undefined };
+      return { kind: stop.others?.[letter] ?? kind, ...at, facing: WAYS[looks], group: id + 1, rounds: walks ? [at, marker(walks)] : undefined };
     }),
-    places: king ? { hall } : {},
-    gate: king ? doors[0].gate : undefined,
+    places: isHall ? { hall } : {},
+    boss: stop.boss,
+    ambient: stop.dark,
+    gate: isHall ? doors[0].gate : undefined,
+    finds: stop.finds?.map(({ what, roll }) => ({ what, ...lies(bare, doors, roll) })),
   };
+}
+
+/** A quiet place for something to lie in: on free ground that can be walked to, and away from the doors. */
+function lies(rows: string[], doors: Door[], roll: number): Vec {
+  const free = (x: number, y: number): boolean => rows[y]?.[x] !== undefined && !'#^HAM*KF=CBGTRU'.includes(rows[y][x]);
+  const at = doors[0].inside;
+  const reached = [{ x: Math.floor(at.x / SQUARE), y: Math.floor(at.y / SQUARE) }];
+  const seen = new Set([`${reached[0].x} ${reached[0].y}`]);
+  for (const { x, y } of reached) for (const [, dx, dy] of SIDES) {
+    const key = `${x + dx} ${y + dy}`;
+    if (seen.has(key) || !free(x + dx, y + dy)) continue;
+    seen.add(key);
+    reached.push({ x: x + dx, y: y + dy });
+  }
+  const places = reached.map(({ x, y }) => tile(x, y)).filter((p) => doors.every((d) => distance(d, p) > SQUARE * 4));
+  return (places.length ? places : [at])[Math.floor(roll * Math.max(1, places.length))];
 }

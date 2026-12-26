@@ -391,7 +391,7 @@ export class World {
 
     const { route, id } = this.room.chamber!;
     this.#fallen.set(id, this.beams.flatMap((b, i) => b.state === 'lies' ? [i] : []));
-    const next = chamber(route, door.to);
+    const next = chamber(route, door.to, this.room.chamber!.world);
     const entry = next.chamber!.doors.find((d) => d.to === id)!;
     this.#pressed.clear();
     this.hook.out = null;
