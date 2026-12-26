@@ -23,7 +23,7 @@ var (
 // with the robot has events of its own.
 var quiet = map[string]bool{
 	"Rewards.Access": true,
-	"Tasks.List": true, "Tasks.Preview": true, "Tasks.Gains": true,
+	"Tasks.List":     true, "Tasks.Preview": true, "Tasks.Gains": true,
 	"Projects.List": true, "Projects.Preview": true,
 	"Tags.List": true, "Tags.Detail": true,
 	"Rewards.List": true, "Rewards.Purchases": true, "Rewards.Similar": true,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { Rewards } from '../../bindings/questline/api/index.js';
-  import * as Local from '../../bindings/questline/localrules.js';
+  import * as Local from '../../bindings/questline/client/localrules.js';
   import { phone } from '../lib/phone.js';
   import { game } from '../game.svelte.js';
   import IconButton from '../ui/IconButton.svelte';

@@ -21,10 +21,10 @@ import (
 //go:embed build/windows/Restrictors.ps1 browser/manifest.json browser/guard.mjs browser/sites.mjs browser/locked.html
 var setupFiles embed.FS
 
-// LocalRules is device setup only. A server or robot cannot enable this task.
-type LocalRules struct{}
+// computer is this one, for client.LocalRules.
+type computer struct{}
 
-func (*LocalRules) Status(ctx context.Context) string {
+func (computer) Status(ctx context.Context) string {
 	if runtime.GOOS != "windows" || !production {
 		return "preview"
 	}
@@ -60,7 +60,7 @@ func extract(folder string) error {
 	return nil
 }
 
-func (*LocalRules) Enable(ctx context.Context) error {
+func (computer) Enable(ctx context.Context) error {
 	if runtime.GOOS != "windows" || !production {
 		return errors.New("install the Windows release first")
 	}
@@ -84,7 +84,7 @@ func (*LocalRules) Enable(ctx context.Context) error {
 	return nil
 }
 
-func (*LocalRules) Extension() error {
+func (computer) Extension() error {
 	if runtime.GOOS != "windows" || !production {
 		return errors.New("install the Windows release first")
 	}

@@ -76,7 +76,7 @@ func run() error {
 		Services: []application.Service{
 			application.NewService(client.NewConnection(server, openBrowser(func(url string) error { return app.Browser.OpenURL(url) }))),
 			application.NewService(saves),
-			application.NewService(&LocalRules{}),
+			application.NewService(client.NewLocalRules(computer{})),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               instanceID,
