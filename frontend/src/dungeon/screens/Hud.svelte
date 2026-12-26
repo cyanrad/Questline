@@ -37,6 +37,7 @@
   import GoodIcon from '../menu/GoodIcon.svelte';
   import ItemIcon from '../menu/ItemIcon.svelte';
   import OrbIcon from '../menu/OrbIcon.svelte';
+  import Press from '../menu/Press.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
   import { settings } from '../settings.svelte.js';
   import { RESOLVE } from '../tuning.ts';
@@ -45,8 +46,6 @@
 
   let { shown, of, notice, xp }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there. */ xp: number } = $props();
 
-  /** The button of a mouse that is meant. Its name would be wider than the picture above it. */
-  const BUTTONS: Record<string, string> = { Mouse0: 'M5.300 1.700V7H1.700V6A4.300 4.300 0 0 1 5.300 1.700Z', Mouse1: 'M5 3.200h2v3.600H5Z', Mouse2: 'M6.700 1.700V7h3.600V6A4.300 4.300 0 0 0 6.700 1.700Z' };
   const abilities = $derived(SLOT_ORDER.filter((slot) => shown.abilities[slot] !== null).sort((a, b) => of.levels[a] - of.levels[b]));
 </script>
 
@@ -104,10 +103,7 @@
       {const part = $derived(shown.abilities[slot]!)}
       <div class={{ ready: part >= 1 }} role="img" aria-label="{ABILITIES[id].name}{part >= 1 ? ', ready' : ''}">
         <span><AbilityIcon {id} size={50} ready={part} />{#if slot === 'ranged' && shown.hooks > 1}<b>{shown.hooks}</b>{/if}</span>
-        {const code = $derived(settings.keys[slot])}
-        {#if code in BUTTONS}
-          <svg class="mouse" viewBox="0 0 12 16" aria-label={keyName(code)}><rect x="1" y="1" width="10" height="14" rx="5" /><path d={BUTTONS[code]} /></svg>
-        {:else}<kbd>{keyName(code)}</kbd>{/if}
+        <i><Press code={settings.keys[slot]} /></i>
       </div>
     {/each}
   </div>
@@ -278,20 +274,11 @@
     white-space: nowrap;
   }
 
-  .mouse {
-    width: 13px;
-    fill: #f4f4f5;
-    opacity: 0.55;
-    filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
+  .abilities i {
+    opacity: 0.58;
   }
 
-  .mouse rect {
-    fill: #0606078c;
-    stroke: #a1a1aa;
-    stroke-width: 1.2;
-  }
-
-  .ready .mouse {
+  .abilities .ready i {
     opacity: 1;
   }
 
@@ -308,15 +295,6 @@
 
   @keyframes ready {
     from { filter: brightness(1.9); scale: 1.12; }
-  }
-
-  .abilities kbd {
-    font-size: 11px;
-    opacity: 0.6;
-  }
-
-  .ready kbd {
-    opacity: 1;
   }
 
   .abilities b {

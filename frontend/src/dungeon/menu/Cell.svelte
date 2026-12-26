@@ -14,7 +14,7 @@
    * A class in the flesh, drawn by the game itself. It stands close and looks at the pointer, and while it is the one
    * that is looked at, it fights its way through everything it can do.
    */
-  let { id, worn, performs, cheers, wide, high, shown }: {
+  let { id, worn, performs, cheers, wide, high, shown, close: near = 0, fine = 1.25 }: {
     id: ClassId;
     worn: Worn;
     performs: boolean;
@@ -24,6 +24,10 @@
     wide: number;
     high: number;
     shown: number;
+    /** How many units are in sight from top to bottom, where there are no words below. */
+    close?: number;
+    /** How many pixels it is drawn with for each one on the screen. */
+    fine?: number;
   } = $props();
 
   /** Where every lesson begins, so that the camera only has to move back. */
@@ -70,6 +74,8 @@
     const dressed = (w: World): World => {
       w.kit = { ...w.kit, worn };
       Object.assign(w.room, HOME[id] ?? SHARED);
+      // From so close a carpet is nothing but red.
+      if (near) w.room.floors = w.room.floors.filter((f) => f.floor !== 'rug');
       return w;
     };
     const still = dressed(new World({ ...PRACTICE, walls: [], edges: [], enemies: [], start: { x: X, y: Y } }, 7, makeKit(20, undefined, {}, [], id)));
@@ -89,6 +95,11 @@
       frame = requestAnimationFrame(draw);
       const passed = Math.min(0.05, (now - last) / 1000);
       last = now;
+      // Something else was put on.
+      if (still.kit.worn !== worn) {
+        still.kit = { ...still.kit, worn };
+        if (!run) scene.show(still);
+      }
       const wants = performs && !cheers && !prefersReducedMotion.current;
       if (wants && !run) next();
       // Out of sight it goes back to its place.
@@ -116,7 +127,7 @@
         part = owed / STEP;
       }
       // The words are below, so it stands a little higher than the middle.
-      const close = { x: X, y: Y + CLOSE * 0.09, width: (CLOSE * wide) / high };
+      const close = near ? { x: X, y: Y, width: (near * wide) / high } : { x: X, y: Y + CLOSE * 0.09, width: (CLOSE * wide) / high };
       const full = run && { x: run.center.x, y: run.center.y + run.width * 0.07, width: (run.width * wide) / shown };
       const to = full ?? close;
       if (!eye.width || prefersReducedMotion.current) eye = { ...to };
@@ -132,7 +143,7 @@
 
     const point = (e: PointerEvent): void => void (pointer = { x: e.clientX, y: e.clientY });
     window.addEventListener('pointermove', point);
-    void scene.open(canvas, 1.25, false).then(() => {
+    void scene.open(canvas, fine, false).then(() => {
       if (closed) return scene.close();
       untrack(() => scene.resize(wide, high));
       stand();

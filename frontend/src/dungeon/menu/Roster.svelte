@@ -43,7 +43,7 @@
   const wait = (ms: number) => new Promise((done) => setTimeout(done, prefersReducedMotion.current ? 0 : ms));
   const buildOf = (id: ClassId) => (id === hero.class ? hero : hero.others[id]);
 
-  function show(): void {
+  export function show(): void {
     [looked, chosen, error] = [null, null, ''];
     barred = CLASS_IDS.filter((id) => !available(id));
     open = true;
@@ -83,13 +83,6 @@
     if ((e.currentTarget as HTMLElement).matches(':focus-visible')) looked = id;
   };
 </script>
-
-<button class="current" type="button" aria-haspopup="dialog" aria-label="Change class, now {CLASSES[hero.class].name}" disabled={running} onclick={show}>
-  <span><Emblem division={TREES[hero.class][0]} size={112} /></span>
-  <strong>{CLASSES[hero.class].name}</strong>
-  {#if !available(hero.class)}<small>Locked</small>{/if}
-  {#if !running}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10M9.5 2.5l3 3-3 3M13.5 10.500h-10M6.5 7.500l-3 3 3 3" /></svg>{/if}
-</button>
 
 <dialog bind:this={dialog} aria-label="Choose class" closedby="any" onclose={() => (open = false)}>
   {#if open}
@@ -146,63 +139,6 @@
 </dialog>
 
 <style>
-  .current {
-    position: relative;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 58px;
-    padding: 0 14px 0 78px;
-    overflow: hidden;
-    border-radius: var(--radius-m);
-    background: var(--well);
-    box-shadow: inset 0 1px 4px var(--recess), 0 1px 0 var(--bevel);
-    text-align: left;
-    transition: background var(--quick);
-  }
-
-  /* Larger than its place, like somebody who stands right behind a window. */
-  .current span {
-    position: absolute;
-    left: -7px;
-    top: 50%;
-    translate: 0 -50%;
-    transition: scale 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  .current span :global(img) {
-    display: block;
-  }
-
-  .current strong {
-    font-size: 16px;
-    font-weight: 600;
-  }
-
-  .current small {
-    color: var(--text-soft);
-  }
-
-  .current > svg {
-    width: 17px;
-    height: 17px;
-    margin-left: auto;
-    fill: none;
-    stroke: var(--text-faint);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-    transition: stroke var(--quick);
-  }
-
-  .current:hover:enabled span {
-    scale: 1.1;
-  }
-
-  .current:hover:enabled > svg {
-    stroke: var(--text);
-  }
-
   dialog {
     width: min(1120px, calc(100vw - 48px));
     height: min(640px, calc(100vh - 72px));
@@ -437,10 +373,6 @@
     stroke-linecap: round;
   }
 
-  @media (max-height: 640px) {
-    .current { min-height: 46px; }
-  }
-
   @media (max-width: 1000px), (max-height: 520px) {
     .about { inset: auto 24px 18px 22px; }
     .about h2 { font-size: 28px; }
@@ -448,6 +380,6 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .cells, .veil, .up, .current span, dialog[open] { transition: none; animation: none; }
+    .cells, .veil, .up, dialog[open] { transition: none; animation: none; }
   }
 </style>
