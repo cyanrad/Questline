@@ -85,7 +85,7 @@ export function think(w: World, f: Fighter): Controls {
   if (w.kit.class.id === 'wizard') return conjure(w, f);
   const p = w.player;
   const near = [...w.enemies].sort((a, b) => distance(a, p) - distance(b, p));
-  const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= SLOTS[action as keyof typeof SLOTS]);
+  const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= w.kit.class.levels[action as keyof typeof SLOTS]);
   const stunned = near.find((e) => e.stunned > 0.25 && distance(e, p) < 150);
   const marks = near.find((e) => (marked(e, 'judged') || marked(e, 'threaded') || marked(e, 'pulled')) && distance(e, p) < 130);
   const target = w.grudge && w.enemies.includes(w.grudge) && w.has('grudge') ? w.grudge : (marks ?? stunned ?? near[0]);
@@ -124,7 +124,7 @@ export function think(w: World, f: Fighter): Controls {
 
   const busy = p.act !== 'free' && !(p.act === 'slash' && p.part === 'recovery');
   const close = (reach: number): Enemy[] => near.filter((e) => distance(e, p) < reach + e.radius);
-  if (uses('special') && !busy && p.resolve >= needs(w) && w.kit.level >= SLOTS.special) {
+  if (uses('special') && !busy && p.resolve >= needs(w) && w.kit.level >= w.kit.class.levels.special) {
     const all = close(RECKONING.reach - 15);
     if (all.length >= Math.min(3, near.length) || all.some((e) => e.stunned > RECKONING.windup || (heavy(e) && e.health > 30))) w.press('special');
   }
@@ -185,7 +185,7 @@ export function think(w: World, f: Fighter): Controls {
 function conjure(w: World, f: Fighter): Controls {
   const p = w.player;
   const near = [...w.enemies].sort((a, b) => distance(a, p) - distance(b, p));
-  const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= SLOTS[action as keyof typeof SLOTS]);
+  const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= w.kit.class.levels[action as keyof typeof SLOTS]);
   const target = near[0];
   const controls: Controls = { move: { x: 0, y: 0 }, aim: target ?? { x: p.x + 1, y: p.y }, run: false, sneak: false, hold: false };
   if (!target) return controls;

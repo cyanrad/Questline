@@ -415,6 +415,29 @@ effect('dust to dust', () => {
   assert.ok(w.player.resolve >= ARCANE.dust * 3);
 });
 
+effect('looking glass', () => {
+  const w = wizard([], ['looking glass']);
+  press(w, 'slash', 0.4, { hold: true });
+  press(w, 'defend', 0.7, { hold: true, move: { x: 0, y: 1 } });
+  run(w, STEP);
+  assert.equal(w.arcane.prisms.length, 1);
+  near(w.arcane.prisms[0].y, Y, 1);
+});
+
+effect('supernova', () => {
+  const hits = [false, true].map((on) => {
+    const w = wizard([], on ? ['supernova'] : []);
+    const e = dummy(w, 'goblin', -60);
+    const aim = { x: X + 145, y: Y };
+    press(w, 'ranged', 0.4, { aim });
+    press(w, 'move', BLINK.falls + 0.12, { aim });
+    assert.equal(w.arcane.prisms.length, on ? 0 : 1);
+    assert.equal(e.stunned > 0, on);
+    return lost(e);
+  });
+  near(hits[1], 2 * hits[0], 1);
+});
+
 test('every effect of the wizard was tried', () => assert.deepEqual(Object.keys(WIZARD).filter((id) => !tested.has(id)), []));
 
 test('the wizard earns his gear with what he does', () => {
@@ -437,4 +460,32 @@ test('the wizard earns his gear with what he does', () => {
   for (const y of [-60, -30, 30, 60]) dummy(crowd, 'goblet', -40, y);
   press(crowd, 'move', BLINK.falls + 0.1, { aim: { x: X + 200, y: Y } });
   earns('horizon', crowd);
+});
+
+test('prism comes before crosscast, and the mirror keeps the original firing position', () => {
+  const early = wizard([], [], {}, 2);
+  press(early, 'ranged', 0.4, { aim: { x: X + 100, y: Y } });
+  assert.equal(early.arcane.prisms.length, 1);
+  press(early, 'defend', STEP);
+  assert.notEqual(early.player.act, 'guard');
+  const w = wizard([], [], {}, 3);
+  const e = dummy(w, 'ogre', 160);
+  press(w, 'slash', 0.4, { hold: true });
+  press(w, 'defend', 0.7, { hold: true, aim: e, move: { x: 0, y: 1 } });
+  run(w, STEP, { aim: e });
+  assert.equal(w.arcane.mirror, null);
+  const rays = w.happenings.filter((h) => h.type === 'ray');
+  assert.equal(rays.length, 2);
+  assert.ok(rays[0].y > Y + 20 && rays[1].y === Y);
+  assert.ok(lost(e) > full(w));
+});
+
+test('blink swaps a real prism into the collapsing rift', () => {
+  const w = wizard();
+  const aim = { x: X + 150, y: Y };
+  press(w, 'ranged', 0.5, { aim });
+  press(w, 'move', STEP, { aim });
+  assert.equal(w.player.x, aim.x);
+  assert.equal(w.arcane.prisms[0].x, X);
+  assert.equal(w.arcane.rift?.x, X);
 });

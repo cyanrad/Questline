@@ -51,6 +51,8 @@ export const NODE_GLYPHS: Record<NodeId, Glyph> = {
   // Cuts through all of them, and none of them touch it.
   untouched: { fill: 'M-12 3.4Q-1-4.4 12-1.4 0-1-12 3.4Z', faintLine: 'M-6-10.4v7M-6 5.4v5M.4-10.4v5M.4 2.6v7.8M6.8-10.4v5.4M6.8 2v8.4' },
 
+  'looking glass': { line: 'M-8-7 0-11 8-7V3L0 11-8 3Z', fill: star(0, -1, 5), faintLine: 'M-12-3V4M12-3V4' },
+  supernova: { fill: star(0, 0, 8), line: 'M0-12V-9M0 9V12M-12 0H-9M9 0H12', faintLine: 'M-9-9-5-5M5-5 9-9M-9 9-5 5M5 5 9 9' },
   // A star that is carried along.
   'first light': { fill: star(3, 0, 8), faintLine: 'M-12-4h5M-12 0h6.4M-12 4h5' },
   // Two are still lit after the blow has gone by.

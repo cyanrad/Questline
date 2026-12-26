@@ -178,7 +178,9 @@ test('nothing is taken over while somebody plays', async () => {
 test('a save by a newer app is left alone', async () => {
   const a = await device();
   await a.play(10);
-  a.text = a.text.replace('"format":1', '"format":2');
+  const future = JSON.parse(a.text);
+  future.hero.format++;
+  a.text = JSON.stringify(future);
   const before = a.text;
   await assert.rejects(a.start(), /newer/);
   assert.equal(a.text, before);

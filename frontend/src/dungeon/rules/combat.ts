@@ -1,5 +1,5 @@
 import { ENEMY } from '../data/enemies.ts';
-import { HEAVY, HIT_STOP, NOISE, RESOLVE, SLASH, SLOTS, STUN } from '../tuning.ts';
+import { HEAVY, HIT_STOP, NOISE, RESOLVE, SLASH, STUN } from '../tuning.ts';
 import { hitEnemy, type Enemy } from './enemies.ts';
 import { angleTo, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
 import type { World } from './world.ts';
@@ -48,7 +48,7 @@ export function stun(w: World, e: Enemy, seconds = heavy(e) ? STUN.heavy : STUN.
 
 /** Good fighting fills the bar, and the same deed over and over fills it slower. */
 export function resolve(w: World, deed: 'deflect' | 'dodge' | 'stunned' | 'finisher' | 'behind'): void {
-  if (w.kit.level < SLOTS.special) return;
+  if (w.kit.level < w.kit.class.levels.special) return;
   gather(w, RESOLVE[deed] * (w.on(`did ${deed}`) ? 0.5 : 1));
   w.start(`did ${deed}`, RESOLVE.again);
 }

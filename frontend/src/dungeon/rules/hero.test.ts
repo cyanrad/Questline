@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { ITEMS, ITEM_IDS, topOf } from '../data/items.ts';
-import { NODE_IDS, ROOT, ROOTS, beside, nodesOf } from '../data/nodes.ts';
+import { NODE_IDS, ROOTS, beside, nodesOf } from '../data/nodes.ts';
 import { ENEMIES, ORBS } from '../tuning.ts';
 import { PRACTICE } from '../data/rooms.ts';
-import type { ClassId } from '../data/abilities.ts';
+import { CLASS_IDS } from '../data/abilities.ts';
 import { canOpen, close, closing, collect, find, forget, gainXP, kitOf, needed, newHero, open, orbFor, pointsLeft, raise, readHero, readyHero, turnInto, wear, xpOf } from './hero.ts';
 import { buildVillage } from './map.ts';
 import { World } from './world.ts';
@@ -82,27 +82,34 @@ test('only what was found can be worn, and it counts', () => {
   assert.deepEqual(h.worn, { sword: 'common', armor: 'plate', ring: 'steel' });
 });
 
-test('nodes open next to each other, one for each level', () => {
-  const h = newHero('a');
-  assert.equal(open(h, ROOT), false);
-  h.level = 3;
-  assert.equal(open(h, 'riposte'), false);
-  assert.ok(open(h, ROOT) && open(h, 'read the swing') && open(h, 'riposte'));
-  assert.equal(canOpen(h, 'step in'), false, 'no points are left');
-  assert.deepEqual(closing(h, 'read the swing').sort(), ['read the swing', 'riposte']);
+test('each class can start in four places and refund paths independently', () => {
+  for (const id of CLASS_IDS) {
+    const h = newHero('a');
+    turnInto(h, id);
+    assert.ok(!NODE_IDS.some((n) => canOpen(h, n)));
+    h.level = 1;
+    assert.equal(ROOTS[id].length, 4);
+    assert.deepEqual(NODE_IDS.filter((n) => canOpen(h, n)).sort(), [...ROOTS[id]].sort());
+    for (const root of ROOTS[id]) {
+      assert.ok(open(h, root));
+      assert.equal(pointsLeft(h), 0);
+      close(h, root);
+    }
+    h.level = 100;
+    while (NODE_IDS.some((n) => open(h, n)));
+    assert.deepEqual([...h.nodes].sort(), nodesOf(id).sort());
+    assert.ok(h.nodes.every((n) => beside(n).every((peer) => h.nodes.includes(peer))));
+    for (const root of ROOTS[id]) close(h, root);
+    assert.deepEqual(h.nodes, []);
+  }
+  const h = readyHero('a');
+  for (const n of ['read the swing', 'riposte', 'step in', 'quiet work'] as const) assert.ok(open(h, n));
+  assert.deepEqual(closing(h, 'riposte'), ['riposte', 'step in']);
   close(h, 'read the swing');
-  assert.deepEqual(h.nodes, [ROOT]);
-  assert.equal(pointsLeft(h), 2);
-  h.level = 20;
-  // Every node can be reached, and closing the first one closes everything.
-  while (NODE_IDS.some((id) => open(h, id)));
-  assert.deepEqual([...h.nodes].sort(), nodesOf('warrior').sort());
-  assert.ok(NODE_IDS.every((id) => beside(id).length > 1), 'no node hangs on a single other one');
-  assert.deepEqual(closing(h, 'riposte'), ['riposte'], 'there is another way around');
-  close(h, ROOT);
-  assert.deepEqual(h.nodes, []);
+  assert.deepEqual(h.nodes, ['quiet work']);
 });
 
+const ROOT = 'read the swing';
 test('a save comes back as it was, and one from a newer version is left alone', () => {
   const h = readyHero('a');
   assert.deepEqual(readHero(JSON.stringify(h)), h);
@@ -129,24 +136,28 @@ test('somebody with everything unlocked has everything at its best', () => {
   assert.equal(kitOf(h).flasks, 7);
 });
 
-test('every class keeps its own gear and tree, and all share the level', () => {
-  const h = newHero('a');
-  h.level = 20;
+test('XP, level, skill points and equipment survive switches and restarts independently', () => {
+  let h = newHero('a');
+  gainXP(h, needed(0) + 22, 'run', '1');
   open(h, ROOT);
   turnInto(h, 'wizard');
-  assert.deepEqual([h.nodes, kitOf(h).class.id, h.worn.sword, pointsLeft(h)], [[], 'wizard', 'wand', 20]);
-  assert.equal(open(h, ROOT), false, 'the trees have nothing to do with each other');
+  assert.deepEqual([h.level, h.xp, h.worn.sword, pointsLeft(h)], [0, 0, 'wand', 0]);
+  gainXP(h, needed(0) + needed(1) + 7, 'run', '2');
+  assert.ok(!open(h, ROOT));
+  assert.ok(open(h, 'lens'));
   wear(h, 'common');
-  assert.equal(h.worn.sword, 'wand');
-  while (NODE_IDS.some((id) => open(h, id)));
-  assert.deepEqual([...h.nodes].sort(), nodesOf('wizard').sort());
-  close(h, ROOTS.wizard);
-  assert.deepEqual(h.nodes, []);
-  open(h, ROOTS.wizard);
-  for (const [id, nodes] of [['warrior', [ROOT]], ['wizard', [ROOTS.wizard]]] as [ClassId, string[]][]) {
-    turnInto(h, id);
-    assert.deepEqual([h.class, h.nodes, Object.keys(h.others).length], [id, nodes, 1]);
-  }
+  h = readHero(JSON.stringify(h));
+  turnInto(h, 'warrior');
+  assert.deepEqual([h.level, h.xp, h.nodes, pointsLeft(h)], [1, 22, [ROOT], 0]);
+  turnInto(h, 'wizard');
+  assert.deepEqual([h.level, h.xp, h.nodes, h.worn.sword, pointsLeft(h)], [2, 7, ['lens'], 'wand', 1]);
+});
+
+test('old shared progress belongs to previously played classes, with orphaned points refunded', () => {
+  const h = readHero(JSON.stringify({ ...readyHero('a'), format: 1, level: 3, xp: 47, nodes: ['first step'], others: { wizard: { worn: readyHero('a').others.wizard!.worn, nodes: ['first light'] } } }));
+  assert.equal(pointsLeft(h), 3);
+  turnInto(h, 'wizard');
+  assert.deepEqual([h.level, h.xp, pointsLeft(h)], [3, 47, 2]);
 });
 
 test('a save from before the wizard gets what he starts with', () => {

@@ -1,5 +1,5 @@
 import type { AbilityId, AbilitySlot } from '../data/abilities.ts';
-import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, SLOTS, STAMINA, STEP, STUN, VAULT } from '../tuning.ts';
+import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, STAMINA, STEP, STUN, VAULT } from '../tuning.ts';
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, clamp, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
@@ -109,7 +109,16 @@ export const RULES: Record<Slotted, Ability> = {
       become(p, 'reckon');
     },
   },
-  banish: guard('banish'),
+  banish: {
+    ready: (w) => loose(w) && w.player.stamina > 0 && !w.arcane.mirror,
+    start(w, c) {
+      const p = w.player;
+      if (p.act !== 'cast') return guard('banish').start(w, c);
+      use(w, 'banish');
+      w.arcane.mirror = { x: p.x, y: p.y, aim: { ...c.aim } };
+      w.tell({ type: 'prism', x: p.x, y: p.y });
+    },
+  },
   blink: { ready: (w) => loose(w) && canBlink(w), start: blink },
   prism: { ready: (w) => loose(w) && w.hook.charges > 0, start: grow },
   'death ray': { ready: (w) => loose(w) && w.player.resolve >= needs(w), start: startDeath },
@@ -119,7 +128,7 @@ export const RULES: Record<Slotted, Ability> = {
 export function useAbilities(w: World, c: Controls): void {
   for (const slot of SLOT_ORDER) {
     const id = w.kit.class.abilities[slot] as Slotted;
-    if (!w.wants(slot) || w.kit.level < SLOTS[slot] || !RULES[id].ready(w)) continue;
+    if (!w.wants(slot) || w.kit.level < w.kit.class.levels[slot] || !RULES[id].ready(w)) continue;
     w.take(slot);
     RULES[id].start(w, c);
     return;
@@ -226,7 +235,7 @@ function fly(w: World, c: Controls): void {
     w.each('over', e);
   }
   if (w.take('slash')) v.plunge = true;
-  if (w.kit.level >= SLOTS.special && p.resolve >= needs(w) && w.take('special')) v.sweep = true;
+  if (w.kit.level >= w.kit.class.levels.special && p.resolve >= needs(w) && w.take('special')) v.sweep = true;
   if (t < 1) return;
   p.lands = VAULT.lands;
   p.noise = Math.max(p.noise, NOISE.walk);

@@ -291,7 +291,7 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Epic | +3 | |
 | Legendary | +3 | **Variety:** an ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve. |
 
-**2. Fisher's Ring** (uncommon to legendary) - hook
+**2. Fisher’s Anchor** (uncommon to legendary) - hook
 
 | Rarity | | |
 |---|---|---|
@@ -300,7 +300,7 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Epic | +2 damage, reach +30%, recharges after 3 hits | |
 | Legendary | +4 damage | **Reel in:** a pull that makes a heavy enemy stumble carries you to him, straight into a Plunge. |
 
-**3. Signet of Grudges** (rare to legendary) - berserker
+**3. Seal of Grudges** (rare to legendary) - berserker
 
 | Rarity | | |
 |---|---|---|
@@ -332,10 +332,10 @@ The legendary effect brings its own fire, so the apron also works in worlds with
 | Warden's Edge | Deflect 10 attacks in one run |
 | Town Guard Plate | Deflect an ogre's slam |
 | Smith's Apron | Kill 5 enemies with fire |
-| Fisher's Ring | Hook 3 enemies out of one group and kill them |
+| Fisher’s Anchor | Hook 3 enemies out of one group and kill them |
 | Needle | Kill 5 enemies from behind that never noticed you, in one run |
 | Metronome | Land 10 finishers without being hit |
-| Signet of Grudges | Kill the king with less than 20 health |
+| Seal of Grudges | Kill the king with less than 20 health |
 | Butcher's Straps | Kill the king without drinking a flask |
 | Long Chain | Kill the king with 5 successful pulls in the fight, from level 20 |
 | The Goblin Crown | Kill the king without being hit in his second phase, from level 20 |
@@ -362,39 +362,14 @@ Dying keeps the orbs and the meters.
 
 ## 5. Skill tree
 
-A point opens a node next to one that is already open, beginning at **First Step**.
-Points can be moved freely outside a run.
-It looks like the skills page of Questline: the same round nodes, lights and lines.
-The number in the middle of each node is replaced by a small picture, and all 20 are different.
-First Step sits in the middle of the other four general nodes, and the divisions grow outward from those.
-They also touch at their far ends, so a warrior can cross from one to the next without going back.
+Each class has four starting nodes marked by split rings. Spend one point on a start or on a neighbor of any open node.
+Removing a node refunds it and any nodes that can no longer reach an open start. Other paths keep their points.
+Both the tree and the equipment can be changed freely between runs.
 
-Each division has a color, which its nodes show even when closed: blue for the Paladin, red for the Berserker, green for the Duelist.
-The general nodes are silver.
-Behind each of the four groups lies a faded ink splat with a helm in its color, in the style of the bosses.
-The groups are far enough apart that the splats never touch.
-
-```
-      P5 ─────────────────────── D5
-     /  \                       /  \
-   P3    P4                   D2    D4
-     \  / :                   :  \  /
-      P2  :                   :   D3
-      |   :                   :   |
-      P1  :                   :   D1
-        \ :                   : /
-         G2 ─────────────── G3
-          |  \           /  |
-          |      G1         |
-          |  /           \  |
-         G4 ─────────────── G5
-          |                 |
-         B1                B3
-          |                 |
-         B2 ───── B5 ───── B4
-```
-
-The dotted lines are the two other crossings: P4 to B2, and D2 to B4.
+The Warrior starts at Read the Swing, Into the Wall, Field Drinker or Quiet Work. First Step bridges the upper pair.
+The Wizard starts at First Light, Recoil, Afterglow or Lens. The paths form two wings around those four starts.
+Hover or focus a node, an attack or a binding for a short training fight with the current keys.
+These run in separate worlds without rewards. The exact connections and positions live in `data/nodes.ts`.
 
 ### General
 
@@ -593,7 +568,7 @@ The fire never closes the last 25% of the floor, so a slow fight is hard but nev
 **Victory.**
 The hit-stop is long, all fire in the hall goes out at once, and it is quiet.
 The crown rolls over the floor to your feet.
-Then the island returns with the world marked as complete, and its houses no longer burn.
+The static island returns with a crown marking the completed world.
 
 ---
 
@@ -633,20 +608,20 @@ Then the island returns with the world marked as complete, and its houses no lon
 
 ## 8b. The Arcane Wizard
 
-A second class, made for fun on the branch `wizard`.
-The level, the orbs and everything that was found belong to all classes, and each has its own gear and its own tree.
-The class can be changed in the menu, outside of a run.
+The Warrior starts unlocked. The Arcane Wizard costs five pearls once through the same ledger as the gallery.
+Unlocking requires a connection. This device caches confirmed purchases for offline play.
+Switch classes in the roster between runs. Each has its own XP, level, skill points and equipment.
+Orbs, world clears and shortcuts are shared. Older saves carry their shared level to every previously played class.
 
-He is about distance and patience, where the warrior is about closeness and timing.
-Every ability sits in the slot that the warrior has a similar one in, opens at the same level, and is paid for the same way.
-
-| Slot | Ability | What it does |
+| Level | Ability | What it does |
 |---|---|---|
-| Slash | **Arcane Ray** | Holding lights five stars over his head, and letting go fires. More stars are stronger, and all five go through everyone. |
-| Defend | **Banish** | Like a Deflect, but the attacker is somewhere else afterwards. |
-| Move | **Blink** | To the pointer at once, without losing a star. The rift left behind drags everyone near it together, which is what the ray wants. |
-| Ranged | **Prism** | A crystal that splits any ray into three. |
-| Special | **Death Ray** | Turns the first one that it meets to dust, whatever it is. The king loses 60 health. |
+| 0 | Arcane Ray | Hold to light stars and release to fire. A full ray pierces every target in its path. |
+| 2 | Prism | Place a crystal and shoot through it to split the beam toward three nearby enemies. |
+| 3 | Crosscast | While charging, plant a mirror and move. Release for a second ray from the mirror at 55% power for 10 extra stamina. Without charging, time the same button to banish an attacker. |
+| 5 | Blink | Teleport without dropping a charge. A rift draws enemies to your old position. Aim at a prism to swap places with it. |
+| 8 | Death Ray | Turn the first target to dust. The king takes 60 damage. |
+
+Looking Glass turns the mirror into a prism after firing a full ray. Supernova consumes a prism in a collapsing rift for double damage and a stun.
 
 - **What keeps it fair:** he has less health, crawls while he channels, and a hit or a dash puts the stars out.
   A ray is at its strongest within 200 units and only half as strong at the end of its reach, so safety costs damage.
@@ -707,7 +682,7 @@ frontend/src/dungeon/
 - Items and nodes are data that name an event ("on deflect"), a condition and an effect.
   A new one needs code only if its effect is of a kind that doesn't exist yet.
 - A class says which ability sits in which slot.
-  The levels at which slots open (0, 2, 5, 7, 10) belong to the game, so they are the same for every class.
+  Each class defines its own unlock levels for the shared controls.
 - All XP goes through `gainXP(amount, source, id)`.
   The id makes sure that nothing counts twice, which matters once finished tasks give XP through the server.
 

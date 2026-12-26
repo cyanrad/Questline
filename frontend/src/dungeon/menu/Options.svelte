@@ -51,7 +51,7 @@
     {#each groups as group, i (i)}
       <ul>
         {#each group as [command, name] (command)}
-          <li>
+          <li data-lesson={command in abilities ? abilities[command as keyof typeof abilities] : command}>
             {name}
             <button type="button" class={{ waiting: settings.asking === command }} aria-label="{name}: {keyName(settings.keys[command])}" onclick={() => (settings.asking = command)}>
               {settings.asking === command ? 'Press a key' : keyName(settings.keys[command])}

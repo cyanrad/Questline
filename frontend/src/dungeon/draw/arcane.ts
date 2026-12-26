@@ -65,6 +65,14 @@ export class Arcane {
     this.#prisms(w, dt);
     this.#rift(w);
     this.#aim(w, at);
+    const mirror = w.arcane.mirror;
+    if (mirror) {
+      const angle = Math.atan2(mirror.aim.y - mirror.y, mirror.aim.x - mirror.x);
+      const reach = flies(mirror, angle, RAY.reach, w.tall);
+      this.#light.circle(mirror.x, mirror.y, 15).stroke({ color: TEAL, width: 2 });
+      star(this.#light, mirror.x, mirror.y, 11, this.#time).fill(TEAL);
+      this.#light.moveTo(mirror.x, mirror.y).lineTo(mirror.x + Math.cos(angle) * reach, mirror.y + Math.sin(angle) * reach).stroke({ width: 1.5, color: TEAL, alpha: 0.6 });
+    }
     this.#stars(w, at, dt);
     this.#beams = this.#beams.filter((b) => {
       b.t += dt;

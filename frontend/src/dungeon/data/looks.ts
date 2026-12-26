@@ -163,28 +163,27 @@ export const ARMORS: Partial<Record<ItemId, Figure>> = {
   ] },
 };
 
-/** Rings are too small to be seen in the game, so only the menu has them. They are 24 wide and high, around the middle. */
+/** Accessories are too small to be seen in the game, so only the menu has them. They are 24 wide and high, around the middle. */
 export const RINGS: Partial<Record<ItemId, Stroke[]>> = {
   steel: [
     { d: 'M-8.4 0A8.4 8.4 0 1 0 8.4 0 8.4 8.4 0 1 0-8.4 0ZM-5.4 0A5.4 5.4 0 1 1 5.4 0 5.4 5.4 0 1 1-5.4 0Z', fill: '#a9acb8' },
     { d: 'M-7-3.4A7.8 7.8 0 0 1 2-7.6', line: '#ffffff', width: 1.6 },
   ],
   fisher: [
-    { d: 'M-7 3A7 7 0 1 0 7 3 7 7 0 1 0-7 3ZM-4.6 3A4.6 4.6 0 1 1 4.6 3 4.6 4.6 0 1 1-4.6 3Z', fill: '#5fa8a0' },
-    { d: 'M0-4.4V-8.6M0-11A1.3 1.3 0 1 0 0-8.4 1.3 1.3 0 1 0 0-11', line: '#c8f2ea', width: 1.4 },
-    { d: 'M0-4.4V1.6A3.4 3.4 0 0 0 6.6 1.6L7.6-2.4 3.8.2', line: '#ffffff', width: 1.7 },
+    { d: 'M1-6V5C1 12 10 11 10 3L6 6M1 5C1 12-9 11-9 2L-5 5', line: '#71c9bd', width: 2.3 },
+    { d: 'M-4-2H6M1-5A2.6 2.6 0 1 1 1-10.2 2.6 2.6 0 1 1 1-5', line: '#e4fdfa', width: 1.9 },
   ],
   signet: [
-    { d: 'M-7 4A7 7 0 1 0 7 4 7 7 0 1 0-7 4ZM-4.6 4A4.6 4.6 0 1 1 4.6 4 4.6 4.6 0 1 1-4.6 4Z', fill: '#a07a3c' },
-    { d: 'M-6.4-10.4H6.4L8-1.6 0 1.6-8-1.6Z', fill: '#d9a94e' },
-    { d: 'M-3.2-8.2 3.2-2.4M3.2-8.2-3.2-2.4', line: '#7c1f1f', width: 2 },
+    { d: 'M-7 2-10 11-4 8-2 11 1 4 5 11 6 8 11 10 7 1', fill: '#ab3537' },
+    { d: 'M0-11 8-7 9 1 0 7-9 1-8-7Z', fill: '#e8ae53' },
+    { d: 'M0-8 5-5 6 0 0 4-6 0-5-5Z', fill: '#78252d' },
+    { d: 'M-2-4 2 0M2-4-2 0', line: '#ffd780', width: 1.5 },
   ],
   metronome: [
-    { d: 'M-7 5A7 7 0 1 0 7 5 7 7 0 1 0-7 5ZM-4.8 5A4.8 4.8 0 1 1 4.8 5 4.8 4.8 0 1 1-4.8 5Z', fill: '#8d7bd8' },
-    { d: 'M-7.4-4.6A9 9 0 0 1 7.4-4.6', line: '#5a4e92', width: 1.4 },
-    { d: 'M-8.6-6.8l1.6 1.2M0-10.8v2M8.6-6.8 7-5.6', line: '#cfc4ff', width: 1.3 },
-    { d: 'M0 5 4.4-5.4', line: '#ffffff', width: 1.6 },
-    { d: disc(4.4, -5.4, 2), fill: '#ffffff' },
+    { d: 'M-8 9-4-10H4L8 9Z', fill: '#8d7bd8' },
+    { d: 'M-5 6-2-8H2L5 6Z', fill: '#322951' },
+    { d: 'M-8 9H8M0 6 8-8', line: '#e6dcff', width: 2 },
+    { d: 'M2-4 7-1 9-4 4-7Z', fill: '#ffcc7b' },
   ],
   crown: [
     { d: 'M-9.4 6.6-10.6-5.4-5.2-.4 0-9.6 5.2-.4 10.6-5.4 9.4 6.6Q0 9.8-9.4 6.6Z', fill: '#e8b64c' },
@@ -193,9 +192,11 @@ export const RINGS: Partial<Record<ItemId, Stroke[]>> = {
     { d: `${disc(0, -9.8, 1.5)}${disc(-10.6, -5.8, 1.3)}${disc(10.6, -5.8, 1.3)}`, fill: '#fff0c4' },
   ],
   band: [
-    { d: 'M-7.4 3A7.4 7.4 0 1 0 7.4 3 7.4 7.4 0 1 0-7.4 3ZM-5 3A5 5 0 1 1 5 3 5 5 0 1 1-5 3Z', fill: '#d9a94e' },
-    { d: 'M0-11 4.4-5.4 0-1-4.4-5.4Z', fill: '#b06bff' },
-    { d: 'M0-11 4.4-5.4 0-5.8-4.4-5.4Z', fill: '#f0dcff' },
+    { d: 'M-8-9 0-6 8-10 6-4 0 0-6-4Z', fill: '#d8ac63' },
+    { d: 'M0-6 6 1 0 11-6 1Z', fill: '#a970f4' },
+    { d: 'M0-6 6 1 0 0-6 1Z', fill: '#f3e2ff' },
+    { d: 'M0 0 6 1 0 11Z', fill: '#7239b8' },
+    { d: 'M-5 2 0 11 5 2', line: '#ffcf76', width: 1.1 },
   ],
   horizon: [
     { d: disc(0, 0, 5.4), fill: '#0b0710' },

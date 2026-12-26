@@ -35,14 +35,14 @@
   import OrbIcon from '../menu/OrbIcon.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
   import { settings } from '../settings.svelte.js';
-  import { ENEMIES, RESOLVE, SLOTS, STAMINA } from '../tuning.ts';
+  import { ENEMIES, RESOLVE, STAMINA } from '../tuning.ts';
   import Lights from './Lights.svelte';
 
   let { shown, of, notice, xp }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there, right after it became more. */ xp: number | null } = $props();
 
   const LIGHTS = 12;
   const points = ringPoints(LIGHTS, 15.6, false);
-  const abilities = $derived(SLOT_ORDER.filter((slot) => shown.abilities[slot] !== null));
+  const abilities = $derived(SLOT_ORDER.filter((slot) => shown.abilities[slot] !== null).sort((a, b) => of.levels[a] - of.levels[b]));
 </script>
 
 <div class="bars">
@@ -63,7 +63,7 @@
     <div class="rows">
       <Lights label="Health" value={shown.health} most={shown.most} tone="#f4f4f5" />
       <Lights label="Stamina" value={shown.stamina} most={STAMINA.most} tone="#4ade80" />
-      {#if shown.level >= SLOTS.special}<Lights label="Resolve" value={shown.resolve} most={RESOLVE.most} tone="#ffb04a" />{/if}
+      {#if shown.level >= of.levels.special}<Lights label="Resolve" value={shown.resolve} most={RESOLVE.most} tone="#ffb04a" />{/if}
     </div>
     <div class="flasks" role="img" aria-label="{shown.flasks} flasks">
       {#each { length: shown.allFlasks }, i}

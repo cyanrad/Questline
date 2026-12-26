@@ -25,12 +25,13 @@
   import { reap, type Harvest } from './rules/reap.ts';
   import { World, type Action, type Controls } from './rules/world.ts';
   import { run } from './run.svelte.js';
+  import { available, rememberClasses } from './save/classes.svelte.js';
   import { progress } from './save/progress.svelte.js';
   import End from './screens/End.svelte';
   import Hints from './screens/Hints.svelte';
   import Hud, { type Notice, type Shown } from './screens/Hud.svelte';
   import Selector from './screens/Selector.svelte';
-  import { SLOTS, SQUARE, STAMINA, STEP, VAULT } from './tuning.ts';
+  import { BLINK, SLOTS, SQUARE, STAMINA, STEP, VAULT } from './tuning.ts';
 
   /** After a longer break than this, the time in between is dropped instead of made up for. */
   const LONGEST = 0.1;
@@ -38,8 +39,6 @@
   /** How often a save goes to the server in the middle of a run, and how long to wait for one from there before it. */
   const SYNC_EVERY = 60_000;
   const PATIENCE = 2000;
-  /** How long the island comes closer. */
-  const FLIGHT = 620;
   const NOTICE_FOR = 3100;
   /** Test builds have keys to try things out with. */
   const testing = import.meta.env.MODE === 'development';
@@ -98,9 +97,13 @@
     scene.show(world);
   }
 
+  $effect(rememberClasses);
+
   function start(): void {
     const h = progress.hero;
     if (!h || !ready) return;
+    // Older development saves may have the wizard selected without a purchase.
+    if (!available(h.class)) { menu = true; return; }
     const seed = Date.now();
     const room = place === 'practice' ? PRACTICE : buildVillage(seed);
     const { hall } = room.places;
@@ -120,7 +123,7 @@
     entering = true;
     // What was played elsewhere comes first, but not for long.
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-    await Promise.all([Promise.race([progress.sync(), wait(PATIENCE)]), wait(FLIGHT)]);
+    await Promise.race([progress.sync(), wait(PATIENCE)]);
     entering = false;
     // Another page or the menu was opened in the meantime.
     if (closed || menu) return;
@@ -160,7 +163,7 @@
     }
     for (let i = got.levels - 1; i >= 0; i--) {
       const level = h.level - i;
-      const slot = (Object.keys(SLOTS) as AbilitySlot[]).find((s) => SLOTS[s] === level);
+      const slot = (Object.keys(SLOTS) as AbilitySlot[]).find((s) => CLASSES[h.class].levels[s] === level);
       tell({ type: 'level', level, ability: slot ? [slot, CLASSES[h.class].abilities[slot]] : null });
     }
     if (got.levels) scene.levelUp();
@@ -176,13 +179,13 @@
     const p = world.player;
     const { kit, hook } = world;
     const step = (part: number): number => Math.floor(Math.min(1, Math.max(0, part)) * 12 + 1e-6) / 12;
-    const open = (slot: AbilitySlot, part: number): number | null => (kit.level >= SLOTS[slot] ? step(part) : null);
+    const open = (slot: AbilitySlot, part: number): number | null => (kit.level >= kit.class.levels[slot] ? step(part) : null);
     const he = world.king;
     const now: Shown = {
       health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
       abilities: {
-        defend: open('defend', 1),
-        move: open('move', world.on('second wind') ? 1 : 1 - p.rest / VAULT.rest),
+        defend: open('defend', world.arcane.mirror ? 0 : 1),
+        move: open('move', world.on('second wind') || (world.has('return ticket') && world.on('way back')) ? 1 : 1 - p.rest / (kit.class.id === 'wizard' ? BLINK.rest : VAULT.rest)),
         ranged: open('ranged', hook.out || hook.charges ? 1 : hook.hits / hook.needs),
         special: open('special', p.resolve / needs(world)),
       },

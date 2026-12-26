@@ -11,17 +11,17 @@ export const ABILITIES: Record<AbilityId, { name: string; text: string }> = {
   reckoning: { name: 'Reckoning', text: 'A sweep all around you, twice as strong against the stunned. Only fighting well fills the bar for it.' },
 
   ray: { name: 'Arcane Ray', text: 'Hold to light five stars, and let go to fire. The more stars and the closer you are, the stronger the ray. With all five it goes through everyone.' },
-  banish: { name: 'Banish', text: 'Bend reality right before an attack from the front lands. It does nothing to you, and the attacker is somewhere else, stunned.' },
-  blink: { name: 'Blink', text: 'Be where the pointer is, without losing a star. The rift you leave behind falls in on itself and drags everyone near it together.' },
+  banish: { name: 'Crosscast', text: 'While charging, plant a mirror. Move and release to fire from both positions. Without a charge, time it to banish an attacker in front.' },
+  blink: { name: 'Blink', text: 'Teleport without losing charge. Your rift pulls enemies in. Aim at a prism to swap places with it.' },
   prism: { name: 'Prism', text: 'Grows a crystal at the pointer. A ray that goes into it comes out as three, each at someone else. Four hits bring it back.' },
   'death ray': { name: 'Death Ray', text: 'Turns whoever it meets first to dust, whatever they are. Only the king survives it. Only fighting well fills the bar for it.' },
 };
 
-export interface ClassData { id: 'warrior' | 'wizard'; name: string; abilities: Record<AbilitySlot, AbilityId> }
-/** Which ability is in which slot. The levels of the slots belong to the game. */
+export interface ClassData { id: 'warrior' | 'wizard'; name: string; levels: typeof SLOTS; abilities: Record<AbilitySlot, AbilityId> }
+/** Which ability is in which slot. Each class sets its own order. */
 export const CLASSES = {
-  warrior: { id: 'warrior', name: 'Warrior', abilities: { slash: 'slash', defend: 'deflect', move: 'vault', ranged: 'hook', special: 'reckoning' } },
-  wizard: { id: 'wizard', name: 'Arcane Wizard', abilities: { slash: 'ray', defend: 'banish', move: 'blink', ranged: 'prism', special: 'death ray' } },
+  warrior: { id: 'warrior', name: 'Warrior', levels: SLOTS, abilities: { slash: 'slash', defend: 'deflect', move: 'vault', ranged: 'hook', special: 'reckoning' } },
+  wizard: { id: 'wizard', name: 'Arcane Wizard', levels: { slash: 0, ranged: 2, defend: 3, move: 5, special: 8 }, abilities: { slash: 'ray', ranged: 'prism', defend: 'banish', move: 'blink', special: 'death ray' } },
 } satisfies { [K in ClassData['id']]: ClassData & { id: K } };
 export type ClassId = keyof typeof CLASSES;
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];

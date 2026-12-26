@@ -3,7 +3,7 @@
   import { ringPoints } from '../../lib/tree.js';
   import { DIVISIONS, EMBLEMS } from '../data/divisions.ts';
   import { NODE_GLYPHS } from '../data/glyphs.ts';
-  import { LINES, NODES, TREES, nodesOf, type Division, type NodeId } from '../data/nodes.ts';
+  import { LINES, NODES, ROOTS, TREES, nodesOf, type Division, type NodeId } from '../data/nodes.ts';
   import { canOpen, close, closing, open, type Hero } from '../rules/hero.ts';
   import Glyph from './Glyph.svelte';
 
@@ -13,7 +13,9 @@
   const LIGHTS = 20;
   const tone = (division: Division): string => `var(${DIVISIONS[division].tone})`;
   /** The middle and the size of the emblem behind the nodes of each division. */
-  const PLACES = [[0, 0, 350], [-392, 0, 400], [392, 0, 400], [0, 292, 350]];
+  const places = $derived(hero.class === 'wizard'
+    ? [[-239, -72, 292], [-330, 192, 295], [330, -46, 295], [248, 209, 282]]
+    : [[0, 0, 350], [-392, 0, 400], [392, 0, 400], [0, 292, 350]]);
   const divisions = $derived<readonly Division[]>(TREES[hero.class]);
   const ids = $derived(nodesOf(hero.class));
   const lines = $derived(LINES.filter(([a]) => divisions.includes(NODES[a].division)));
@@ -21,7 +23,6 @@
 
   let tree = $state<HTMLElement>();
   let hovered = $state<NodeId | null>(null);
-  const shown = $derived(hovered ? NODES[hovered] : null);
   const isOpen = (id: NodeId): boolean => hero.nodes.includes(id);
   /** What a click would take away. */
   const falling = $derived(hovered && !locked ? closing(hero, hovered) : []);
@@ -30,7 +31,7 @@
   function line([a, b]: [NodeId, NodeId]): string {
     const [[x1, y1], [x2, y2]] = [at(a), at(b)];
     // The two far ends meet above everything else.
-    if (x2 - x1 > 800) return `M${x1} ${y1}V-122Q${x1} -158 ${x1 + 36} -158H${x2 - 36}Q${x2} -158 ${x2} -122V${y2}`;
+    if (x2 - x1 > 800) return `M${x1} ${y1}V-167Q${x1} -203 ${x1 + 36} -203H${x2 - 36}Q${x2} -203 ${x2} -167V${y2}`;
     return `M${x1} ${y1}L${x2} ${y2}`;
   }
 
@@ -43,10 +44,10 @@
 </script>
 
 <div class="tree" bind:this={tree}>
-  <svg viewBox="-552 -196 1104 640" role="group" aria-label="Skill tree">
+  <svg viewBox={hero.class === 'wizard' ? '-552 -216 1104 572' : '-552 -232 1104 676'} role="group" aria-label="Skill tree">
     {#if tree}
       {#each divisions as division, i (division)}
-        {const [x, y, size] = $derived(PLACES[i])}
+        {const [x, y, size] = $derived(places[i])}
         {#await inkBitmap(inkImage(division, EMBLEMS[division], DIVISIONS[division].tone, true, tree), size) then src}
           <image class="emblem" href={src} x={x - size / 2} y={y - size / 2} width={size} height={size} />
         {/await}
@@ -68,7 +69,8 @@
         style:--tone={tone(NODES[id].division)}
         role="button"
         tabindex="0"
-        aria-label={NODES[id].name}
+        data-lesson={id}
+        aria-label="{NODES[id].name}. {NODES[id].text}"
         aria-pressed={on}
         onclick={() => press(id)}
         onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), press(id))}
@@ -77,6 +79,9 @@
         onfocus={() => (hovered = id)}
         onblur={() => (hovered = null)}
       >
+        {#if ROOTS[hero.class].includes(id)}
+          <circle r="39" class="start" />
+        {/if}
         <circle class="plate" r="33" />
         <circle class="bevel" r="32" />
         {#each points as p, i (i)}<circle class="led" cx={p.x} cy={p.y} r="1.7" style:transition-delay="{i * 14}ms" />{/each}
@@ -86,12 +91,6 @@
     {/each}
   </svg>
 
-  <div class="about" aria-live="polite">
-    {#if shown}
-      <h3 style:--tone={tone(shown.division)}>{shown.name}{#if DIVISIONS[shown.division].name}<small>{DIVISIONS[shown.division].name}</small>{/if}</h3>
-      <p>{shown.text}</p>
-    {/if}
-  </div>
 </div>
 
 <style>
@@ -166,6 +165,15 @@
     cursor: pointer;
   }
 
+  .start {
+    fill: none;
+    stroke: var(--tone);
+    stroke-width: 3;
+    stroke-dasharray: 42 19.26;
+    stroke-dashoffset: 21;
+    opacity: 0.78;
+  }
+
   .plate {
     fill: var(--plate);
     stroke: var(--edge);
@@ -228,49 +236,4 @@
     transition-delay: 0ms !important;
   }
 
-  .about {
-    flex: none;
-    height: 66px;
-    text-align: center;
-  }
-
-  /* Low and wide, like half of a screen: the text goes beside the tree. */
-  @media (max-height: 520px) and (min-width: 1001px) {
-    .tree {
-      flex-direction: row;
-      align-items: center;
-      gap: 24px;
-    }
-
-    svg {
-      height: 100%;
-    }
-
-    .about {
-      width: 230px;
-      height: auto;
-      text-align: left;
-    }
-  }
-
-  h3 {
-    margin: 0 0 3px;
-    font-size: 16px;
-    font-weight: 600;
-    color: color-mix(in srgb, var(--tone) 60%, #fff);
-  }
-
-  small {
-    margin-left: 9px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--text-faint);
-  }
-
-  p {
-    max-width: 68ch;
-    margin: 0 auto;
-    color: var(--text-soft);
-    text-wrap: balance;
-  }
 </style>

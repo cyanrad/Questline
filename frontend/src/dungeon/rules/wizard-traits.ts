@@ -74,6 +74,8 @@ export const WIZARD = hooks({
   singularity: {},
 
   // Nodes
+  'looking glass': {},
+  supernova: {},
   'first light': {
     dashes(w) {
       if (w.player.act === 'cast') keep(w, w.player.light);

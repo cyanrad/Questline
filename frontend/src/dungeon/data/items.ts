@@ -125,7 +125,7 @@ const items = {
     ],
   },
 
-  // Rings
+  // Accessories
   steel: {
     name: 'Steel Ring', slot: 'ring', style: 'all-round', from: 0, tiers: [
       { more: 1 },
@@ -136,7 +136,7 @@ const items = {
     ],
   },
   fisher: {
-    name: 'Fisher’s Ring', slot: 'ring', style: 'hook', from: 1, feat: 'Hook 3 enemies out of one group and kill them', tiers: [
+    name: 'Fisher’s Anchor', slot: 'ring', style: 'hook', from: 1, feat: 'Hook 3 enemies out of one group and kill them', tiers: [
       { more: 1, reach: 0.15 },
       { trait: { id: 'bowling', name: 'Bowling', text: 'Whoever is being pulled knocks over those in the way, which stuns them.' } },
       { more: 2, reach: 0.3, hits: 3 },
@@ -144,7 +144,7 @@ const items = {
     ],
   },
   signet: {
-    name: 'Signet of Grudges', slot: 'ring', style: 'berserker', from: 2, feat: 'Kill the king with less than 20 health', tiers: [
+    name: 'Seal of Grudges', slot: 'ring', style: 'berserker', from: 2, feat: 'Kill the king with less than 20 health', tiers: [
       { more: 1, trait: { id: 'grudge', name: 'Grudge', text: 'Whoever hit you last is marked. Kill it before hitting anyone else to win back 12 health.' } },
       { more: 3 },
       { more: 7, trait: { id: 'settled', name: 'Settled', text: 'A settled grudge fills 40 Resolve. Heavy enemies are settled by three finishers in a row without being hit.' } },
@@ -206,7 +206,7 @@ const items = {
     ],
   },
   band: {
-    name: 'Apprentice’s Band', for: 'wizard', slot: 'ring', style: 'all-round', from: 0, tiers: [
+    name: 'Apprentice’s Pendant', for: 'wizard', slot: 'ring', style: 'all-round', from: 0, tiers: [
       { more: 1 },
       { more: 2 },
       { more: 2, trait: { id: 'primed', name: 'Primed', text: 'The first star after a dash is already lit.' } },

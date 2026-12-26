@@ -534,3 +534,32 @@ func TestDatabaseRejectsRewrittenHistory(t *testing.T) {
 		t.Errorf("the balance went from %d to %d", before, got)
 	}
 }
+
+func TestWizardUnlock(t *testing.T) {
+	f := setup(t)
+	f.give(4)
+	if _, err := f.Buy(t.Context(), KindClass, "wizard"); !errors.Is(err, ledger.ErrPearls) || f.pearls() != 4 {
+		t.Fatalf("failed purchase changed balance or returned %v", err)
+	}
+	f.give(1)
+	s, err := f.Buy(t.Context(), KindClass, "wizard")
+	if err != nil || !s.Classes["wizard"].Owned || f.pearls() != 0 {
+		t.Fatalf("purchase: %v, %v, balance %d", s.Classes, err, f.pearls())
+	}
+	f.give(5)
+	if _, err := f.Buy(t.Context(), KindClass, "wizard"); !errors.Is(err, ErrOwned) || f.pearls() != 5 {
+		t.Fatalf("repeat purchase: %v", err)
+	}
+	if _, err := f.Buy(t.Context(), KindClass, "other"); !errors.Is(err, ErrUnknown) {
+		t.Fatalf("unknown class: %v", err)
+	}
+	for _, query := range []string{
+		"DELETE FROM unlocks WHERE kind='class'",
+		"UPDATE unlocks SET price=1 WHERE kind='class'",
+		"INSERT OR REPLACE INTO unlocks (kind,item,price,bought_at) VALUES ('class','wizard',1,0)",
+	} {
+		if _, err := f.db.Exec(query); err == nil {
+			t.Errorf("allowed %s", query)
+		}
+	}
+}

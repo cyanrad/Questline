@@ -6,7 +6,7 @@ import { ENEMIES, LEVELS, ORBS } from '../tuning.ts';
 import { makeKit, type Kit } from './kit.ts';
 
 /** Goes up when an older app couldn't make sense of a save anymore. */
-const FORMAT = 1;
+const FORMAT = 2;
 export type Orb = 1 | 2 | 3 | 4;
 export const ORB_KINDS: Orb[] = [1, 2, 3, 4];
 
@@ -15,10 +15,10 @@ export interface Hero {
   format: number;
   /** The same for as long as this hero exists, on every device. */
   origin: string;
-  /** Who goes into the next run. The level, the orbs and what was found belong to all of them. */
+  /** Who goes into the next run. The orbs and what was found belong to all of them. */
   class: ClassId;
-  /** What the others wear and have learnt, until it is their turn again. */
-  others: Partial<Record<ClassId, { worn: Worn; nodes: NodeId[] }>>;
+  /** Each other class’s progression, until it is their turn again. */
+  others: Partial<Record<ClassId, Pick<Hero, 'worn' | 'nodes' | 'level' | 'xp'>>>;
   level: number;
   /** Since that level. */
   xp: number;
@@ -54,7 +54,7 @@ export function newHero(origin: string): Hero {
 export function readyHero(origin: string): Hero {
   const hero = newHero(origin);
   return {
-    ...hero, level: LEVELS.most, orbs: { 1: 99, 2: 99, 3: 99, 4: 99 }, shortcut: true, king: true,
+    ...hero, level: LEVELS.most, others: { wizard: { worn: { ...STARTS.wizard }, level: LEVELS.most, xp: 0, nodes: [] } }, orbs: { 1: 99, 2: 99, 3: 99, 4: 99 }, shortcut: true, king: true,
     items: Object.fromEntries(ITEM_IDS.map((id) => [id, topOf(ITEMS[id])])),
   };
 }
@@ -66,7 +66,20 @@ export function readHero(text: string): Hero {
   if (raw.format > FORMAT) throw new Error('This save is from a newer version of Questline. Update the app to play on.');
   const fresh = newHero(raw.origin);
   // A class that came later brings what it starts with.
-  return { ...fresh, ...raw, items: { ...fresh.items, ...raw.items } };
+  const hero = { ...fresh, ...raw, format: FORMAT, items: { ...fresh.items, ...raw.items } };
+  // Before v2 the active class and every previously equipped class shared one XP pool.
+  if (raw.format === 1) {
+    for (const other of Object.values(hero.others)) {
+      other.level = hero.level;
+      other.xp = hero.xp;
+    }
+    // Refund disconnected nodes when the map changes, preserving unknown future nodes.
+    for (const build of [hero, ...Object.values(hero.others)]) {
+      const reachable = connected(build.nodes);
+      build.nodes = build.nodes.filter((id) => !NODES[id] || reachable.includes(id));
+    }
+  }
+  return hero;
 }
 
 /** What it takes to get from this level to the next. */
@@ -136,17 +149,17 @@ export function raise(hero: Hero, item: ItemId): boolean {
 /** Lets somebody of another class go on. Everybody keeps what they wear and what they have learnt. */
 export function turnInto(hero: Hero, id: ClassId): void {
   if (id === hero.class) return;
-  hero.others[hero.class] = { worn: hero.worn, nodes: hero.nodes };
-  const { worn, nodes } = hero.others[id] ?? { worn: { ...STARTS[id] }, nodes: [] };
+  hero.others[hero.class] = { worn: hero.worn, nodes: hero.nodes, level: hero.level, xp: hero.xp };
+  const build = hero.others[id] ?? { worn: { ...STARTS[id] }, nodes: [], level: 0, xp: 0 };
   delete hero.others[id];
-  Object.assign(hero, { class: id, worn, nodes });
+  Object.assign(hero, { class: id, ...build });
 }
 
 // Skill tree
 
 export const pointsLeft = (hero: Hero): number => Math.max(0, hero.level - hero.nodes.length);
 export const canOpen = (hero: Hero, id: NodeId): boolean =>
-  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && (TREES[hero.class] as readonly Division[]).includes(NODES[id].division) && (id === ROOTS[hero.class] || beside(id).some((other) => hero.nodes.includes(other)));
+  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && (TREES[hero.class] as readonly Division[]).includes(NODES[id].division) && (ROOTS[hero.class].includes(id) || beside(id).some((other) => hero.nodes.includes(other)));
 
 export function open(hero: Hero, id: NodeId): boolean {
   if (!canOpen(hero, id)) return false;

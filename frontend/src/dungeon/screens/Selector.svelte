@@ -25,7 +25,7 @@
 
 <svelte:window {onkeydown} />
 
-<div class={['selector', { entering }]}>
+<div class="selector">
   <div class="sky">
     {#each WORLDS as { id }, i (id)}
       <div class={['world', { off: i !== index }]} style:--from={i - index} aria-hidden={i !== index}><Island /></div>
@@ -57,17 +57,6 @@
     padding: 26px 0 clamp(22px, 6.5vh, 64px);
     border-radius: inherit;
     background: var(--bg);
-    animation: show 260ms ease;
-  }
-
-  @keyframes show {
-    from { opacity: 0; }
-  }
-
-  .entering .sky {
-    scale: 1.12;
-    opacity: 0.35;
-    transition: scale 700ms cubic-bezier(0.5, 0, 0.8, 0.4), opacity 700ms;
   }
 
   .sky {
@@ -80,9 +69,8 @@
 
   .world {
     grid-area: 1 / 1;
-    width: min(94cqw, 137cqh, 1040px);
+    width: min(94cqw, 122cqh, 1040px);
     transform: translateX(calc(var(--from) * 78%)) scale(1);
-    transition: transform 420ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 300ms;
   }
 
   .off {

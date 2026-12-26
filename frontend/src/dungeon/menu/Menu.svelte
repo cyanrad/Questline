@@ -1,17 +1,17 @@
 <script lang="ts">
   import Lights from '../screens/Lights.svelte';
   import PixelNumber from '../../ui/PixelNumber.svelte';
-  import { ABILITIES, CLASSES, CLASS_IDS, type AbilitySlot } from '../data/abilities.ts';
+  import { ABILITIES, CLASSES, type AbilitySlot } from '../data/abilities.ts';
   import { RARITY_TONES } from '../data/describe.ts';
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
-  import { ORB_KINDS, needed, orbFor, pointsLeft, turnInto, type Hero } from '../rules/hero.ts';
-  import { TREES } from '../data/nodes.ts';
+  import { ORB_KINDS, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
+  import Preview from './Preview.svelte';
+  import Roster from './Roster.svelte';
   import { settings } from '../settings.svelte.js';
-  import { LEVELS, SLOTS } from '../tuning.ts';
+  import { LEVELS } from '../tuning.ts';
   import Gear from './Gear.svelte';
-  import Emblem from './Emblem.svelte';
   import Glyph from './Glyph.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import Options from './Options.svelte';
@@ -47,6 +47,7 @@
 </script>
 
 <div class="menu">
+  <Preview who={hero.class} />
   <aside>
     <div class="level">
       <PixelNumber value={hero.level} tone="var(--text)" size={6} />
@@ -54,15 +55,7 @@
       <Lights label="XP" value={hero.level < LEVELS.most ? hero.xp : 1} most={hero.level < LEVELS.most ? next : 1} tone="var(--ember)" count={22} />
     </div>
 
-    <div class="classes" role="radiogroup" aria-label="Class">
-      {#each CLASS_IDS as id (id)}
-        {const on = $derived(hero.class === id)}
-        <button type="button" class={{ on }} role="radio" aria-checked={on} disabled={running && !on} title={CLASSES[id].name} onclick={() => { turnInto(hero, id); onchange(); }}>
-          <Emblem division={TREES[id][0]} size={56} />
-          <span>{CLASSES[id].name}</span>
-        </button>
-      {/each}
-    </div>
+    <Roster {hero} {running} {onchange} />
 
     <div class="slots">
       {#each GEAR as [slot, name] (slot)}
@@ -92,12 +85,12 @@
 
     <ul class="abilities">
       {#each abilities as [slot, id] (slot)}
-        {const open = $derived(hero.level >= SLOTS[slot])}
-        <li class={{ open }} title={ABILITIES[id].text}>
+        {const open = $derived(hero.level >= CLASSES[hero.class].levels[slot])}
+        <li><button type="button" class={{ open }} data-lesson={id} aria-label="{ABILITIES[id].name}. {ABILITIES[id].text}">
           <span class="round"><Glyph glyph={ABILITY_GLYPHS[id]} size={19} /></span>
           {ABILITIES[id].name}
-          <em>{open ? keyName(settings.keys[slot]) : `Level ${SLOTS[slot]}`}</em>
-        </li>
+          <em>{open ? keyName(settings.keys[slot]) : `Level ${CLASSES[hero.class].levels[slot]}`}</em>
+        </button></li>
       {/each}
     </ul>
 
@@ -109,7 +102,7 @@
 
     {#if running}
       <div class="go">
-        <button type="button" class="main" onclick={onresume} {@attach focus}>Resume</button>
+        <button type="button" class="main" onclick={onresume} {@attach focus}><svg viewBox="0 0 12 14" aria-hidden="true"><path d="M1 0 12 7 1 14Z" /></svg>Resume</button>
         <button type="button" class="other" onclick={onleave}>Leave dungeon</button>
       </div>
     {/if}
@@ -117,7 +110,7 @@
 
   <main>
     {#if page === 'tree'}
-      <Tree {hero} locked={running} {onchange} />
+      {#key hero.class}<Tree {hero} locked={running} {onchange} />{/key}
     {:else if page === 'options'}
       <Options id={hero.class} extras={running ? undefined : extras} />
     {:else}
@@ -145,9 +138,9 @@
   aside {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 14px;
     min-height: 0;
-    padding: 24px 0 22px 24px;
+    padding: 24px 6px 22px 18px;
     overflow: auto;
     scrollbar-width: none;
   }
@@ -174,49 +167,6 @@
     padding-bottom: 1px;
     color: var(--text-soft);
     font-variant-numeric: tabular-nums;
-  }
-
-  .classes {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 8px;
-  }
-
-  .classes button {
-    display: flex;
-    align-items: center;
-    gap: 7px;
-    height: 46px;
-    padding: 0 8px 0 5px;
-    border-radius: var(--radius-s);
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1.1;
-    text-align: left;
-    color: var(--text-faint);
-    transition: color var(--quick), background var(--quick);
-  }
-
-  .classes button > :global(img) {
-    opacity: 0.4;
-    transition: opacity var(--quick);
-  }
-
-  .classes button:hover:enabled {
-    color: var(--text);
-  }
-
-  .classes button:hover:enabled > :global(img) {
-    opacity: 0.8;
-  }
-
-  .classes .on {
-    background: color-mix(in srgb, var(--text) 7%, transparent);
-    color: var(--text);
-  }
-
-  .classes .on > :global(img) {
-    opacity: 1;
   }
 
   .slots {
@@ -335,7 +285,9 @@
     list-style: none;
   }
 
-  li {
+  li button {
+    width: 100%;
+    cursor: help;
     display: flex;
     align-items: center;
     gap: 11px;
@@ -354,6 +306,7 @@
     color: var(--groove);
   }
 
+  li button:hover,
   .open,
   .open .round {
     color: var(--text);
@@ -397,6 +350,8 @@
     /* Always in reach, even where the rest has to scroll. */
     position: sticky;
     bottom: 0;
+    padding-block: 5px;
+    z-index: 1;
     background: var(--bg);
   }
 
@@ -411,15 +366,19 @@
   }
 
   .main {
-    border: 1px solid var(--edge);
-    background: var(--plate);
-    box-shadow: var(--shadow-plate), 0 1px 0 var(--bevel) inset, 0 0 0 1px color-mix(in srgb, var(--ember) 45%, transparent);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    background: var(--ember);
+    color: #18181b;
+    box-shadow: inset 0 1px #fff4, inset 0 -2px #0003;
   }
 
-  .main:hover {
-    background: color-mix(in srgb, var(--ember) 16%, var(--plate));
-    box-shadow: var(--shadow-plate), 0 1px 0 var(--bevel) inset, 0 0 0 1px var(--ember), 0 0 18px color-mix(in srgb, var(--ember) 30%, transparent);
-  }
+  .main svg { width: 12px; height: 14px; fill: currentColor; stroke: none; }
+  .main:hover { background: color-mix(in srgb, var(--ember) 84%, white); }
+  .main:active { box-shadow: inset 0 2px 4px #0004; }
+  .main:focus-visible { outline: 2px solid var(--text); }
 
   .other {
     height: 34px;
@@ -460,10 +419,6 @@
 
     .slots .well {
       height: 60px;
-    }
-
-    .classes button {
-      height: 36px;
     }
 
     .tree {

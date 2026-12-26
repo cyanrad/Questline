@@ -12,6 +12,7 @@ export interface Prism extends Vec { left: number }
 /** What the wizard has put into the world, and what waits for his next ray. */
 export interface Arcane {
   prisms: Prism[];
+  mirror: (Vec & { aim: Vec }) | null;
   rift: (Vec & { left: number }) | null;
   /** Where the last Blink began. */
   back: Vec;
@@ -22,7 +23,7 @@ export interface Arcane {
   /** Who was hit by the last full rays, and how many of them. */
   stare: { enemy: Enemy | null; count: number };
 }
-export const newArcane = (): Arcane => ({ prisms: [], rift: null, back: { x: 0, y: 0 }, kept: 0, echo: null, stare: { enemy: null, count: 0 } });
+export const newArcane = (): Arcane => ({ prisms: [], mirror: null, rift: null, back: { x: 0, y: 0 }, kept: 0, echo: null, stare: { enemy: null, count: 0 } });
 
 /** How many stars make a full ray. */
 export const starsOf = (w: World): number => (w.has('splinter') ? ARCANE.splinter.stars : RAY.stars);
@@ -61,6 +62,7 @@ export function startRay(w: World): void {
 export function castWhile(w: World, c: Controls): void {
   const p = w.player;
   if (p.act === 'cast') {
+    if (w.arcane.mirror) w.arcane.mirror.aim = { ...c.aim };
     p.angle = angleTo(p, c.aim);
     const most = starsOf(w);
     const before = Math.floor(p.light + 1e-6);
@@ -93,7 +95,9 @@ export function fire(w: World): void {
     cost: RAY.cost[at] * (full && w.has('splinter') ? ARCANE.splinter.times : 1), push: RAY.push[at], half: w.has('monolith') ? ARCANE.monolith.half : RAY.half, held: p.full, again: false,
   };
   w.each('fires', ray);
-  p.paid = ray.cost;
+  const { mirror } = w.arcane;
+  w.arcane.mirror = null;
+  p.paid = ray.cost + (mirror ? ARCANE.mirror.cost : 0);
   spend(w, p.paid);
   p.light = p.full = 0;
   if (p.health <= 0) return;
@@ -101,6 +105,10 @@ export function fire(w: World): void {
   become(p, 'spent');
   w.swings++;
   shoot(w, p, p.angle, ray);
+  if (mirror) {
+    shoot(w, mirror, angleTo(mirror, mirror.aim), { ...ray, again: true, times: ray.times * ARCANE.mirror.times });
+    if (full && w.has('looking glass')) place(w, mirror);
+  }
   if (full) w.arcane.echo = w.has('echo') ? { left: ARCANE.echo.after, ray: { ...ray, times: ray.times * ARCANE.echo.times, again: true } } : null;
 }
 
@@ -221,7 +229,13 @@ export function blink(w: World, c: Controls): void {
   // Whoever is about to hit the empty place counts as dodged.
   const { soon, near } = ARCANE.nowhere;
   const dodged = w.has('nowhere') ? w.awake.find((e) => e.act === 'attack' && !e.landed && distance(e, p) < near && (e.part === 'active' || (e.part === 'windup' && e.attack.windup - e.t <= soon))) : undefined;
-  const to = back ? w.arcane.back : landing(w, p, c.aim, BLINK.reach);
+  const swap = !back && w.arcane.prisms.find((o) => distance(o, c.aim) <= PRISM.radius * 1.6 && distance(o, p) <= BLINK.reach && clear(p, o, w.tall));
+  const to = back ? w.arcane.back : landing(w, p, swap || c.aim, BLINK.reach);
+  if (swap && distance(to, swap) < 1) {
+    if (w.decoy && distance(w.decoy, swap) < 1) Object.assign(w.decoy, from);
+    Object.assign(swap, from);
+    w.tell({ type: 'prism', ...from });
+  }
   [p.x, p.y] = [p.px, p.py] = [to.x, to.y];
   p.thrust = { x: 0, y: 0 };
   p.mercy = Math.max(p.mercy, BLINK.mercy);
@@ -249,6 +263,12 @@ function collapse(w: World, strong: number): void {
   const { rift } = w.arcane;
   if (!rift) return;
   w.arcane.rift = null;
+  const fuel = w.has('supernova') && w.arcane.prisms.find((o) => distance(o, rift) < PRISM.radius);
+  if (fuel) {
+    w.arcane.prisms = w.arcane.prisms.filter((o) => o !== fuel);
+    if (w.decoy && distance(w.decoy, fuel) < 1) w.decoy = null;
+    strong *= 2;
+  }
   const reach = BLINK.pulls * (w.has('horizon') ? ARCANE.horizon : 1);
   const all = around(w, rift, reach);
   w.tell({ type: 'rift', x: rift.x, y: rift.y, reach });
@@ -256,7 +276,7 @@ function collapse(w: World, strong: number): void {
     if (strike(w, e, { source: 'rift', times: BLINK.times * strong, push: 0, behind: false })) continue;
     const part = w.has('undertow') ? ARCANE.undertow : BLINK.drags;
     if (e.kind !== 'king') push(e, angleTo(e, rift), distance(e, rift) * (heavy(e) ? part * 0.3 : part));
-    if (w.has('undertow')) stun(w, e);
+    if (fuel || w.has('undertow')) stun(w, e);
   }
   w.each('collapses', all.length);
 }
@@ -322,6 +342,7 @@ function dust(w: World, e: Enemy, angle: number): void {
 export function stepArcane(w: World): void {
   const a = w.arcane;
   const p = w.player;
+  if (p.act !== 'cast') a.mirror = null;
   for (const prism of a.prisms) prism.left -= STEP;
   if (a.prisms.some((o) => o.left <= 0)) a.prisms = a.prisms.filter((o) => o.left > 0);
   if (a.rift && (a.rift.left -= STEP) <= 0) collapse(w, 1);

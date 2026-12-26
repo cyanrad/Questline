@@ -253,7 +253,7 @@ export const KING = {
 
 // Abilities
 
-/** Levels at which the slots open. They are the same for every class. */
+/** Warrior unlock levels. Other classes can assign their own levels to the same controls. */
 export const SLOTS = { slash: 0, defend: 2, move: 5, ranged: 7, special: 10 };
 
 /** How long somebody can't act, small ones and heavy ones. Whoever takes less than HEAVY of a push is heavy. */
@@ -292,7 +292,7 @@ export const RESOLVE = {
   calm: 10, drains: 4,
 };
 
-// The wizard. His abilities sit in the same slots, open at the same levels and are paid for with the same bars.
+// The wizard shares the controls and resource bars.
 
 export const RAY = {
   /** How long it takes to light one star, and how many there are. */
@@ -325,6 +325,7 @@ export const DEATH = { windup: 0.9, pace: 0.25, reach: 1000, half: 9, recovery: 
 
 /** What the wizard's items and nodes come down to. */
 export const ARCANE = {
+  mirror: { times: 0.55, cost: 10 },
   afterglow: 2, recoil: { far: 75, mercy: 0.22 },
   lens: { slack: 0.13, times: 1.5 }, through: 0.25, stare: { more: 0.25, most: 2 }, dust: 15,
   undertow: 0.95, back: 2, slipstream: 1, nowhere: { soon: 0.2, near: 190 },
