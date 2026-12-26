@@ -1,7 +1,8 @@
 import { ENEMY, isBoss } from '../data/enemies.ts';
 import { HEAVY, HIT_STOP, NOISE, RESOLVE, SLASH, STUN } from '../tuning.ts';
-import { hitEnemy, type Enemy } from './enemies.ts';
+import { hitEnemy, notice, type Enemy } from './enemies.ts';
 import { angleTo, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
+import { posing, stops } from './tricks.ts';
 import type { World } from './world.ts';
 
 export type Source = 'slash' | 'dash' | 'plunge' | 'reckoning' | 'hook' | 'fire' | 'other' | 'ray' | 'rift' | 'doom' | 'ability';
@@ -34,15 +35,16 @@ export interface Hit {
 }
 
 export const heavy = (e: Enemy): boolean => ENEMY[e.kind].light < HEAVY;
-/** A boss who isn't fighting yet, or is busy with something else. Nothing touches him. */
-export const closed = (w: World, e: Enemy): boolean => isBoss(e.kind) && !w.boss?.open;
+/** A boss who isn't fighting yet, or is busy with something else, and whoever is under the ground. Nothing touches them. */
+export const closed = (w: World, e: Enemy): boolean => e.under || (isBoss(e.kind) && !w.boss?.open);
 export const marked = (e: Enemy, what: string): boolean => (e.marks[what] ?? 0) > 0;
 /** Everybody that something around a point reaches, without going through walls. */
 export const around = (w: World, at: Vec, reach: number): Enemy[] =>
-  w.awake.filter((e) => w.enemies.includes(e) && distance(e, at) < reach + e.radius && clear(at, e, w.tall));
+  w.awake.filter((e) => w.enemies.includes(e) && !e.under && distance(e, at) < reach + e.radius && clear(at, e, w.tall));
 
 export function stun(w: World, e: Enemy, seconds = heavy(e) ? STUN.heavy : STUN.light): void {
   if (!w.enemies.includes(e) || closed(w, e)) return;
+  if (posing(e)) notice(w, e);
   const left = Math.max(seconds, e.stunned);
   Object.assign(e, { act: 'flinch', flinch: left, stunned: left, t: 0, turn: false, rest: Math.max(e.rest, left) });
   e.velocity = { x: 0, y: 0 };
@@ -71,6 +73,7 @@ export function strike(w: World, e: Enemy, how: { source: Source; finisher?: boo
     finisher: false, angle: angleTo(p, e), stunned: e.stunned > 0, unaware: !e.noticed, damage: 0, ...how,
   };
   w.each('deals', hit);
+  if (stops(w, e, hit)) return false;
   const roll = hit.finisher || hit.best ? high : low + Math.floor(w.random() * (high - low + 1));
   const full = (roll + w.kit.more) * (hit.finisher ? SLASH.finisher : 1) * hit.times * (hit.behind ? hit.back : 1);
   hit.damage = hit.exactly || Math.max(1, Math.round(full + hit.extra));

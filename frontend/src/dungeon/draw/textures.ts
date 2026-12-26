@@ -1,7 +1,7 @@
 import { CanvasSource, Texture } from 'pixi.js';
 import type { EnemyData } from '../data/enemies.ts';
 import type { ItemId } from '../data/items.ts';
-import { ARMORS, SWORDS, type Stroke } from '../data/looks.ts';
+import { ARMORS, SWORDS, disc, type Stroke } from '../data/looks.ts';
 
 const TAU = Math.PI * 2;
 
@@ -188,8 +188,8 @@ export const LENGTH = { knife: 14, cleaver: 27, trunk: 56, club: 92, timber: 100
 
 /** What somebody holds, and how long that is. */
 export const lengthOf = ({ weapon, drawn }: EnemyData['look']): number => drawn?.long ?? LENGTH[weapon];
-export const weaponOf = ({ weapon, drawn }: EnemyData['look']): Texture => drawn ? texture(Math.max(4, drawn.long), Math.max(12, drawn.long * 0.7), (g) => {
-  g.translate(0, Math.max(12, drawn.long * 0.7) / 2);
+export const weaponOf = ({ weapon, drawn }: EnemyData['look']): Texture => drawn ? texture(Math.max(4, drawn.long), drawn.wide ?? Math.max(12, drawn.long * 0.7), (g) => {
+  g.translate(0, (drawn.wide ?? Math.max(12, drawn.long * 0.7)) / 2);
   strokes(g, drawn.weapon);
 }, FINE) : WEAPONS[weapon]();
 
@@ -198,6 +198,19 @@ export const thing = (all: Stroke[]): Texture => texture(26, 26, (g) => {
   g.translate(13, 13);
   strokes(g, all);
 }, FINE);
+
+/** What somebody carried on their back until a moment ago. */
+export const keg = (): Texture => thing([
+  { d: 'M-9-7Q-11 0-9 7Q0 10 9 7 11 0 9-7 0-10-9-7Z', fill: '#6b4527' },
+  { d: 'M-8.600-2.600H8.600M-8.600 2.600H8.600', line: '#4a2f1c', width: 0.9 },
+  { d: 'M-6.500-8.500Q-8 0-6.500 8.500H-4Q-5.500 0-4-8.500ZM6.500-8.500Q8 0 6.500 8.500H4Q5.500 0 4-8.500Z', fill: '#b9bcc6' },
+  { d: disc(0, 0, 2.2), fill: '#1a120b' },
+]);
+export const flask = (): Texture => thing([
+  { d: 'M-2-10H2V-4.500Q8-2 8 3.500 8 10 0 10T-8 3.500Q-8-2-2-4.500Z', fill: '#bfeee0' },
+  { d: 'M-6.500 2.500H6.500Q6.500 8.500 0 8.500T-6.500 2.500Z', fill: '#ff8a3c' },
+  { d: 'M-2.600-12H2.600V-9.500H-2.600Z', fill: '#8a5a35' },
+]);
 
 export const swordOf = (id: ItemId): { long: number; strokes: Stroke[] } => SWORDS[id] ?? SWORDS.common!;
 export const sword = (id: ItemId): Texture => texture(swordOf(id).long, 18, (g) => {

@@ -30,7 +30,7 @@ Otherwise it is a passive bonus, and is refused.
 ## if
 
 - About the hit: finisher, behind, stunned, unaware (nobody noticed the player yet), by-slash, by-ability, by-fire (only with kill).
-- About the enemy: small (goblets and goblins), heavy (ogres and bosses), burning, marked (by name).
+- About the enemy: small (everybody up to a mimic), heavy (ogres and bosses), burning, marked (by name).
 - About the player: health-below, health-above and stamina-below with a part like 0.35, sneaking, after-dash, after-ability, after-deflect (shortly afterwards), untouched (not hit for amount seconds).
 - About the fight: alone (only one hunts), surrounded (amount or more are close).
 - Memory: flag and no-flag (a name that lasts for seconds), count (a name reached amount).

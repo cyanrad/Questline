@@ -1,5 +1,5 @@
 name: string. What it is called. Up to 32 letters
-insteadOf: "goblet" | "goblin" | "ogre" | "nobody". Whom it sometimes stands in for in the rooms that exist
+insteadOf: "goblet" | "goblin" | "ogre" | "slinger" | "doorman" | "cutter" | "firebug" | "mimic" | "fuse" | "burrower" | "acolyte" | "nobody". Whom it sometimes stands in for in the rooms that exist
 places: list of "village" | "cellars" | "caves" | "depths". Where it does. None if it only belongs to rooms that you make. Up to 4
 weight: "small" | "middle" | "heavy"
 radius: number. From 6 to 30

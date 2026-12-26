@@ -529,6 +529,15 @@ const THINGS: Record<Exclude<Low, 'basket' | 'table'>, (g: Pen) => void> = {
 };
 export const thing = (what: keyof typeof THINGS): Texture => texture(60, 60, 3, THINGS[what]);
 
+/** What looks out of a crate that isn't one. */
+export const peek = (): Texture => texture(60, 60, 3, (g) => {
+  slab(g, 13, 27.5, 34, 5.4, 2.6, '#120a05');
+  for (const x of [23, 37]) {
+    disc(g, x, 30.2, 2.5, '#ffd35c');
+    disc(g, x, 30.2, 1, '#120a05');
+  }
+});
+
 /** One table, however long it is, with what was left on it. */
 export const table = (w: number, h: number): Texture => texture(w, h, 3, (g) => {
   const next = dice(w * 7 + h);

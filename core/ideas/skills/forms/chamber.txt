@@ -7,7 +7,7 @@ floor: "cobbles" | "soil" | "planks" | "slabs" | "rock" | "hall" | "rug"
 rows: list of string. The drawing, one letter for each square. 10 to 26. Up to 40 letters
 who: list of objects. Up to 8
   letter: "a" | "b" | "c" | "d" | "e" | "f" | "g" | "h"
-  kind: string. goblet, goblin, ogre or an enemy that you made. Up to 40 letters
+  kind: string. goblet, goblin, ogre, slinger, doorman, cutter, firebug, mimic, fuse, burrower, acolyte or an enemy that you made. Up to 40 letters
   looks: "n" | "e" | "s" | "w" | "ne" | "se" | "sw" | "nw"
   walks: "" | "1" | "2" | "3" | "4". Where it walks to and back
 patches: list of objects. Another floor in some part of it. Up to 4

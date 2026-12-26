@@ -43,7 +43,9 @@ a-h  somebody from who      1-4  where they walk to and back
   What isn't lit is dark, so put light where somebody should look, and leave dark where somebody waits.
   Three to six lights are enough.
 - floor says where it is: cobbles and soil are outside in the village, planks and slabs in the cellars, rock in the caves, slabs and rug in the depths.
-- **Who is in it** is worth at most 9 together, where a goblet is 0.75, a goblin 2 and an ogre 3.
+- **Who is in it** is worth at most 9 together, where a goblet and a slinger are 0.75, an acolyte 1, a fuse 1.5, a goblin, doorman, cutter, firebug, mimic and burrower 2, and an ogre 3.
+  Some only live in one part: firebugs in the village, mimics in the cellars, fuses and burrowers in the caves, acolytes in the depths.
+  A mimic is a crate until somebody comes close, so it stands next to real ones.
   Most rooms are worth 3 to 6.
   Where they look is half of the room: it decides whether somebody can come in quietly.
 - place is where in the village it turns up.

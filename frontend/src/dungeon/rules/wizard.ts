@@ -149,7 +149,7 @@ function meets(w: World, from: Vec, angle: number, reach: number, half: number, 
     const d = used.includes(p) ? null : along(from, angle, far, half, p, PRISM.radius);
     if (d !== null && d < far) [far, prism] = [d, p];
   }
-  const all = w.awake.filter((e) => w.enemies.includes(e)).flatMap((e) => {
+  const all = w.awake.filter((e) => w.enemies.includes(e) && !e.under).flatMap((e) => {
     const d = along(from, angle, far, half, e, e.radius);
     return d === null || (prism && d > far) ? [] : [{ e, d }];
   });
@@ -180,7 +180,7 @@ function hit(w: World, e: Enemy, from: Vec, angle: number, ray: Ray, times: numb
 function refract(w: World, prism: Prism, ray: Ray, used: Prism[], struck: Set<Enemy>): void {
   const seen = [...used, prism];
   const near = w.awake
-    .filter((e) => w.enemies.includes(e) && !struck.has(e) && distance(e, prism) < PRISM.leaps + e.radius && clear(prism, e, w.tall))
+    .filter((e) => w.enemies.includes(e) && !e.under && !struck.has(e) && distance(e, prism) < PRISM.leaps + e.radius && clear(prism, e, w.tall))
     .sort((a, b) => distance(a, prism) - distance(b, prism))
     .slice(0, PRISM.rays);
   const times = ray.times * PRISM.times;
@@ -323,7 +323,7 @@ function die(w: World): void {
   w.tell({ type: 'ray', x: p.x, y: p.y, angle: p.angle, reach: first ? first.d : far, stars: 6, half: DEATH.half, split: false });
   for (const { e } of first ? [first] : all) dust(w, e, p.angle);
   if (!prism || first || !w.has('white light')) return;
-  const near = w.awake.filter((e) => w.enemies.includes(e) && distance(e, prism) < PRISM.leaps + e.radius && clear(prism, e, w.tall)).sort((a, b) => distance(a, prism) - distance(b, prism));
+  const near = w.awake.filter((e) => w.enemies.includes(e) && !e.under && distance(e, prism) < PRISM.leaps + e.radius && clear(prism, e, w.tall)).sort((a, b) => distance(a, prism) - distance(b, prism));
   for (const e of near.slice(0, PRISM.rays)) {
     w.tell({ type: 'ray', x: prism.x, y: prism.y, angle: angleTo(prism, e), reach: distance(prism, e), stars: 6, half: DEATH.half, split: true });
     dust(w, e, angleTo(prism, e));

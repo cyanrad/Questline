@@ -5,11 +5,12 @@ import { AIMS_UNTIL, face, hitEnemy, reaches, type Enemy } from './enemies.ts';
 import { angleTo, approach, clamp, clear, distance, rad, turnTo, type Rect, type Vec } from './geometry.ts';
 import { stun } from './combat.ts';
 import { hurtPlayer } from './player.ts';
+import { spill } from './tricks.ts';
 import type { World } from './world.ts';
 
 /** Something that flies or runs over the ground until it hits. */
 export interface Missile extends Vec {
-  kind: 'bench' | 'ember' | 'shot';
+  kind: 'bench' | 'ember' | 'shot' | 'flask';
   /** Who let go of it. */
   from: Enemy;
   low: boolean;
@@ -25,6 +26,8 @@ export interface Missile extends Vec {
   back?: boolean;
   /** How far it has come since it last left some fire. */
   since: number;
+  /** Where it comes down, and how far that is. Until then it is above everybody. */
+  to?: Vec & { far: number };
 }
 
 export interface Pillar { wall: Wall; cracks: number }
@@ -35,7 +38,9 @@ export function shoot(w: World, e: Enemy, a: Attack): void {
   for (let i = 0; i < count; i++) {
     const angle = e.angle + rad(spread) * (i - (count - 1) / 2);
     const [x, y] = [e.x + Math.cos(angle) * (e.radius + 14), e.y + Math.sin(angle) * (e.radius + 14)];
-    w.missiles.push({ kind: what, from: e, low: !!a.low, x, y, px: x, py: y, angle, speed, radius: what === 'shot' ? 7 : 16, damage: a.damage, push: a.push, landed: false, since: 0 });
+    const m: Missile = { kind: what, from: e, low: !!a.low, x, y, px: x, py: y, angle, speed, radius: what === 'shot' ? 7 : 16, damage: a.damage, push: a.push, landed: false, since: 0 };
+    if (what === 'flask' && e.spot) Object.assign(m, { angle: angleTo(m, e.spot), to: { ...e.spot, far: distance(m, e.spot) } });
+    w.missiles.push(m);
   }
 }
 
@@ -326,8 +331,13 @@ export function stepMissiles(w: World): void {
       const fire: Fire = { x: m.x - 20, y: m.y - 20, w: 40, h: 40, left: 4.5 };
       w.fires.push(fire);
     }
+    if (m.to) {
+      if (m.since < m.to.far) return true;
+      spill(w, m.to);
+      return false;
+    }
     if (m.back) {
-      const e = w.awake.find((o) => w.enemies.includes(o) && distance(o, m) < m.radius + o.radius);
+      const e = w.awake.find((o) => w.enemies.includes(o) && !o.under && distance(o, m) < m.radius + o.radius);
       if (!e) return !w.walls.some((b) => m.x > b.x && m.x < b.x + b.w && m.y > b.y && m.y < b.y + b.h) || broken(w, m);
       if (!hitEnemy(w, e, { damage: m.damage, angle: m.angle, push: m.push, finisher: true, behind: false })) stun(w, e);
       return broken(w, m);
@@ -337,7 +347,8 @@ export function stepMissiles(w: World): void {
       if (m.back) return true;
       if (m.landed && m.kind !== 'ember' && p.act !== 'dash') return broken(w, m);
     }
-    const stands = w.walls.some((b) => m.x > b.x - 8 && m.x < b.x + b.w + 8 && m.y > b.y - 8 && m.y < b.y + b.h + 8);
+    // Whatever is thrown by hand goes over tables and fences.
+    const stands = (m.kind === 'shot' ? w.tall : w.walls).some((b) => m.x > b.x - 8 && m.x < b.x + b.w + 8 && m.y > b.y - 8 && m.y < b.y + b.h + 8);
     return stands ? broken(w, m) : true;
   });
 }

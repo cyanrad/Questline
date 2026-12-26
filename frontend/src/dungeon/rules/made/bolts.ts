@@ -34,7 +34,7 @@ export function stepBolts(w: World): void {
     b.x += Math.cos(b.angle) * SPEED * STEP;
     b.y += Math.sin(b.angle) * SPEED * STEP;
     b.left -= SPEED * STEP;
-    const e = w.awake.find((o) => w.enemies.includes(o) && !b.struck.has(o.id) && distance(o, b) < o.radius + b.radius);
+    const e = w.awake.find((o) => w.enemies.includes(o) && !o.under && !b.struck.has(o.id) && distance(o, b) < o.radius + b.radius);
     if (e) {
       b.struck.add(e.id);
       const { times, finisher, best, push, source, burns, pierces } = b.how;

@@ -164,7 +164,11 @@ export interface Attack {
   /** Only for bosses: blows out the fire where it lands. */
   quenches?: boolean;
   /** Lets go of something instead of striking: how many, how far apart in degrees, and how fast. */
-  shoots?: { what: 'bench' | 'ember' | 'shot'; speed: number; count?: number; spread?: number };
+  shoots?: { what: 'bench' | 'ember' | 'shot' | 'flask'; speed: number; count?: number; spread?: number };
+  /** Blows up, together with whoever does it. */
+  bursts?: boolean;
+  /** Hurts nobody. Instead the next blow against each of the others this close does nothing. */
+  wards?: number;
 }
 
 /** What makes somebody a boss: he waits in a hall of his own, nothing throws him off, and he fights in two halves. */
@@ -219,9 +223,26 @@ export interface EnemyNumbers {
   stubborn: boolean;
   /** How often it jumps back from a slash that it sees coming, how far, how fast, and how long until it can again. */
   hop?: { chance: number; far: number; time: number; again: number };
+  /** Holds something in front that stops slashes and rays over this many degrees. A finisher knocks it aside for so long. */
+  shield?: { arc: number; aside: number };
+  /** Looks like a crate until somebody comes this close, and only knows the player once they have. */
+  poses?: number;
+  /** Goes to where it wants to strike under the ground. */
+  digs?: boolean;
+  /** Leaves its load behind when it is killed, which blows up after so long. */
+  leaves?: number;
   attacks: Attack[];
   xp: number;
 }
+
+/** What blows up: how far, how much it hurts whoever is there, and how soon it sets off the next one. */
+export const BLAST = { reach: 92, damage: 30, push: 170, next: 0.16 };
+/** Where a flask breaks, the ground burns this far and for so long. */
+export const FLAME = { reach: 46, lasts: 3.4, square: 32 };
+/** How long a blessing waits for the blow that it stops, and how soon the next one can be spoken. */
+export const WARD = { lasts: 7, again: 5 };
+/** How fast somebody under the ground follows while they are about to break out. */
+export const DIG = { follows: 120 };
 
 export const ENEMIES = {
   goblet: {
@@ -246,6 +267,75 @@ export const ENEMIES = {
     attacks: [
       { name: 'slam', from: 0, to: 104, windup: 1, active: 0.09, recovery: 1.2, damage: 52, push: 130, shape: { ahead: 74, radius: 58 }, low: true, heavy: true },
       { name: 'shove', from: 0, to: 56, windup: 0.45, active: 0.1, recovery: 0.6, damage: 12, push: 190, shape: { ahead: 0, radius: 66 }, hugged: 0.9 },
+    ],
+  },
+  /** Throws from far away and has nothing for up close. */
+  slinger: {
+    radius: 8, health: 6, speed: 205, turn: 520, light: 1.2, cost: 0.75, hold: 240, shy: 0.92, rest: [0.7, 1.4],
+    flinch: { slash: 0.4, finisher: 0.6 }, stubborn: false, xp: 3,
+    attacks: [
+      { name: 'sling', from: 105, to: 320, windup: 0.6, active: 0.05, recovery: 0.8, damage: 11, push: 30, shape: { arc: 44, reach: 20 }, leap: 420, shoots: { what: 'shot', speed: 430 } },
+    ],
+  },
+  /** Carries a door. */
+  doorman: {
+    radius: 13, health: 30, speed: 150, turn: 250, light: 0.55, cost: 2, hold: 90, shy: 0.3, rest: [0.6, 1.1],
+    flinch: { slash: 0.2, finisher: 0.5 }, stubborn: true, xp: 8, shield: { arc: 150, aside: 0.9 },
+    attacks: [
+      { name: 'bash', from: 0, to: 74, windup: 0.55, active: 0.14, recovery: 0.95, damage: 14, push: 120, shape: { arc: 110, reach: 34 }, leap: 46 },
+    ],
+  },
+  /** Three cuts, and the last one comes late. */
+  cutter: {
+    radius: 10, health: 24, speed: 225, turn: 520, light: 0.8, cost: 2, hold: 120, shy: 0.8, rest: [0.6, 1.1],
+    flinch: { slash: 0.25, finisher: 0.6 }, stubborn: true, xp: 8,
+    attacks: [
+      { name: 'first', from: 0, to: 80, windup: 0.5, active: 0.1, recovery: 0.1, damage: 11, push: 25, shape: { arc: 120, reach: 50 }, leap: 34, next: 'second' },
+      { name: 'second', from: 0, to: 999, windup: 0.36, active: 0.1, recovery: 0.1, damage: 10, push: 25, shape: { arc: 120, reach: 50 }, leap: 34, next: 'third' },
+      { name: 'third', from: 0, to: 999, windup: 0.78, active: 0.14, recovery: 1, damage: 16, push: 80, shape: { arc: 80, reach: 34 }, leap: 74 },
+    ],
+  },
+  /** Throws fire at where somebody stands. */
+  firebug: {
+    radius: 10, health: 14, speed: 200, turn: 420, light: 0.9, cost: 2, hold: 200, shy: 0.85, rest: [0.8, 1.5],
+    flinch: { slash: 0.3, finisher: 0.6 }, stubborn: false, xp: 6,
+    attacks: [
+      { name: 'swipe', from: 0, to: 58, windup: 0.45, active: 0.1, recovery: 0.6, damage: 10, push: 60, shape: { arc: 120, reach: 46 }, leap: 14 },
+      { name: 'flask', from: 90, to: 300, windup: 0.7, active: 0.05, recovery: 1.1, damage: 0, push: 0, shape: { ahead: 0, radius: 46 }, shoots: { what: 'flask', speed: 340 } },
+    ],
+  },
+  /** Is no crate. */
+  mimic: {
+    radius: 20, health: 38, speed: 215, turn: 300, light: 0.55, cost: 2, hold: 70, shy: 0.2, rest: [0.5, 0.9],
+    flinch: { slash: 0, finisher: 0.45 }, stubborn: true, xp: 10, poses: 92,
+    attacks: [
+      { name: 'bite', from: 0, to: 96, windup: 0.52, active: 0.14, recovery: 0.8, damage: 20, push: 70, shape: { arc: 80, reach: 34 }, leap: 70, low: true },
+      { name: 'lurch', from: 95, to: 200, windup: 0.75, active: 0.24, recovery: 1.1, damage: 18, push: 90, shape: { arc: 80, reach: 34 }, leap: 165, low: true },
+    ],
+  },
+  /** Runs up with a keg on its back that is already lit. */
+  fuse: {
+    radius: 9, health: 8, speed: 250, turn: 600, light: 1.1, cost: 1.5, hold: 70, shy: 0, rest: [0.2, 0.4],
+    flinch: { slash: 0.3, finisher: 0.5 }, stubborn: true, xp: 3, leaves: 0.8,
+    attacks: [
+      { name: 'blast', from: 0, to: 58, windup: 0.95, active: 0.05, recovery: 0.1, damage: 30, push: 170, shape: { ahead: 0, radius: 92 }, bursts: true },
+    ],
+  },
+  /** Comes up from below. */
+  burrower: {
+    radius: 14, health: 24, speed: 175, turn: 400, light: 0.6, cost: 2, hold: 140, shy: 0.6, rest: [0.6, 1.1],
+    flinch: { slash: 0.15, finisher: 0.6 }, stubborn: true, xp: 9, digs: true,
+    attacks: [
+      { name: 'erupt', from: 0, to: 70, windup: 0.75, active: 0.12, recovery: 1.35, damage: 18, push: 120, shape: { ahead: 0, radius: 52 } },
+    ],
+  },
+  /** Keeps the others from harm. */
+  acolyte: {
+    radius: 10, health: 14, speed: 150, turn: 300, light: 1, cost: 1, hold: 200, shy: 1, rest: [0.6, 1.2],
+    flinch: { slash: 0.4, finisher: 0.7 }, stubborn: false, xp: 6,
+    attacks: [
+      { name: 'bolt', from: 80, to: 330, windup: 0.75, active: 0.05, recovery: 0.8, damage: 12, push: 30, shape: { arc: 50, reach: 22 }, leap: 380, shoots: { what: 'shot', speed: 330 } },
+      { name: 'chant', from: 0, to: 400, windup: 1.1, active: 0.1, recovery: 0.8, damage: 0, push: 0, shape: { ahead: 0, radius: 310 }, wards: 310 },
     ],
   },
   king: {
@@ -438,7 +528,7 @@ export const EFFECTS = {
 export const LEVELS = { most: 100, first: 100, grows: 1.155 };
 /** A drop isn't luck: every kill is worth something, and the one that fills the meter drops the orb. */
 export const ORBS = {
-  worth: { goblet: 1, goblin: 4, ogre: 15, king: 0 },
+  worth: { goblet: 1, goblin: 4, ogre: 15, king: 0, slinger: 1, doorman: 4, cutter: 4, firebug: 3, mimic: 5, fuse: 1.5, burrower: 4, acolyte: 2.5 },
   /** The uncommon and rare meters count what the dead were worth, and the epic one counts bosses. */
-  uncommon: 120, rare: 480, epic: 6,
+  uncommon: 135, rare: 540, epic: 6,
 };

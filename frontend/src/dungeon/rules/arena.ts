@@ -10,6 +10,7 @@ import type { Enemy } from './enemies.ts';
 import { TAU, angleTo, distance, inSlice, rad, type Vec } from './geometry.ts';
 import { makeKit, type Kit } from './kit.ts';
 import { buildVillage } from './map.ts';
+import { shuts } from './tricks.ts';
 import { canBlink, isFull, starsOf } from './wizard.ts';
 import { World, type Action, type Controls } from './world.ts';
 
@@ -90,7 +91,7 @@ export function think(w: World, f: Fighter): Controls {
   const uses = (action: Action): boolean => f.uses.includes(action) && (!(action in SLOTS) || w.kit.level >= w.kit.class.levels[action as keyof typeof SLOTS]);
   const stunned = near.find((e) => e.stunned > 0.25 && distance(e, p) < 150);
   const marks = near.find((e) => (marked(e, 'judged') || marked(e, 'threaded') || marked(e, 'pulled')) && distance(e, p) < 130);
-  const target = w.grudge && w.enemies.includes(w.grudge) && w.has('grudge') ? w.grudge : (marks ?? stunned ?? near[0]);
+  const target = w.grudge && w.enemies.includes(w.grudge) && w.has('grudge') ? w.grudge : (marks ?? stunned ?? near.find((e) => distance(e, p) < 170 && !shuts(e, angleTo(e, p))) ?? near[0]);
   const controls: Controls = { move: { x: 0, y: 0 }, aim: target ?? { x: p.x + 1, y: p.y }, run: false, sneak: false };
   if (!target) return controls;
   const far = distance(target, p);
@@ -167,7 +168,10 @@ export function think(w: World, f: Fighter): Controls {
     return controls;
   }
   const beats = w.has('beat') && p.act === 'slash' && p.part === 'recovery' && p.combo < w.kit.combo.length - 1;
-  if (far < reach && uses('slash')) {
+  if (far < reach + 10 && shuts(target, angleTo(target, p)) && !next.finisher && !w.has('drop')) {
+    // Around the door, or until it opens.
+    go(at + 1.45);
+  } else if (far < reach && uses('slash')) {
     const breath = p.stamina > (p.act === 'slash' ? 8 : 30) || target.stunned > 0.3 || marked(target, 'judged');
     // There has to be time to get out of it again, and a hit that throws the attacker off is an answer too.
     const safe = !threat || threat.left > next.windup + next.active + 0.08 || (threat.e === target && !heavy(target) && threat.e.attack.windup < 0.4 && threat.left > next.windup + 0.05);

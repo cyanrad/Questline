@@ -61,7 +61,7 @@ const items = {
       { damage: [4, 9], trait: { id: 'heavy', name: '', text: 'Two slashes to a combo. They take 40% longer and reach 25% further.' } },
       { damage: [5, 11], trait: { id: 'drop', name: 'The drop', text: 'Hold the finisher to charge it. Let go on the glint for double damage.' } },
       { damage: [6, 13] },
-      { damage: [8, 15], trait: { id: 'committed', name: 'Committed', text: 'Goblets and goblins can’t interrupt a charge. A kill on the glint gives all stamina back.' } },
+      { damage: [8, 15], trait: { id: 'committed', name: 'Committed', text: 'Nobody smaller than an ogre can interrupt a charge. A kill on the glint gives all stamina back.' } },
     ],
   },
   needle: {
@@ -195,7 +195,7 @@ const items = {
     name: 'Citadel Robe', for: 'wizard', slot: 'armor', style: 'all-round', from: 0, tiers: [
       { health: 80, stamina: 100, guard: [4, 6] },
       { health: 88, guard: [7, 9] },
-      { health: 96, stamina: 110, guard: [10, 12], trait: { id: 'composure', name: 'Composure', text: 'A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.' } },
+      { health: 96, stamina: 110, guard: [10, 12], trait: { id: 'composure', name: 'Composure', text: 'A hit from anybody smaller than an ogre puts out two of your stars, instead of ending the ray.' } },
       { health: 108, guard: [14, 16] },
       { health: 120, stamina: 120, guard: [17, 19], trait: { id: 'backlash', name: 'Backlash', text: 'With all stars lit, being hit fires the ray at whoever did it.' } },
     ],

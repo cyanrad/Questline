@@ -39,6 +39,7 @@ export const WAYS: Record<Way, number> = { e: 0, se: 45, s: 90, sw: 135, w: 180,
 const knife = (looks: Way, walks?: string): Guard => ({ kind: 'goblet', looks, walks });
 const guard = (looks: Way, walks?: string): Guard => ({ kind: 'goblin', looks, walks });
 const ogre = (looks: Way, walks?: string): Guard => ({ kind: 'ogre', looks, walks });
+const one = (kind: EnemyKind, looks: Way, walks?: string): Guard => ({ kind, looks, walks });
 const plan = (name: string, floor: Floor, who: Plan['who'], drawing: string, patches?: Plan['patches'], seats?: Plan['seats']): Omit<Plan, 'district'> =>
   ({ name, floor, who, patches, seats, rows: drawing.trim().split('\n').map((row) => row.trim()) });
 
@@ -70,8 +71,8 @@ export const VILLAGE: Plan[] = ([
     #.........HHHHH....FF#
     ######################`),
 
-  // 1. One guard holds the fork in the light. The side alleys lead around him, and that is where the knives wait.
-  plan('Three streets', 'cobbles', { a: guard('w'), b: knife('s'), c: knife('n') }, `
+  // 1. One guard holds the fork in the light. The side alleys lead around him: a knife waits in one, and fire in the other.
+  plan('Three streets', 'cobbles', { a: guard('w'), b: one('firebug', 's'), c: knife('n') }, `
     ############N############
     #.......................#
     #....................b..#
@@ -105,8 +106,8 @@ export const VILLAGE: Plan[] = ([
     ###...............###
     ##########S##########`),
 
-  // 3. A file marches up and down a long road. Let it pass and cut its tail, or meet it between the fires.
-  plan('Watch road', 'cobbles', { a: guard('e', '1'), b: knife('e', '2'), c: knife('e', '3'), d: knife('e', '4') }, `
+  // 3. A file marches up and down a long road, behind a door. Let it pass and cut its tail, or meet it between the fires.
+  plan('Watch road', 'cobbles', { a: one('doorman', 'e', '1'), b: knife('e', '2'), c: knife('e', '3'), d: knife('e', '4') }, `
     #################N##################
     #HHHHHH.......................AAAAA#
     #HHHHHH.....HHH...*....HHHHH..AAAAA#
@@ -120,8 +121,8 @@ export const VILLAGE: Plan[] = ([
     #..........AAAAA...................#
     #################S##################`),
 
-  // 4. They stand right under the loose beam. Bring it down on them, or circle the long table.
-  plan('The rafters', 'planks', { a: guard('w'), b: knife('w'), c: knife('s') }, `
+  // 4. Two stand right under the loose beam. Bring it down on them, before the sling behind the long table finds you.
+  plan('The rafters', 'planks', { a: guard('w'), b: knife('w'), c: one('slinger', 'w') }, `
     ########N###########
     ######......########
     ######......####^###
@@ -138,8 +139,8 @@ export const VILLAGE: Plan[] = ([
     #...MM.......BBB..##
     #########S##########`, [['rug', 13, 4, 4, 7]]),
 
-  // 5. The forge burns between two pairs. Kick the near one into the coals before the far one is around it.
-  plan('Smithy', 'cobbles', { a: guard('w'), b: knife('w'), c: knife('sw'), d: knife('nw') }, `
+  // 5. The forge burns between two pairs. Kick the near one into the coals before the far one is around it, for it brings more fire.
+  plan('Smithy', 'cobbles', { a: guard('w'), b: knife('w'), c: one('firebug', 'sw'), d: knife('nw') }, `
     ###########N###########
     #HHHHH................#
     #HHHHH................#
@@ -174,7 +175,7 @@ export const VILLAGE: Plan[] = ([
 
   // 7. The short way through is a trap: seven of them around a bonfire. The stalls split them into two waves.
   plan('Bonfire market', 'cobbles',
-    { a: guard('e'), b: guard('w'), c: knife('s'), d: knife('n'), e: knife('sw'), f: knife('nw'), g: knife('n') }, `
+    { a: guard('e'), b: one('doorman', 'w'), c: knife('s'), d: knife('n'), e: one('firebug', 'sw'), f: one('slinger', 'nw'), g: knife('n') }, `
     #############N#############
     ##HHHH...............HHHH##
     ##HHHH...............HHHH##
@@ -212,8 +213,8 @@ export const VILLAGE: Plan[] = ([
 
   // THE CELLARS
 
-  // 9. The lift is in a cell behind the guard. The two beside it come around both ends of the wall.
-  plan('Coal lift', 'slabs', { a: guard('w'), b: knife('w'), c: knife('w') }, `
+  // 9. The lift is in a cell behind the guard. The two beside it come around both ends of the wall. And count the crates.
+  plan('Coal lift', 'slabs', { a: guard('w'), b: knife('w'), c: knife('w'), d: one('mimic', 'w') }, `
     ##########N##########
     ####............#####
     ####............^####
@@ -226,12 +227,12 @@ export const VILLAGE: Plan[] = ([
     #............MMM....#
     #.............c.....#
     #..............CC...#
-    ###^...........C..###
+    ###^...........Cd.###
     ###..CC...........###
     ##########S##########`),
 
   // 10. Everybody sees over barrels, and nobody gets through them. The guard walks the outer lane.
-  plan('Wine racks', 'slabs', { a: guard('e', '1'), b: knife('s'), c: knife('n'), d: knife('s') }, `
+  plan('Wine racks', 'slabs', { a: guard('e', '1'), b: knife('s'), c: one('slinger', 'n'), d: knife('s') }, `
     ##^#######N#######^##
     #...a..........1....#
     #...................#
@@ -248,8 +249,8 @@ export const VILLAGE: Plan[] = ([
     #...................#
     ##^#######S#######^##`),
 
-  // 11. A crooked passage with three gates, and one guard in each. None of them sees the next.
-  plan('Portcullis', 'slabs', { a: guard('w'), b: guard('s'), c: guard('w') }, `
+  // 11. A crooked passage with three gates, and one guard in each. None of them sees the next, and the last has brought a gate.
+  plan('Portcullis', 'slabs', { a: guard('w'), b: guard('s'), c: one('doorman', 'w') }, `
     #############N#############
     #######..............######
     #######....#^#.......######
@@ -266,7 +267,7 @@ export const VILLAGE: Plan[] = ([
     #############S#############`),
 
   // 12. A windmill of walls. Somebody stands behind every corner, but only ever one.
-  plan('Blind corners', 'slabs', { a: knife('w'), b: guard('s'), c: knife('e'), d: guard('n') }, `
+  plan('Blind corners', 'slabs', { a: knife('w'), b: guard('s'), c: knife('e'), d: one('cutter', 'n') }, `
     #########N#########
     #.................#
     #.................#
@@ -286,8 +287,8 @@ export const VILLAGE: Plan[] = ([
     #.................#
     #########S#########`),
 
-  // 13. Two long tables and one long view. Vault them, or be met at both ends.
-  plan('Mess hall', 'planks', { a: guard('e'), b: guard('w'), c: knife('s'), d: knife('n') }, `
+  // 13. Two long tables with a sling behind each. Vault them, or be met at both ends under their stones.
+  plan('Mess hall', 'planks', { a: guard('e'), b: guard('w'), c: one('slinger', 's'), d: one('slinger', 'n') }, `
     ####^#######N#######^####
     #.......................#
     #.......................#
@@ -304,8 +305,8 @@ export const VILLAGE: Plan[] = ([
     #*................BBB...#
     ####^#######S#######^####`, [['rug', 4, 6, 16, 3]]),
 
-  // 14. Two rotten beams over a pack of knives. Run between them and let the roof do the work.
-  plan('Rotten supports', 'planks', { a: knife('n'), b: knife('n'), c: knife('n'), d: knife('w'), e: knife('w') }, `
+  // 14. Two rotten beams over a pack of knives. Run between them and let the roof do the work. One crate in the corner is hungry.
+  plan('Rotten supports', 'planks', { a: knife('n'), b: knife('n'), c: knife('n'), d: knife('w'), e: knife('w'), f: one('mimic', 'ne') }, `
     #########N#########
     ###..........######
     #^#..........^#####
@@ -317,9 +318,9 @@ export const VILLAGE: Plan[] = ([
     #.......c....=....#
     #............=....#
     #^#............e..#
-    ###..........##^###
-    ###.CC......FF#####
-    ###.C.......FF#####
+    ###CC........##^###
+    ###Cf.......FF#####
+    ###.........FF#####
     #########S#########`),
 
   // 15. A round furnace with the fire in the middle. Walk him around it, and strike while he turns.
@@ -340,8 +341,8 @@ export const VILLAGE: Plan[] = ([
     #####.........#####
     #########S#########`),
 
-  // 16. Two watches cross in the middle. Slip into a corner and wait until they are apart.
-  plan('Shift change', 'slabs', { a: guard('e', '1'), b: knife('e', '2'), c: guard('n', '3'), d: knife('n', '4') }, `
+  // 16. Two watches cross in the middle. Slip into a corner and wait until they are apart, but not into every corner.
+  plan('Shift change', 'slabs', { a: guard('e', '1'), b: knife('e', '2'), c: guard('n', '3'), d: knife('n', '4'), e: one('mimic', 'sw') }, `
     ###########N############
     ########.......#########
     ########..3....#########
@@ -349,7 +350,7 @@ export const VILLAGE: Plan[] = ([
     #......................#
     #......................#
     #...BB..........CC.....#
-    #...B............C.....#
+    #...B...........eC.....#
     #......a..........1....#
     W.....b..........2.....E
     #......................#
@@ -363,8 +364,8 @@ export const VILLAGE: Plan[] = ([
 
   // THE CAVES
 
-  // 17. A wedge of rock parts the cave. Each side can be fought alone, as long as the other hears nothing.
-  plan('Blue fault', 'rock', { a: guard('sw'), b: knife('w'), c: guard('nw'), d: knife('w') }, `
+  // 17. A wedge of rock parts the cave. Each side can be fought alone, as long as the other hears nothing. Below, the ground itself is one of them.
+  plan('Blue fault', 'rock', { a: guard('sw'), b: knife('w'), c: one('burrower', 'nw'), d: knife('w') }, `
     ############N############
     #####...............#####
     ###..........K........###
@@ -382,7 +383,7 @@ export const VILLAGE: Plan[] = ([
     ############S############`),
 
   // 18. He walks behind a ledge and shows his back at every turn. The two in front are the alarm.
-  plan('The shelf', 'rock', { a: ogre('e', '1'), b: knife('e'), c: knife('e') }, `
+  plan('The shelf', 'rock', { a: ogre('e', '1'), b: knife('e'), c: one('slinger', 'e') }, `
     ############N############
     ####................#####
     ##....................###
@@ -398,9 +399,9 @@ export const VILLAGE: Plan[] = ([
     #####..........##########
     ############S############`),
 
-  // 19. Hot seams split the floor. Whoever chases has to come over the bridges, one after another.
+  // 19. Hot seams split the floor. Whoever chases has to come over the bridges, one after another. Stones don't.
   plan('Fissures', 'rock',
-    { a: knife('w'), b: knife('w'), c: knife('s'), d: knife('w'), e: knife('n'), f: knife('w'), g: guard('w') }, `
+    { a: knife('w'), b: knife('w'), c: one('slinger', 's'), d: knife('w'), e: knife('n'), f: one('slinger', 'w'), g: guard('w') }, `
     #############N#############
     ###......F........F.....###
     ##.......F........F......##
@@ -417,8 +418,8 @@ export const VILLAGE: Plan[] = ([
     #####....F.........F..#####
     #############S#############`),
 
-  // 20. One tooth of rock, and everybody around it. Keep it between you and the ogre.
-  plan('Split tooth', 'rock', { a: ogre('s'), b: guard('sw'), c: knife('ne'), d: knife('sw') }, `
+  // 20. One tooth of rock, and everybody around it. Keep it between you and the ogre. It is no help against what comes from below.
+  plan('Split tooth', 'rock', { a: ogre('s'), b: one('burrower', 'sw'), c: knife('ne'), d: knife('sw') }, `
     ##########N##########
     #####...........#####
     ###..............####
@@ -437,7 +438,7 @@ export const VILLAGE: Plan[] = ([
 
   // 21. Boulders all over. They stop feet but no hook, no ray and no eyes.
   plan('Scree', 'rock',
-    { a: guard('n'), b: guard('s'), c: knife('e'), d: knife('w'), e: knife('w'), f: knife('w') }, `
+    { a: one('burrower', 'n'), b: guard('s'), c: knife('e'), d: knife('w'), e: knife('w'), f: one('slinger', 'w') }, `
     ############N############
     ######..........#########
     ###.................#####
@@ -454,9 +455,9 @@ export const VILLAGE: Plan[] = ([
     #######........##########
     ############S############`),
 
-  // 22. A nest around one light. Eight of them, and a crescent of stones to fight from.
+  // 22. A nest around one light. Eight of them, and a crescent of stones to fight from. Two carry what is enough for all.
   plan('Hatchery', 'rock',
-    { a: knife('nw'), b: knife('n'), c: knife('n'), d: knife('e'), e: knife('s'), f: knife('se'), g: knife('w'), h: knife('e') }, `
+    { a: knife('nw'), b: knife('n'), c: one('fuse', 'n'), d: knife('e'), e: knife('s'), f: knife('se'), g: one('fuse', 'w'), h: knife('e') }, `
     #########N#########
     #####.........#####
     ###.............###
@@ -473,8 +474,8 @@ export const VILLAGE: Plan[] = ([
     #####.........#####
     #########S#########`),
 
-  // 23. A long tunnel with a weak ceiling. Run, and let it come down behind you.
-  plan('Powder drift', 'rock', { a: guard('w'), b: guard('w'), c: knife('w'), d: knife('w'), e: knife('w') }, `
+  // 23. A long tunnel with a weak ceiling, and the two who carry the powder. Run, and let it all come down behind you.
+  plan('Powder drift', 'rock', { a: guard('w'), b: guard('w'), c: one('fuse', 'w'), d: one('fuse', 'w'), e: knife('w') }, `
     #################N#################
     ########.............########.#####
     ###..............R..............###
@@ -508,8 +509,8 @@ export const VILLAGE: Plan[] = ([
 
   // THE DEPTHS
 
-  // 25. He sees whoever comes from the west. The four beside the nave see whoever runs from him.
-  plan('Vigil', 'slabs', { a: ogre('w'), b: knife('s'), c: knife('n'), d: knife('sw'), e: knife('nw') }, `
+  // 25. He sees whoever comes from the west. The four beside the nave see whoever runs from him, and one of them prays for him.
+  plan('Vigil', 'slabs', { a: ogre('w'), b: knife('s'), c: knife('n'), d: one('acolyte', 'sw'), e: knife('nw') }, `
     ###########N###########
     ######...........######
     ######^.........^######
@@ -527,7 +528,7 @@ export const VILLAGE: Plan[] = ([
     ###########S###########`, [['rug', 1, 6, 21, 3]]),
 
   // 26. A breath before the throne. Two who pray, and never look back.
-  plan('Votive chapel', 'slabs', { a: knife('n'), b: knife('n') }, `
+  plan('Votive chapel', 'slabs', { a: one('acolyte', 'n'), b: one('acolyte', 'n') }, `
     #######N#######
     ###^.......^###
     ###.........###
@@ -541,8 +542,8 @@ export const VILLAGE: Plan[] = ([
     ###^.......^###
     #######S#######`, [['rug', 6, 1, 3, 10]]),
 
-  // 27. A closed line between two fires. It opens for whoever comes from the side.
-  plan('Honour guard', 'slabs', { a: guard('s'), b: guard('s'), c: guard('s'), d: knife('s'), e: knife('s') }, `
+  // 27. A closed line between two fires, with a door at each end of it. It opens for whoever comes from the side.
+  plan('Honour guard', 'slabs', { a: one('doorman', 's'), b: guard('s'), c: one('doorman', 's'), d: knife('s'), e: one('acolyte', 's') }, `
     ##########N##########
     ####.............####
     ####^...........^####
@@ -559,9 +560,9 @@ export const VILLAGE: Plan[] = ([
     ####.............####
     ##########S##########`, [['rug', 9, 1, 3, 13]]),
 
-  // 28. His court, in two ranks. The braziers are the only thing between the first and the second.
+  // 28. His court, in two ranks: blades in front, and a prayer behind. The braziers are the only thing between them.
   plan('Red court', 'hall',
-    { a: guard('w'), b: guard('w'), c: knife('s'), d: knife('n'), e: ogre('w'), f: knife('w'), g: knife('w') }, `
+    { a: one('cutter', 'w'), b: one('cutter', 'w'), c: knife('s'), d: knife('n'), e: ogre('w'), f: one('acolyte', 'w'), g: knife('w') }, `
     ###############N###############
     ####.......................####
     ####^.....................^####

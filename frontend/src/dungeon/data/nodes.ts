@@ -44,7 +44,7 @@ export const NODES: Record<NodeId, NodeData> = {
   'through the pain': { name: 'Through the Pain', division: 'berserker', at: [-2.2, 4.4], text: 'Being hit in a slash’s wind-up no longer stops it, but that hit hurts 25% more.' },
   rampage: { name: 'Rampage', division: 'berserker', at: [1.65, 2.8], text: 'For 4 s after a kill, your next slash is a finisher. A kill with it starts the time again.' },
   'blood price': { name: 'Blood Price', division: 'berserker', at: [2.2, 4.4], text: 'Without stamina, slashes and dashes cost 4 health each. It can’t kill you.' },
-  'last third': { name: 'Last Third', division: 'berserker', at: [0, 5.2], text: 'Below 35% health, a finisher kills any stunned goblet or goblin and gives 6 health. Flasks no longer lift you above 35%.' },
+  'last third': { name: 'Last Third', division: 'berserker', at: [0, 5.2], text: 'Below 35% health, a finisher kills anybody stunned who is smaller than an ogre and gives 6 health. Flasks no longer lift you above 35%.' },
 
   'behind you': { name: 'Behind You', division: 'duelist', at: [3.15, -0.5], text: 'For 1 s after a perfect dodge, your slashes on that attacker count as from behind.' },
   'heel turn': { name: 'Heel Turn', division: 'duelist', at: [4.4, 0], text: 'You turn around as you vault over someone. The first slash after landing stuns it if it hits its back.' },

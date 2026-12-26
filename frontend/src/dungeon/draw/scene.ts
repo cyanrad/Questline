@@ -8,9 +8,10 @@ import type { Happening, World } from '../rules/world.ts';
 import { RARITY_TONES } from '../data/describe.ts';
 import { RESOURCES } from '../data/goods.ts';
 import type { Orb } from '../rules/hero.ts';
-import { BEAM, BLOWS, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
+import { posing } from '../rules/tricks.ts';
+import { BEAM, BLAST, BLOWS, FLAME, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once, useTextures } from './actors.ts';
-import { bench, crown } from './ground.ts';
+import { bench, crown, peek, thing } from './ground.ts';
 import { Arcane, PALE, VIOLET } from './arcane.ts';
 import { Gazes } from './gaze.ts';
 import { Particles } from './particles.ts';
@@ -21,6 +22,9 @@ import * as paint from './textures.ts';
 const DANGER = 0xff3b3b;
 const EMBER = 0xff7a45;
 const GOLD = 0xffd08a;
+const BLESSED = 0xcfd6ff;
+const EARTH = [0x6b5140, 0x4d3a2e, 0x8a6b54];
+const PLANKS = [0x8a6440, 0xa07850, 0x5a4029];
 const WHITE = 0xffffff;
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
 const DOT = (): Texture => once('dot', paint.dot);
@@ -49,6 +53,9 @@ export class Scene {
   #blink = 0;
   #dark = new Graphics();
   #missiles = new Container();
+  #kegs = new Container();
+  /** Those who still stand around as crates. */
+  #crates = new Map<number, Sprite>();
   /** What the player lets fly, and what lies around. */
   #bolts = new Container();
   #finds = new Map<string, Container>();
@@ -157,8 +164,9 @@ export class Scene {
     this.#arcane.clear();
     this.#decoy ??= new Sprite({ anchor: 0.5, blendMode: 'add', tint: 0xbcd2ff });
     this.#decoy.texture = once(world.kit.worn.armor, () => paint.warrior(PLAYER.radius, world.kit.worn.armor));
+    this.#crates.clear();
     this.#place.build(world.room);
-    this.#room.addChild(this.#gazes.air, this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#bolts, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
+    this.#room.addChild(this.#gazes.air, this.#arcane.under, this.#tells, this.#kegs, this.#foes, this.#missiles, this.#bolts, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
     this.#place.lights.addChildAt(this.#warrior.light, 1);
@@ -218,6 +226,7 @@ export class Scene {
     this.#drawMarks(w, dt);
     this.#drawBeams(w);
     this.#drawMissiles(w, part, dt);
+    this.#drawKegs(w, dt);
     this.#drawBolts(w, part, dt);
     this.#drawFinds(w);
     this.#drawCrown(player, dt);
@@ -274,6 +283,12 @@ export class Scene {
         view.seen = 0;
       }
       const { x, y } = at(e);
+      this.#drawCrate(w, e);
+      if (posing(e)) {
+        view.view.visible = view.light.visible = false;
+        view.seen = 1;
+        continue;
+      }
       // Whoever is behind a wall isn't shown.
       const shows = this.reveals || Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.tall) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
       view.seen = clamp(view.seen + (shows ? dt : -dt) * 6, 0, 1);
@@ -281,9 +296,18 @@ export class Scene {
       if (!view.seen) continue;
       if (w.boss?.enemy === e) view.reign(w.boss.risen, w.boss.phase === 2);
       view.update(e, x, y, dt);
+      if (e.under) {
+        view.view.visible = view.light.visible = false;
+        this.#drawMound(e, x, y, view.seen, dt);
+        if (e.act === 'attack') this.#drawTell(e, x, y);
+        continue;
+      }
+      // The fuse is lit as soon as it knows where to run.
+      if (ENEMY[e.kind].leaves && e.mood === 'hunting' && Math.random() < dt * 60) this.#sparks(x - Math.cos(e.angle) * e.radius * 1.6, y - Math.sin(e.angle) * e.radius * 1.6, 1, e.angle + Math.PI, 1.2, 150, 3.4, 0.35, [GOLD, WHITE]);
       if (e.burns && Math.random() < dt * 26) this.#particles.add({ x: x + random(-e.radius, e.radius), y: y + random(-e.radius, e.radius), vy: random(-70, -30), size: random(2, 4.5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
       if (e.act === 'attack' && e.part !== 'recovery') this.#drawTell(e, x, y);
       marks(this.#bars, w, e, x, y);
+      if (e.marks.warded) this.#drawWard(w, e, x, y);
       const most = ENEMY[e.kind].health;
       if (e.health >= most || isBoss(e.kind)) continue;
       // What is left of it, as a ring that runs out.
@@ -295,6 +319,82 @@ export class Scene {
       view.destroy();
       this.#views.delete(id);
     }
+    for (const id of this.#crates.keys()) if (!seen.has(id)) this.#uncrate(id);
+  }
+
+  /** It stands there like all the others. Now and then something looks out, and more often once nobody else is left. */
+  #drawCrate(w: World, e: Enemy): void {
+    let crate = this.#crates.get(e.id);
+    if (!posing(e)) return this.#uncrate(e.id);
+    if (!crate) {
+      crate = new Sprite({ texture: once('crates', () => thing('crates')), anchor: 0.5, position: { x: e.x, y: e.y } });
+      crate.addChild(new Sprite({ texture: once('peek', peek), anchor: 0.5 }));
+      this.#place.crates.addChild(crate);
+      this.#crates.set(e.id, crate);
+    }
+    const alone = w.enemies.length === 1;
+    const [every, open] = alone ? [2.2, 0.8] : [6.5, 0.45];
+    const t = (w.time + e.quirk * every) % every;
+    crate.children[0].visible = t < open && !(t > open * 0.45 && t < open * 0.6);
+    crate.rotation = alone && t < 0.3 ? Math.sin(t * 60) * 0.03 : 0;
+  }
+
+  #uncrate(id: number): void {
+    this.#crates.get(id)?.destroy({ children: true });
+    this.#crates.delete(id);
+  }
+
+  /** The ground bulges where somebody digs, and crumbs roll off. */
+  #drawMound(e: Enemy, x: number, y: number, alpha: number, dt: number): void {
+    const g = this.#tells;
+    const r = e.radius;
+    g.circle(x, y + 2, r * 1.15).fill({ color: 0x1d1510, alpha: 0.55 * alpha });
+    for (let i = 0; i < 7; i++) {
+      // Each clod stays with the ground for a moment, so the mound seems to roll along.
+      const a = (i / 7) * TAU + (x + y) * 0.02;
+      g.circle(x + Math.cos(a) * r * 0.6, y + Math.sin(a) * r * 0.5, r * (0.4 + 0.12 * ((i * 5) % 3))).fill({ color: EARTH[i % 3], alpha });
+    }
+    g.circle(x, y - 2, r * 0.6).fill({ color: EARTH[2], alpha });
+    if (alpha === 1 && Math.random() < dt * (e.act === 'attack' ? 120 : 45)) this.#soil(x, y, 1, r, e.act === 'attack' ? 170 : 80);
+  }
+
+  #soil(x: number, y: number, count: number, r: number, fast: number): void {
+    for (let i = 0; i < count; i++) {
+      const [a, v] = [random(0, TAU), fast * random(0.4, 1)];
+      this.#particles.add({ x: x + Math.cos(a) * r * 0.7, y: y + Math.sin(a) * r * 0.7, vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 5, size: random(3, 7), texture: DOT(), color: EARTH[i % 3], life: random(0.35, 0.8), glows: false });
+    }
+  }
+
+  /** Three arcs of light that turn slowly around whoever is safe from one blow. */
+  #drawWard(w: World, e: Enemy, x: number, y: number): void {
+    const r = e.radius + 10;
+    const alpha = Math.min(1, e.marks.warded * 2) * (0.75 + 0.2 * Math.sin(w.time * 5 + e.quirk * TAU));
+    for (let i = 0; i < 3; i++) {
+      const a = w.time * 1.4 + (i * TAU) / 3;
+      this.#bars.moveTo(x + Math.cos(a) * r, y + Math.sin(a) * r).arc(x, y, r, a, a + 1.55).stroke({ color: BLESSED, width: 2.2, alpha, cap: 'round' });
+    }
+    this.#bars.circle(x, y, r - 3).fill({ color: BLESSED, alpha: alpha * 0.1 });
+  }
+
+  /** A circle on the floor that fills up until something happens in all of it. */
+  #drawZone(x: number, y: number, reach: number, t: number): void {
+    const fixed = t >= AIMS_UNTIL;
+    this.#tells.circle(x, y, reach).fill({ color: DANGER, alpha: 0.05 }).stroke({ color: DANGER, alpha: fixed ? 0.9 : 0.35, width: fixed ? 1.8 : 1.2 });
+    this.#tells.circle(x, y, reach * clamp(t, 0, 1)).fill({ color: DANGER, alpha: 0.1 + 0.16 * t });
+  }
+
+  #drawKegs(w: World, dt: number): void {
+    while (this.#kegs.children.length < w.kegs.length) this.#kegs.addChild(new Sprite({ texture: once('keg', paint.keg), anchor: 0.5 }));
+    this.#kegs.children.forEach((c, i) => {
+      const k = w.kegs[i];
+      c.visible = !!k;
+      if (!k) return;
+      const t = 1 - k.left / k.whole;
+      c.position.set(k.x, k.y);
+      c.scale.set(1 + 0.12 * t * (0.5 + 0.5 * Math.sin(k.left * 60)));
+      this.#drawZone(k.x, k.y, BLAST.reach, t);
+      if (Math.random() < dt * 90) this.#sparks(k.x, k.y - 4, 1, -TAU / 4, 0.9, 190, 3.6, 0.35, [GOLD, WHITE]);
+    });
   }
 
   /** Shows on the floor exactly where a blow will land. It fills up until it does, and its edge lights up once the aim is fixed. */
@@ -304,6 +404,15 @@ export class Scene {
     const windup = e.part === 'windup';
     const t = windup ? e.t / a.windup : 1;
     const fixed = t >= AIMS_UNTIL;
+    if (a.shoots?.what === 'flask') {
+      if (windup && e.spot) this.#drawZone(e.spot.x, e.spot.y, FLAME.reach, t * 0.6);
+      return;
+    }
+    if (a.wards) {
+      // This one hurts nobody, so it isn't red.
+      if (windup) g.circle(x, y, a.wards * t).stroke({ color: BLESSED, width: 1.6, alpha: 0.55 * (1 - t * 0.5) });
+      return;
+    }
     const edge = { color: DANGER, alpha: windup ? (fixed ? 0.9 : 0.35) : 1, width: fixed ? 1.8 : 1.2 };
     const base = { color: DANGER, alpha: windup ? 0.05 : 0.4 };
     const fill = { color: DANGER, alpha: 0.1 + 0.16 * t };
@@ -468,8 +577,23 @@ export class Scene {
       sprite.position.set(x, y);
       if (m.kind === 'bench') {
         sprite.texture = once('bench', bench);
+        sprite.tint = WHITE;
         sprite.scale.set(1);
         sprite.rotation += dt * 13;
+        return;
+      }
+      if (m.to) {
+        // It goes up and comes down again, and only the ground says where.
+        const t = Math.min(1, m.since / m.to.far);
+        const high = Math.sin(t * Math.PI);
+        sprite.texture = once('flask', paint.flask);
+        sprite.tint = WHITE;
+        sprite.scale.set(0.8 + 0.5 * high);
+        sprite.rotation += dt * 11;
+        sprite.y = y - high * 46;
+        this.#tells.ellipse(x, y, 7, 5).fill({ color: 0x000000, alpha: 0.4 });
+        this.#drawZone(m.to.x, m.to.y, FLAME.reach, 0.6 + 0.4 * t);
+        if (Math.random() < dt * 70) this.#sparks(x, y - high * 46, 1, -TAU / 4, 1, 90, 3.4, 0.3, [EMBER, GOLD]);
         return;
       }
       sprite.texture = once('glow', paint.glow);
@@ -637,6 +761,36 @@ export class Scene {
     } else if (h.type === 'plunge' || h.type === 'burst') {
       this.#shaker.kick(7);
       this.#blast(h.x, h.y, h.reach, h.type === 'burst' ? EMBER : WHITE);
+    } else if (h.type === 'blast') {
+      this.#shaker.kick(13);
+      this.#blast(h.x, h.y, h.reach, EMBER);
+      this.#particles.add({ x: h.x, y: h.y, size: h.reach * 3.2, texture: once('glow', paint.glow), color: GOLD, alpha: 1, life: 0.3, glows: true });
+      for (let i = 0; i < 16; i++) {
+        const [a, v] = [random(0, TAU), random(60, 260)];
+        this.#particles.add({ x: h.x, y: h.y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 20, drag: 3, size: random(12, 26), texture: DOT(), color: i % 2 ? 0x2b2523 : 0x3d3430, alpha: 0.55, life: random(0.5, 1.1), glows: false });
+      }
+      this.#stain(h.x, h.y, h.reach * 1.9, 0x15100e);
+    } else if (h.type === 'smash') {
+      this.#shaker.kick(2.5);
+      this.#wave(h.x, h.y, 24, (h.reach * 2) / 24 - 1, EMBER, 0.8, 0.28);
+      this.#sparks(h.x, h.y, 10, 0, Math.PI, 300, 3.4, 0.45, [0xbfeee0, WHITE]);
+      this.#sparks(h.x, h.y, 14, -TAU / 4, 1.5, 240, 5, 0.5, [EMBER, GOLD]);
+    } else if (h.type === 'block') {
+      this.#shaker.kick(h.broken ? 5 : 2);
+      for (const side of [-1, 1]) this.#sparks(h.x, h.y, h.broken ? 10 : 5, h.angle + side * 1.3, 0.5, h.broken ? 460 : 340, 3.2, 0.34, [WHITE, GOLD]);
+      if (h.broken) this.#sparks(h.x, h.y, 12, h.angle, 1.4, 260, 5, 0.6, PLANKS);
+      else this.#wave(h.x, h.y, 12, 1.6, WHITE, 0.8, 0.18);
+    } else if (h.type === 'ward') {
+      this.#wave(h.x, h.y, (h.radius + 10) * 2, h.gone ? 1.1 : 0.12, BLESSED, 1, h.gone ? 0.35 : 0.3);
+      if (h.gone) this.#sparks(h.x, h.y, 16, 0, Math.PI, 320, 3.4, 0.45, [BLESSED, WHITE]);
+    } else if (h.type === 'dig' || h.type === 'emerge') {
+      this.#shaker.kick(h.type === 'dig' ? 1.5 : 6);
+      this.#soil(h.x, h.y, h.type === 'dig' ? 14 : 30, h.radius, h.type === 'dig' ? 170 : 380);
+      if (h.type === 'emerge') this.#stain(h.x, h.y, h.radius * 5, 0x2a1f18);
+    } else if (h.type === 'unfold') {
+      this.#shaker.kick(5);
+      this.#sparks(h.x, h.y, 22, 0, Math.PI, 360, 6, 0.6, PLANKS);
+      this.#wave(h.x, h.y, 30, 1.8, 0xd9b36a, 0.7, 0.3);
     } else if (h.type === 'reckoning') {
       this.#warrior.spin();
       this.#shaker.kick(12);

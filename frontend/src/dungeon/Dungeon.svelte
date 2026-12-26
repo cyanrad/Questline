@@ -280,6 +280,8 @@
       return testing && !trying && !menu && !frozen && test(code);
     }
 
+    const others: Record<string, EnemyKind> = { Digit6: 'slinger', Digit7: 'doorman', Digit8: 'cutter', Digit9: 'firebug', KeyZ: 'mimic', KeyX: 'fuse', KeyV: 'burrower', KeyB: 'acolyte' };
+
     /** Keys to try things out with. */
     function test(code: string): boolean {
       const at = scene.toRoom(input.pointer.x, input.pointer.y);
@@ -290,6 +292,7 @@
       else if (code === 'Digit3') put('ogre');
       else if (code === 'Digit4') for (let i = 0; i < 7; i++) put('goblet', Math.cos(i * 0.9) * 40, Math.sin(i * 0.9) * 40);
       else if (code === 'Digit5') for (let i = 0; i < 3; i++) put('goblin', Math.cos(i * 2.1) * 34, Math.sin(i * 2.1) * 34);
+      else if (code in others) put(others[code]);
       else if (code === 'Digit0') world.enemies = [];
       else if (code === 'KeyT') slow = !slow;
       else if (code === 'KeyH') scene.shapes = shapes = !shapes;
@@ -401,6 +404,8 @@
   const help: [keys: string, what: string, on?: () => boolean][] = [
     ['1 2 3', 'Goblet, goblin, ogre'],
     ['4 5', 'A pack of either'],
+    ['6 7 8 9', 'Slinger, doorman, cutter, firebug'],
+    ['Z X V B', 'Mimic, fuse, burrower, acolyte'],
     ['0', 'Remove all'],
     ['L', 'Gain a level'],
     ['O', 'One orb of each'],

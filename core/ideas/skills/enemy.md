@@ -1,7 +1,17 @@
 # An enemy
 
 Each kind asks something of its own: the goblet watches your back, the goblin overshoots and can be punished, the ogre can't be stopped but is slow to turn.
-A new one asks something that these three don't.
+These are there as well, so don't make them again:
+- slinger: throws stones from far away, over tables and fences, and has nothing for up close.
+- doorman: holds a door in front that stops slashes and rays, until it strikes, somebody gets behind it or a finisher knocks it aside.
+- cutter: three cuts in a row, and the last one comes late.
+- firebug, only in the village: throws a flask to where somebody stands, and the ground burns there.
+- mimic, only in the cellars: a crate, until somebody comes close.
+- fuse, only in the caves: runs up and blows up, and leaves its keg behind when it is killed first.
+- burrower, only in the caves: comes from under the ground, where nothing reaches it.
+- acolyte, only in the depths: its prayer lets the others take one blow for free.
+
+A new one asks something that none of these do.
 Say it in one sentence first: "It keeps its distance and spits, so you have to close in between two shots."
 
 - **One idea and one weakness.**
@@ -24,7 +34,7 @@ Say it in one sentence first: "It keeps its distance and spits, so you have to c
 
 A glowing circle of radius 10 that looks to the right, with two or three details that tell it apart from afar: fins, a shell, one large eye, a lantern on its back.
 No arms, no hands, no legs with feet.
-Its color is none of these: lime #c3ee62, green #3ecf72, amber #e3a25c.
+Its color is none of these: lime #c3ee62, green #3ecf72, amber #e3a25c, pale blue #8fc7f0, clay #c98a6a, orchid #c77dc9, coral #f08a5d, straw #d9b36a, yellow #e8c95a, rose #d88fa0, periwinkle #a9b4ff.
 Eyes are at the right side, small and bright on something dark.
 With wears skin, leather or scrap the game paints that and the eyes, and yours comes on top.
 With drawn there is only what you draw.

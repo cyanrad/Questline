@@ -9,12 +9,14 @@ import { buildDecorations } from './livePreview.ts';
 function seen(source: string): string {
   const cursor = source.indexOf('|');
   const doc = source.replace('|', '');
-  const state = EditorState.create({
+  let state = EditorState.create({
     doc,
     selection: { anchor: Math.max(cursor, 0) },
     extensions: markdown({ base: markdownLanguage }),
   });
   ensureSyntaxTree(state, doc.length, 5000);
+  // A busy computer cuts the first parse short, and only a new state sees the rest of it.
+  state = state.update({}).state;
   let out = '';
   let at = 0;
   const cur = buildDecorations(state, cursor >= 0, [{ from: 0, to: doc.length }]).iter();

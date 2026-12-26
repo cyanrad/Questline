@@ -7,7 +7,7 @@ import { angleTo, distance, turnTo } from './geometry.ts';
 import { World, type Controls } from './world.ts';
 
 /** Everybody but the king, who has his own tests. */
-const CROWD: EnemyKind[] = ['goblet', 'goblin', 'ogre'];
+const CROWD: EnemyKind[] = ['goblet', 'goblin', 'ogre', 'slinger', 'doorman', 'cutter', 'firebug', 'mimic', 'fuse', 'burrower', 'acolyte'];
 const EMPTY: Room = { ...PRACTICE, start: { x: 550, y: 380 }, enemies: [] };
 const still: Controls = { move: { x: 0, y: 0 }, aim: { x: 9999, y: 380 }, run: false, sneak: false };
 const right: Controls = { ...still, move: { x: 1, y: 0 } };
@@ -148,6 +148,8 @@ test('hits from behind hurt more', () => {
 test('every attack hits someone who just stands there, and a dash through it does not hurt', () => {
   for (const kind of CROWD) {
     for (const attack of ENEMY[kind].attacks) {
+      // What flies, blows up or only helps the others has tests of its own.
+      if (attack.shoots || attack.bursts || attack.wards) continue;
       for (const dodges of [false, true]) {
         const w = empty();
         const e = w.add(kind, 550 + Math.max(attack.from + 5, ENEMY[kind].radius + 20), 380, Math.PI);

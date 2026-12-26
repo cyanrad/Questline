@@ -3,7 +3,7 @@ import { ENEMY, isBoss, type EnemyKind } from '../../data/enemies.ts';
 import { CONSUMABLES, RESOURCES } from '../../data/goods.ts';
 import { ITEMS, ITEM_IDS, statsAt, type Rarity, type Slot } from '../../data/items.ts';
 import { isMade } from '../../data/made.ts';
-import { KINDS, RARITY, type AbilityData, type AttackData, type Condition, type Content, type Effect, type LookData, type MadeKind, type RuleData, type TierData } from '../../data/made/schema.ts';
+import { FOES, KINDS, RARITY, type AbilityData, type AttackData, type Condition, type Content, type Effect, type LookData, type MadeKind, type RuleData, type TierData } from '../../data/made/schema.ts';
 import { LINES, NODES, TREES, nodesOf, type Division, type NodeId } from '../../data/nodes.ts';
 import { PRACTICE } from '../../data/rooms.ts';
 import { PLANS } from '../../data/village.ts';
@@ -461,7 +461,7 @@ function ofChamber(c: Content['chamber'], say: Say): void {
   if (c.instead && PLANS[Number(c.instead)] && PLANS[Number(c.instead)].district !== c.place) say(`instead: room ${c.instead} is in the ${PLANS[Number(c.instead)].district}, so place has to be too`);
   // As much as the village asks for at once.
   const strength = c.who.reduce((sum, g) => sum + (ENEMY[g.kind as EnemyKind]?.cost ?? 0), 0);
-  if (strength > 9) say(`who: together they are worth ${round(strength)}, where a goblet is .75, a goblin 2 and an ogre 3. At most 9`);
+  if (strength > 9) say(`who: together they are worth ${round(strength)}, where ${FOES.map((kind) => `a ${kind} is ${ENEMY[kind].cost}`).join(', ')}. At most 9`);
 }
 
 function ofPlacesOf(places: string[], say: Say): void {

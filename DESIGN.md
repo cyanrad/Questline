@@ -22,7 +22,7 @@ These exist so that abilities, items and nodes can refer to the same few words.
 | Word | Meaning |
 |---|---|
 | **Finisher** | The third slash of a combo. It always rolls the weapon's highest damage, times 1.25. |
-| **Stun** | The enemy can't act for a moment. It lasts 1.2 s for goblets and goblins, and 0.8 s for ogres and the king. |
+| **Stun** | The enemy can't act for a moment. It lasts 0.8 s for ogres and the king, and 1.2 s for everybody else. |
 | **From behind** | A hit in the back 120 degrees of an enemy. It deals 50% more. |
 | **Perfect dodge** | A dash that starts at most 0.15 s before an attack would have hit. |
 | **Resolve** | The bar that pays for the special ability. Only good fighting fills it. |
@@ -80,7 +80,7 @@ It loses track after 6 seconds without seeing or hearing you, searches the last 
 
 ### Fair groups
 
-Attacks share a budget of 3 at any moment: a goblet costs 1, a goblin 2 and an ogre 3.
+Attacks share a budget of 3 at any moment: a goblet or slinger costs 0.75, an acolyte 1, a fuse 1.5, an ogre 3 and everybody else 2.
 Two attacks never start within 0.25 s of each other.
 Enemies without a turn keep moving, circle, and take up the free sides.
 An enemy outside the screen never starts an attack.
@@ -115,7 +115,7 @@ It crosses fire and crowds that a dash can't, and it is an attack, but it is the
 Throw a hook up to **260 units**.
 It deals 1 damage, so it never kills anything that matters.
 
-- **Goblets and goblins** are yanked to your feet and stunned for 0.7 s.
+- **Everybody smaller than an ogre** is yanked to your feet and stunned for 0.7 s.
 - **Ogres and the king** are too heavy.
   The hook stays in them for 4 s, and pressing `Q` again pulls.
   In the middle of a step, right after a missed attack, or while they are stunned, they stumble and are stunned anew.
@@ -199,7 +199,7 @@ A specialized item used in the wrong way is allowed to be worse, and that is its
 | Uncommon | 4-9 | Swings take 40% longer and reach 25% further. |
 | Rare | 5-11 | **The drop:** hold the finisher to charge it. Release on the glint, 0.8 s in, for double damage. Too early or too late is a normal hit. |
 | Epic | 6-13 | |
-| Legendary | 8-15 | **Committed:** goblets and goblins can't interrupt a charge, though they still hurt. A kill on the glint gives all stamina back. |
+| Legendary | 8-15 | **Committed:** nobody smaller than an ogre can interrupt a charge, though they still hurt. A kill on the glint gives all stamina back. |
 
 **3. Needle** (rare to legendary) - duelist, a long and narrow thrust
 
@@ -362,7 +362,8 @@ Every kill fills a meter that you can't see, and the enemy that fills it drops t
 | Epic | 10 kings |
 | Legendary | not in this world |
 
-Goblets are worth 1, goblins 4 and ogres 15.
+Goblets and slingers are worth 1, goblins, doormen, cutters and burrowers 4, mimics 5 and ogres 15.
+Firebugs are worth 3, acolytes 2.5 and fuses 1.5.
 Dying keeps the orbs and the meters.
 
 ---
@@ -406,7 +407,7 @@ These run in separate worlds without rewards. The exact connections and position
 | B2 | **Through the Pain** | Being hit in a slash's wind-up no longer stops it, but that hit hurts 25% more. |
 | B3 | **Rampage** | For 4 s after a kill, your next slash is a finisher. A kill with it starts the time again. |
 | B4 | **Blood Price** | Without stamina, slashes and dashes cost 4 health each. It can't kill you. |
-| B5 | **Last Third** | Below 35% health, a finisher kills any stunned goblet or goblin outright and gives 6 health back. Flasks no longer lift you above 35%. |
+| B5 | **Last Third** | Below 35% health, a finisher kills anybody stunned who is smaller than an ogre outright and gives 6 health back. Flasks no longer lift you above 35%. |
 
 ### Duelist
 
@@ -508,13 +509,29 @@ Fire baskets and torches only give light, so theirs is pale and low and stays in
 After chainmail, the ogre's slam takes about 46 of 100 health.
 Hit counts were worked out with 40,000 simulated kills each, and the prototype will show whether they feel right.
 
+Eight more came later, and each has one trick and one answer to it.
+Three of them live wherever they fit, and the others belong to one part of the dungeon, so that it plays differently from the last one.
+
+| | Lives in | Health | XP | Trick | Answer |
+|---|---|---|---|---|---|
+| **Slinger** | everywhere | 6 | 3 | Throws stones from far away (11), over tables and fences | It has nothing for up close. Or send the stone back |
+| **Doorman** | everywhere | 30 | 8 | Holds a door in front. Slashes and rays bounce off, and the combo begins anew | Bait its bash (14), get behind it, leap, hook, or break through with a finisher |
+| **Cutter** | everywhere | 24 | 8 | Three cuts (11, 10, 16), and the last one comes late | Don't dodge too early. Stopping one stops the rest |
+| **Firebug** | the village | 14 | 6 | Throws a flask to where you stand, and the ground burns there for 3.4 s | Keep moving, and let its friends walk into it |
+| **Mimic** | the cellars | 38 | 10 | Is a crate until you come within 92 units, and then bites (20) | Now and then a crate blinks. The first hit is yours then |
+| **Fuse** | the caves | 8 | 3 | Runs up and blows up (30 to everybody within 92 units) | Kill it among its friends. Its keg goes off 0.8 s later, and sets off others |
+| **Burrower** | the caves | 24 | 9 | Moves under the ground, where nothing reaches it, and breaks out below you (18) | The mound follows you until shortly before. After that it needs 1.4 s |
+| **Acolyte** | the depths | 14 | 6 | Its prayer lets all others take one blow for free | Everything it blessed is bare again once it is dead |
+
+The bars stay up while a mimic lives, and once nobody else is left it blinks much more often, so nobody has to search for long.
+
 Their numbers are the same at every level.
 The village doesn't grow with you, so getting stronger is felt, and harder fights are what later worlds are for.
 
 ### XP
 
-A full clear has 74 goblets, 32 goblins, 8 ogres and the king, which is 744 XP.
-If that takes 40 minutes, it is about 19 per minute, which nobody has measured with these rooms yet.
+A full clear has 53 goblets, 21 goblins, 8 ogres, 35 of the others and the king, which is 822 XP.
+If that takes 40 minutes, it is about 21 per minute, which nobody has measured with these rooms yet.
 In turn, the king gives an epic orb every 6 times instead of every 10.
 That gives level 5 after 45 minutes and level 20 after 12 hours.
 

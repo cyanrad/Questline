@@ -19,6 +19,7 @@ import { Paths } from './paths.ts';
 import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
 import { newArcane, stepArcane, type Arcane } from './wizard.ts';
 import { TRAITS, type Hooks, type Trait } from './traits.ts';
+import { posing, stepKegs, type Keg } from './tricks.ts';
 
 export type Action = 'slash' | 'dash' | 'heal' | 'interact' | 'defend' | 'move' | 'ranged' | 'special' | 'use';
 
@@ -44,7 +45,10 @@ export type Happening =
   | { type: 'crack'; x: number; y: number; /** Whether nothing is left of it. */ gone: boolean }
   | { type: 'deflect'; x: number; y: number; angle: number }
   | { type: 'land'; x: number; y: number; hard: boolean }
-  | { type: 'plunge' | 'reckoning' | 'burst'; x: number; y: number; reach: number }
+  | { type: 'plunge' | 'reckoning' | 'burst' | 'blast' | 'smash'; x: number; y: number; reach: number }
+  | { type: 'block'; x: number; y: number; angle: number; /** The shield was knocked aside. */ broken: boolean }
+  | { type: 'ward'; x: number; y: number; radius: number; /** It has stopped a blow. */ gone: boolean }
+  | { type: 'dig' | 'emerge' | 'unfold'; x: number; y: number; radius: number }
   | { type: 'sweep'; x: number; y: number; angle: number; reach: number; arc: number }
   | { type: 'found' | 'used'; what: Made; x: number; y: number }
   | { type: 'lane'; x: number; y: number; angle: number; reach: number }
@@ -94,6 +98,8 @@ export class World {
   fires: Fire[] = [];
   beams: Beam[] = [];
   missiles: Missile[] = [];
+  /** What is about to blow up. */
+  kegs: Keg[] = [];
   /** What the player lets fly, and what is still going to happen. */
   bolts: Bolt[] = [];
   later: Later[] = [];
@@ -178,6 +184,7 @@ export class World {
     this.boss = null;
     this.bolts = [];
     this.later = [];
+    this.kegs = [];
     this.finds = (room.finds ?? []).map((f, i) => ({ ...f, id: `${id} ${i}` })).filter((f) => !this.taken.has(f.id));
     if (id !== undefined && this.visited.has(id)) {
       for (const i of this.#fallen.get(id) ?? []) {
@@ -200,6 +207,7 @@ export class World {
   add(kind: EnemyKind, x: number, y: number, facing = 0): Enemy {
     const enemy = newEnemy(++this.#ids, kind, x, y, facing, this.random);
     pushOut(enemy, this.#all);
+    Object.assign(enemy.home, { x: enemy.x, y: enemy.y });
     this.enemies.push(enemy);
     return enemy;
   }
@@ -378,6 +386,7 @@ export class World {
       if (!this.won && !this.enemies.includes(this.boss.enemy)) this.#win();
     }
     stepMissiles(this);
+    stepKegs(this);
     stepBolts(this);
     stepLater(this);
     this.#pickUp();
@@ -409,6 +418,7 @@ export class World {
     this.enemies = [];
     this.boss = null;
     this.missiles = [];
+    this.kegs = [];
     this.fires = this.fires.filter((f) => f.x < x - 1 || f.x > x + w || f.y < y - 1 || f.y > y + h);
     this.player.burns = 0;
     this.stop(HIT_STOP.boss);
@@ -504,7 +514,7 @@ export class World {
       if (distance(e, p) < AWAKE) this.awake.push(e);
       else if (e.mood !== 'calm') {
         // Whoever was left behind goes back, and nobody watches.
-        Object.assign(e, { noticed: false, x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, angle: e.home.angle, mood: 'calm', act: 'free', doubt: 0, turn: false, burns: 0, via: null });
+        Object.assign(e, { noticed: false, x: e.home.x, y: e.home.y, px: e.home.x, py: e.home.y, angle: e.home.angle, mood: 'calm', act: 'free', doubt: 0, turn: false, burns: 0, via: null, under: false });
       }
     }
   }
@@ -541,7 +551,7 @@ export class World {
 
   /** Nobody stands inside anybody else. They give way softly, by their size. */
   #makeRoom(): void {
-    const all = this.awake;
+    const all = this.awake.filter((e) => !e.under);
     const most = 420 * STEP;
     for (let i = 0; i < all.length; i++) {
       for (let j = i + 1; j < all.length; j++) this.#part(all[i], all[j], all[j].radius ** 2 / (all[i].radius ** 2 + all[j].radius ** 2), most);
@@ -550,7 +560,7 @@ export class World {
     }
     // In the air, whatever is low is no obstacle.
     pushOut(this.player, this.player.act === 'vault' ? this.tall : this.walls);
-    for (const e of all) if (pushOut(e, this.walls)) this.#crash(e);
+    for (const e of this.awake) if (pushOut(e, this.walls)) this.#crash(e);
   }
 
   /** Somebody who was thrown runs into something. */
@@ -567,6 +577,9 @@ export class World {
     const d = distance(a, b) || 0.01;
     const overlap = clamp(a.radius + b.radius - d, 0, most);
     if (!overlap) return;
+    // Nobody shoves a crate.
+    if (posing(b)) part = 1;
+    else if ('kind' in a && posing(a)) part = 0;
     if ('kind' in a) this.#crash(a);
     this.#crash(b);
     const [x, y] = [((b.x - a.x || 0.01) / d) * overlap, ((b.y - a.y) / d) * overlap];

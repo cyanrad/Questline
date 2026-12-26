@@ -6,6 +6,7 @@ import { STARTING_GEAR, type ItemId, type Worn } from '../data/items.ts';
 import type { Enemy } from '../rules/enemies.ts';
 import { TAU, rad } from '../rules/geometry.ts';
 import { swept, type Player } from '../rules/player.ts';
+import { guarded } from '../rules/tricks.ts';
 import { BLOWS, DASH, DEATH, PLAYER, RAY, RECKONING, SLASH, VAULT } from '../tuning.ts';
 import * as ground from './ground.ts';
 import * as paint from './textures.ts';
@@ -29,10 +30,10 @@ export function allTextures(): Texture[] {
     once('glow', paint.glow), once('dot', paint.dot), once('circle', paint.circle), once('question', paint.question), once('alarm', paint.alarm), once('bricks', paint.bricks),
     ...[0, 1, 2, 3].map((i) => once(`splash ${i}`, () => paint.splash(i))),
     ...(Object.keys(ENEMY) as EnemyKind[]).flatMap((kind) => [once(kind, () => paint.enemy(ENEMY[kind])), weaponTexture(kind)]),
-    once('timber weapon', paint.WEAPONS.timber),
+    once('timber weapon', paint.WEAPONS.timber), once('keg', paint.keg), once('flask', paint.flask), once('crates', () => ground.thing('crates')),
     ...(Object.keys(SWORDS) as ItemId[]).map(swordTexture), ...(Object.keys(ARMORS) as ItemId[]).map(armorTexture),
     ...(Object.keys(ground.FLOORS) as (keyof typeof ground.FLOORS)[]).map((floor) => once(floor, ground.FLOORS[floor])),
-    ...(['roof', 'charred', 'cage', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown'] as const).map((name) => once(name, ground[name])),
+    ...(['roof', 'charred', 'cage', 'stairs', 'hole', 'grate', 'basket', 'timber', 'bench', 'bars', 'crown', 'peek'] as const).map((name) => once(name, ground[name])),
   ];
 }
 
@@ -270,11 +271,26 @@ export class Foe extends Actor {
     this.#pop = Math.max(0, this.#pop - dt);
     const r = e.radius;
     let [to, hand, size, swell, quick, strong] = [0.75, r * 0.8, 1, 1, 14, 1];
-    if (e.act === 'attack') {
+    const { shield } = ENEMY[e.kind];
+    if (shield) {
+      // Held in front, thrust forward, and after that at their side for a moment.
+      const t = e.act === 'attack' ? Math.min(1, e.t / e.attack[e.part]) : 0;
+      if (guarded(e)) [to, hand] = [0, r * (1.05 - 0.45 * ease(t))];
+      else if (e.act === 'attack' && e.part === 'active') [to, hand, quick] = [0, r * 1.5, 60];
+      else [to, hand] = [1.5, r * 1.05];
+      if (e.act === 'attack' && e.part === 'windup') strong = 1 + t;
+      else if (e.act === 'flinch') strong = 0.6;
+      else if (e.mood !== 'hunting') strong = 0.6;
+    } else if (e.act === 'attack') {
       const a = e.attack;
       const t = Math.min(1, e.t / a[e.part]);
       if (e.part === 'windup') strong = 1 + t;
-      if ('radius' in a.shape && a.shape.ahead) {
+      if (a.bursts) {
+        // It gets rounder and blinks faster until there is no more room in it.
+        [to, swell, quick, strong] = [0.75, 1 + 0.4 * ease(t) + 0.06 * Math.sin(e.t * e.t * 70), 40, 1 + 2 * t * (0.5 + 0.5 * Math.sin(e.t * e.t * 70))];
+      } else if (a.wards) {
+        [to, hand, size, quick] = e.part === 'windup' ? [0, r * (0.8 + 0.5 * ease(t)), 1 + 0.15 * ease(t), 20] : [0, r * 1.1, 1.1, 20];
+      } else if ('radius' in a.shape && a.shape.ahead) {
         // Drawn in over the head for a long moment, and then slammed down.
         if (e.part === 'windup') [to, hand, size, swell, quick] = [mix(0.75, 0, ease(t)), mix(r * 0.8, -r, ease(t)), 1 + 0.25 * ease(t), 1 + 0.16 * ease(t), 30];
         else [to, hand, swell, quick] = [0, r * 0.95, 0.95, 60];

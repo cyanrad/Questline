@@ -30,6 +30,8 @@ export class Place {
   readonly over = new Container();
   /** Stains lie on the ground, under the fire. */
   readonly stains = new Container();
+  /** What stands around like everything else, but isn't. */
+  readonly crates = new Container();
   #glows = new Container();
   #fire = new Fires();
   /** The light that each fire gives. */
@@ -69,8 +71,8 @@ export class Place {
     this.#room = room;
     this.#fire.build(room.width, room.height);
     const kept: Container[] = [this.#fire.bed, this.#fire.flames];
-    for (const layer of [this.#glows, this.stains, this.over]) layer.removeChildren().forEach((c) => c.destroy({ children: true }));
-    this.ground.removeChildren().forEach((c) => c !== this.stains && c.destroy({ children: true }));
+    for (const layer of [this.#glows, this.stains, this.crates, this.over]) layer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.ground.removeChildren().forEach((c) => c !== this.stains && c !== this.crates && c.destroy({ children: true }));
     this.tops.removeChildren().forEach((c) => !kept.includes(c) && c.destroy({ children: true }));
     this.lights.addChild(this.#glows);
     this.#fires.clear();
@@ -165,7 +167,7 @@ export class Place {
     high.addChild(this.#fire.blazes(burning));
     this.#gate = new Sprite({ texture: once('bars', ground.bars), anchor: 0.5, visible: false });
     if (room.gate && !here) this.#gate.position.set(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h / 2);
-    this.ground.addChild(floors, things, this.stains, seams, low, flames);
+    this.ground.addChild(floors, things, this.stains, seams, low, this.crates, flames);
     // Fire is bright enough to show even where nobody can see the ground.
     this.tops.addChild(this.#fire.bed, tops, rims, this.#gate, this.#fire.flames, high);
 

@@ -219,7 +219,7 @@ const all = hooks({
   bowling: {
     pulling(w, e, h) {
       for (const o of w.awake) {
-        if (o === e || h.over.has(o.id) || distance(o, e) > o.radius + e.radius + 4) continue;
+        if (o === e || o.under || h.over.has(o.id) || distance(o, e) > o.radius + e.radius + 4) continue;
         h.over.add(o.id);
         stun(w, o);
         push(o, angleTo(e, o), 30);

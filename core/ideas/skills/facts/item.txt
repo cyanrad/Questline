@@ -9,7 +9,7 @@ For the Warrior, whose styles are paladin, duelist, berserker, all-round, hook, 
   uncommon: damage:[4,9]. Two slashes to a combo. They take 40% longer and reach 25% further.
   rare: damage:[5,11]. The drop: Hold the finisher to charge it. Let go on the glint for double damage.
   epic: damage:[6,13]
-  legendary: damage:[8,15]. Committed: Goblets and goblins can’t interrupt a charge. A kill on the glint gives all stamina back.
+  legendary: damage:[8,15]. Committed: Nobody smaller than an ogre can interrupt a charge. A kill on the glint gives all stamina back.
 - Needle (sword, duelist, swings thrust), found with: Kill 5 enemies from behind that never noticed you, in one run
   rare: damage:[3,5]. Point: Long, narrow thrusts. From behind they deal double, from the front a quarter less.
   epic: damage:[4,7]
@@ -87,7 +87,7 @@ For the Arcane Wizard, whose styles are riftwalker, prismatist, annihilator, all
 - Citadel Robe (armor, all-round), there from the start
   common: health:80,stamina:100,guard:[4,6]
   uncommon: health:88,guard:[7,9]
-  rare: health:96,stamina:110,guard:[10,12]. Composure: A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.
+  rare: health:96,stamina:110,guard:[10,12]. Composure: A hit from anybody smaller than an ogre puts out two of your stars, instead of ending the ray.
   epic: health:108,guard:[14,16]
   legendary: health:120,stamina:120,guard:[17,19]. Backlash: With all stars lit, being hit fires the ray at whoever did it.
 - Mantle of Stone (armor, riftwalker), found with: Banish an ogre

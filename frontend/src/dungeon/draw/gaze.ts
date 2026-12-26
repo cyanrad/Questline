@@ -5,6 +5,7 @@ import { clamp, distance, rad, type Rect, type Vec } from '../rules/geometry.ts'
 import type { World } from '../rules/world.ts';
 import { SENSES } from '../tuning.ts';
 import { fan } from '../rules/sight.ts';
+import { posing } from '../rules/tricks.ts';
 
 /** Enough for the arc and for every corner that a gaze can meet. The ones that are left lie on top of the last. */
 const POINTS = 120;
@@ -128,7 +129,7 @@ export class Gazes {
     const here = new Set<number>();
     for (const e of w.enemies) {
       // Those who are already after the player look everywhere.
-      const looks = sneaks && e.mood !== 'hunting' && !isBoss(e.kind);
+      const looks = sneaks && e.mood !== 'hunting' && !isBoss(e.kind) && !posing(e);
       let gaze = this.#all.get(e.id);
       if (!gaze && !looks) continue;
       if (!gaze) this.#all.set(e.id, (gaze = new Gaze(lights, this.air)));

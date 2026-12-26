@@ -117,8 +117,10 @@ const figure = thing({
 });
 export const DISTRICTS = ['village', 'cellars', 'caves', 'depths'] as const;
 const places = (note: string) => list(one(DISTRICTS), 0, 4, note);
+/** Those that are built in, besides the king. */
+export const FOES = ['goblet', 'goblin', 'ogre', 'slinger', 'doorman', 'cutter', 'firebug', 'mimic', 'fuse', 'burrower', 'acolyte'] as const;
 export const enemy = thing({
-  name, insteadOf: one(['goblet', 'goblin', 'ogre', 'nobody'], 'Whom it sometimes stands in for in the rooms that exist'), places: places('Where it does. None if it only belongs to rooms that you make'),
+  name, insteadOf: one([...FOES, 'nobody'], 'Whom it sometimes stands in for in the rooms that exist'), places: places('Where it does. None if it only belongs to rooms that you make'),
   weight: one(['small', 'middle', 'heavy']), radius: number(6, 30), health: whole(2, 120), speed: number(60, 260), turn: number(90, 720, 'Degrees per second'), hold: number(40, 260, 'Where it waits for its turn'),
   shy: number(0, 1, 'How fast it backs off from somebody who comes closer'), rest: list(number(0.2, 3), 2, 2, 'Seconds between attacks'), sneaky: truth('Prefers the back'),
   hops: number(0, 0.8, 'How often it jumps back from a slash'), attacks: list(attack, 1, 3), look: figure,
@@ -131,7 +133,7 @@ export const boss = thing({
   }), 4, 9),
   near: list(list(text(20), 1, 5), 2, 2, 'The attacks up close in the first and the second half'), afar: list(list(text(20), 1, 3), 2, 2, 'The attacks against somebody who stays away, in both halves'),
   turnsAt: number(0.35, 0.65, 'The part of his health at which the second half begins'), burns: truth('His hall burns from the edge in the second half'),
-  calls: list(key('An enemy: goblet, goblin, ogre or one that you made'), 0, 3, 'Who comes to help him then'), look: figure,
+  calls: list(key(`An enemy: ${FOES.join(', ')} or one that you made`), 0, 3, 'Who comes to help him then'), look: figure,
 });
 
 export const FLOORS = ['cobbles', 'soil', 'planks', 'slabs', 'rock', 'hall', 'rug'] as const;
@@ -141,7 +143,7 @@ export const chamber = thing({
   place: one([...DISTRICTS, 'world'], 'Where in the village it can turn up, or only in a world that you make'),
   instead: text(12, 'The number of a room of the village that it replaces for good, or empty'),
   hall: truth('The hall of a boss. Its only door is in the west'), floor: one(FLOORS), rows: list(text(40), 10, 26, 'The drawing, one letter for each square'),
-  who: list(thing({ letter: one(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']), kind: key('goblet, goblin, ogre or an enemy that you made'), looks: one(LOOKS), walks: one(['', '1', '2', '3', '4'], 'Where it walks to and back') }), 0, 8),
+  who: list(thing({ letter: one(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']), kind: key(`${FOES.join(', ')} or an enemy that you made`), looks: one(LOOKS), walks: one(['', '1', '2', '3', '4'], 'Where it walks to and back') }), 0, 8),
   patches: list(thing({ floor: one(FLOORS), x: whole(0, 40), y: whole(0, 30), w: whole(1, 40), h: whole(1, 30) }), 0, 4, 'Another floor in some part of it'),
 });
 

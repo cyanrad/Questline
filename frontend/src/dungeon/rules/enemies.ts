@@ -1,9 +1,10 @@
 import { ENEMY, isBoss, type EnemyKind } from '../data/enemies.ts';
-import { FIRE, GROUP, HOOK, NOISE, ROUNDS, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
+import { DIG, FIRE, GROUP, HOOK, NOISE, ROUNDS, SENSES, STEADY, STEP, type Attack } from '../tuning.ts';
 import { TAU, angleTo, approach, clear, distance, inSlice, rad, turnBy, turnTo, type Vec } from './geometry.ts';
 import { shoot } from './boss.ts';
 import { closed, type Hit } from './combat.ts';
 import { fadeThrust, hurtPlayer, push, type Part } from './player.ts';
+import { bless, choose, explode, leave, openers, posing, stops } from './tricks.ts';
 import type { World } from './world.ts';
 
 export interface Enemy {
@@ -69,6 +70,10 @@ export interface Enemy {
   viaFor: number;
   /** Makes each one circle and look around a little differently. */
   quirk: number;
+  /** It is under the ground, where nothing reaches it. */
+  under: boolean;
+  /** Where it throws something. */
+  spot: Vec | null;
 }
 
 export interface Blow {
@@ -86,7 +91,7 @@ export function newEnemy(id: number, kind: EnemyKind, x: number, y: number, angl
     id, kind, x, y, px: x, py: y, radius: data.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle, health: data.health,
     mood: 'calm', doubt: 0, act: 'free', part: 'windup', t: 0, attack: data.attacks[0], landed: false, flinch: 0, steady: 0, turn: false, waited: 0,
     rest: 0.1 + random() * 0.4, known: { x, y }, unseen: 0, hugged: 0, flee: 0, hopRest: 0, fled: false, home: { x, y, angle }, rounds: null, leg: 0, rested: 0, quirk: random(), burns: 0, via: null, viaFor: 0,
-    stunned: 0, noticed: false, marks: {}, stride: 0, group: 0,
+    stunned: 0, noticed: false, marks: {}, stride: 0, group: 0, under: false, spot: null,
   };
 }
 
@@ -100,6 +105,8 @@ export function stepEnemies(w: World): void {
   for (const e of crowd) sense(w, e);
   giveTurns(w);
   for (const e of crowd) {
+    // Somebody else may have blown it up just now.
+    if (!w.enemies.includes(e)) continue;
     e.t += STEP;
     fadeThrust(e);
     e.rest = Math.max(0, e.rest - STEP);
@@ -114,8 +121,9 @@ export function stepEnemies(w: World): void {
       if (e.t >= ENEMY[e.kind].hop!.time) e.act = 'free';
     } else if (e.mood === 'hunting') hunt(w, e);
     else wander(w, e);
+    if (e.under && e.mood !== 'hunting') emerge(w, e);
     // Nobody walks into fire. But a push, or their own leap, still carries them there.
-    if (e.act !== 'attack' && !w.burning(e)) {
+    if (e.act !== 'attack' && !e.under && !w.burning(e)) {
       const ahead = (x: number, y: number): boolean => w.burning({ x: e.x + x * 0.09, y: e.y + y * 0.09 });
       if (ahead(e.velocity.x, 0)) e.velocity.x = 0;
       if (ahead(0, e.velocity.y)) e.velocity.y = 0;
@@ -123,8 +131,8 @@ export function stepEnemies(w: World): void {
     }
     e.x += (e.velocity.x + e.thrust.x) * STEP;
     e.y += (e.velocity.y + e.thrust.y) * STEP;
-    if (w.burning(e)) e.burns = FIRE.after;
-    if (!e.burns) continue;
+    if (!e.under && w.burning(e)) e.burns = FIRE.after;
+    if (!e.burns || !w.enemies.includes(e)) continue;
     e.burns = Math.max(0, e.burns - STEP);
     e.health -= FIRE.perSecond * STEP;
     if (e.health <= 0) fall(w, e, { damage: 0, angle: e.angle + Math.PI, push: 0, finisher: false, behind: false }, null);
@@ -136,6 +144,14 @@ export function stepEnemies(w: World): void {
 function sense(w: World, e: Enemy): void {
   const p = w.player;
   const d = distance(e, p);
+  if (posing(e)) {
+    if (p.act === 'dead' || d > ENEMY[e.kind].poses! || !clear(e, p, w.tall)) return;
+    e.angle = angleTo(e, p);
+    notice(w, e);
+    // It has waited for this the whole time.
+    [e.rest, e.waited] = [0, GROUP.patience / 2];
+    return;
+  }
   const hunting = e.mood === 'hunting';
   // Whoever can neither see nor hear that far doesn't have to look.
   const open = d < Math.max(SENSES.sight * 1.5, p.noise + e.radius) && clear(e, p, w.tall);
@@ -167,15 +183,16 @@ function sense(w: World, e: Enemy): void {
   } else if (e.doubt === 0 && e.mood === 'wary') e.mood = 'calm';
 }
 
-function notice(w: World, e: Enemy): void {
+export function notice(w: World, e: Enemy): void {
   if (e.mood === 'hunting' || isBoss(e.kind)) return;
+  if (posing(e)) w.tell({ type: 'unfold', x: e.x, y: e.y, radius: e.radius });
   e.mood = 'hunting';
   e.noticed = true;
   e.doubt = 1;
   e.unseen = 0;
   e.known = { x: w.player.x, y: w.player.y };
   w.tell({ type: 'notice', id: e.id, kind: e.kind, x: e.x, y: e.y });
-  for (const other of w.enemies) if (other !== e && distance(e, other) < SENSES.call) notice(w, other);
+  for (const other of w.enemies) if (other !== e && !posing(other) && distance(e, other) < SENSES.call) notice(w, other);
 }
 
 function calmDown(e: Enemy): void {
@@ -247,7 +264,7 @@ function wander(w: World, e: Enemy): void {
     }
     return;
   }
-  if (distance(e, e.home) > 12) {
+  if (distance(e, e.home) > (ENEMY[e.kind].poses ? 1 : 12)) {
     // Those who walk together keep the same pace.
     go(w, e, e.home, e.rounds ? Math.min(ROUNDS.pace, speed * 0.7) : speed * 0.5);
     face(e, Math.atan2(e.velocity.y, e.velocity.x));
@@ -259,6 +276,7 @@ function wander(w: World, e: Enemy): void {
       e.home = { ...to, angle: angleTo(e, to) };
     }
     approach(e.velocity, 0, 0, speed * 9 * STEP);
+    if (posing(e)) return;
     face(e, e.home.angle + Math.sin(w.time * 0.7 + e.quirk * TAU) * 0.6, 0.25);
   }
 }
@@ -268,6 +286,7 @@ function hunt(w: World, e: Enemy): void {
   const p = w.prey;
   const data = ENEMY[e.kind];
   const d = distance(e, p);
+  if (data.digs && !e.under && !e.rest) dig(w, e);
   e.hugged = d < e.radius + p.radius + 16 ? e.hugged + STEP : Math.max(0, e.hugged - 2 * STEP);
   if (e.flee > 0) {
     e.flee -= STEP;
@@ -294,10 +313,12 @@ function hunt(w: World, e: Enemy): void {
     e.rest = 0.3;
     return;
   }
+  // Whoever wanted to throw something and has the player in front of them does something else, if they can.
+  if (e.attack.shoots && d < e.attack.from) e.attack = openers(e.kind).find((a) => d >= a.from && d <= a.to && !a.wards) ?? e.attack;
   const attack = data.attacks.find((a) => a.hugged && e.hugged >= a.hugged) ?? e.attack;
   const inReach = d <= attack.to && d >= attack.from;
   const aims = Math.abs(turnTo(e.angle, angleTo(e, p))) < 0.35 || !!attack.hugged;
-  if (inReach && aims && clear(e, p, w.walls) && w.time - w.lastAttack >= GROUP.apart) begin(w, e, attack);
+  if (inReach && aims && clear(e, p, attack.shoots ? w.tall : w.walls) && w.time - w.lastAttack >= GROUP.apart) begin(w, e, attack);
   else if (d < attack.from) go(w, e, { x: e.x * 2 - p.x, y: e.y * 2 - p.y }, data.speed * 0.8);
   else if (d > attack.to * 0.92) go(w, e, p, data.speed);
   else approach(e.velocity, 0, 0, data.speed * 9 * STEP);
@@ -363,9 +384,19 @@ function giveTurns(w: World): void {
     used += ENEMY[e.kind].cost;
     e.turn = true;
     e.waited = 0;
-    const choices = ENEMY[e.kind].attacks.filter((a) => !a.hugged);
-    e.attack = distance(e, p) > 90 ? choices[Math.floor(w.random() * choices.length)] : choices[0];
+    const choices = openers(e.kind);
+    e.attack = choose(w, e) ?? (distance(e, p) > 90 ? choices[Math.floor(w.random() * choices.length)] : choices[0]);
   }
+}
+
+function dig(w: World, e: Enemy): void {
+  e.under = true;
+  w.tell({ type: 'dig', x: e.x, y: e.y, radius: e.radius });
+}
+
+function emerge(w: World, e: Enemy): void {
+  e.under = false;
+  w.tell({ type: 'emerge', x: e.x, y: e.y, radius: e.radius });
 }
 
 function begin(w: World, e: Enemy, attack: Attack): void {
@@ -375,6 +406,8 @@ function begin(w: World, e: Enemy, attack: Attack): void {
   e.t = 0;
   e.landed = false;
   e.hugged = 0;
+  e.spot = null;
+  if (ENEMY[e.kind].digs && !e.under) dig(w, e);
   w.lastAttack = w.time;
   w.tell({ type: 'tell', kind: e.kind, attack: attack.name, time: attack.windup, x: e.x, y: e.y });
 }
@@ -392,19 +425,36 @@ function fight(w: World, e: Enemy): void {
     e.velocity.y = Math.sin(e.angle) * speed;
   };
   if (e.part === 'windup') {
-    if (e.t < a.windup * AIMS_UNTIL) face(e, angleTo(e, prey), 0.6);
+    if (e.t < a.windup * AIMS_UNTIL) {
+      face(e, angleTo(e, prey), 0.6);
+      if (a.shoots) e.spot = { x: prey.x, y: prey.y };
+      if (e.under) {
+        const d = distance(e, prey) || 1;
+        const pace = Math.min(DIG.follows, d * 8) / d;
+        e.velocity = { x: (prey.x - e.x) * pace, y: (prey.y - e.y) * pace };
+      }
+    }
     if (a.back && e.t < a.windup * 0.5) walk(-a.back / (a.windup * 0.5));
     if (e.t < a.windup) return;
     e.part = 'active';
     e.t = 0;
     w.tell({ type: 'strike', kind: e.kind, attack: a.name, time: a.active, x: e.x, y: e.y });
+    if (e.under) emerge(w, e);
     if (a.shoots) shoot(w, e, a);
+    if (a.wards) bless(w, e, a.wards);
+    if (a.bursts) {
+      e.marks.burst = 1;
+      explode(w, e, e);
+      fall(w, e, { damage: 0, angle: e.angle + Math.PI, push: 0, finisher: true, behind: false }, null);
+    }
   } else if (e.part === 'active') {
     if (a.leap && !a.shoots) walk(a.leap / a.active);
-    if (!e.landed && !a.shoots && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
+    if (!e.landed && a.damage && !a.shoots && reaches(e, a, p) && clear(e, p, w.walls)) e.landed = hurtPlayer(w, a.damage, angleTo(e, p), a.push, e, a);
     // It may have been stopped by that.
     if (e.act !== 'attack') return;
     if (e.t < a.active) return;
+    const next = a.next && ENEMY[e.kind].attacks.find((o) => o.name === a.next);
+    if (next) return begin(w, e, next);
     e.part = 'recovery';
     e.t = 0;
     e.turn = false;
@@ -423,7 +473,8 @@ export function reaches(e: Enemy, a: Attack, c: Vec & { radius: number }): boole
 function fall(w: World, e: Enemy, blow: Blow, hit: Hit | null): void {
   w.tell({ type: 'die', id: e.id, kind: e.kind, x: e.x, y: e.y, angle: blow.angle, finisher: blow.finisher, behind: blow.behind });
   w.enemies = w.enemies.filter((other) => other !== e);
-  if (!blow.quiet) for (const other of w.enemies) if (distance(e, other) < SENSES.call) notice(w, other);
+  if (!blow.quiet) for (const other of w.enemies) if (!posing(other) && distance(e, other) < SENSES.call) notice(w, other);
+  leave(w, e);
   w.each('kills', e, hit);
   // The last of a group loses heart for a moment.
   const left = w.enemies.filter((other) => other.kind === e.kind && distance(e, other) < GROUP.range);
@@ -434,6 +485,8 @@ function fall(w: World, e: Enemy, blow: Blow, hit: Hit | null): void {
 export function hitEnemy(w: World, e: Enemy, blow: Blow | Hit): boolean {
   const data = ENEMY[e.kind];
   if (closed(w, e)) return false;
+  // A strike has asked this already.
+  if (!('source' in blow) && stops(w, e, blow)) return false;
   e.health -= blow.damage;
   if (e.health <= 0) {
     fall(w, e, blow, 'source' in blow ? blow : null);
@@ -462,7 +515,7 @@ export function hitEnemy(w: World, e: Enemy, blow: Blow | Hit): boolean {
 export function provoke(w: World, reach: number): void {
   const p = w.player;
   const e = w.awake
-    .filter((o) => !isBoss(o.kind) && (o.act === 'free' || o.act === 'hop') && distance(o, p) < reach && clear(o, p, w.tall))
+    .filter((o) => !isBoss(o.kind) && !posing(o) && (o.act === 'free' || o.act === 'hop') && distance(o, p) < reach && clear(o, p, w.tall))
     .sort((a, b) => distance(a, p) - distance(b, p))[0];
   const he = w.boss?.open ? w.boss.enemy : null;
   if (he && he.act === 'free' && distance(he, p) < reach + he.radius && (!e || distance(he, p) < distance(e, p))) {
@@ -474,7 +527,7 @@ export function provoke(w: World, reach: number): void {
   e.angle = angleTo(e, p);
   Object.assign(e, { turn: true, waited: 0, rest: 0, flee: 0 });
   const d = distance(e, p);
-  const all = ENEMY[e.kind].attacks.filter((a) => !a.hugged);
+  const all = openers(e.kind).filter((a) => !a.wards);
   // Between two of them, the longer one still gets there.
   const fits = all.find((a) => d >= a.from && d <= a.to) ?? all.find((a) => d <= a.to);
   if (fits) begin(w, e, fits);

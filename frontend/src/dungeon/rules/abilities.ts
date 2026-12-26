@@ -235,7 +235,7 @@ function fly(w: World, c: Controls): void {
   p.angle = angleTo(p, c.aim);
   if (v.meets) Object.assign(v.meets, { x: v.meets.x + (v.to.x - v.meets.x) * 0.06, y: v.meets.y + (v.to.y + 16 - v.meets.y) * 0.06 });
   for (const e of w.awake) {
-    if (v.over.has(e.id) || distance(e, p) > e.radius + p.radius) continue;
+    if (e.under || v.over.has(e.id) || distance(e, p) > e.radius + p.radius) continue;
     v.over.add(e.id);
     e.marks.dazzled = VAULT.time - p.t + VAULT.dazzles;
     w.each('over', e);
@@ -280,7 +280,7 @@ export function stepHook(w: World): void {
     h.gone += HOOK.speed * STEP;
     h.x += Math.cos(h.angle) * HOOK.speed * STEP;
     h.y += Math.sin(h.angle) * HOOK.speed * STEP;
-    const e = w.awake.find((o) => w.enemies.includes(o) && distance(o, h) < o.radius + 8);
+    const e = w.awake.find((o) => w.enemies.includes(o) && !o.under && distance(o, h) < o.radius + 8);
     if (e) return caught(w, h, e);
     const stopped = w.tall.some((b) => h.x > b.x && h.x < b.x + b.w && h.y > b.y && h.y < b.y + b.h);
     if (stopped || h.gone > w.kit.hook.reach) w.hook.out = null;

@@ -54,7 +54,7 @@ export const WIZARD = hooks({
     banishes(w, e) {
       if (isBoss(e.kind)) return;
       const other = w.awake
-        .filter((o) => o !== e && w.enemies.includes(o) && distance(o, e) < ARCANE.collision)
+        .filter((o) => o !== e && !o.under && w.enemies.includes(o) && distance(o, e) < ARCANE.collision)
         .sort((a, b) => distance(a, e) - distance(b, e))[0];
       if (!other) return;
       const angle = angleTo(other, e);
