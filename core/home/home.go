@@ -336,6 +336,26 @@ func (s *State) offer(kind Kind, key string) (int64, error) {
 	return 0, ErrUnknown
 }
 
+// classes are those that aren't there from the start: the wizard, and whatever the robot made and the user approved.
+func classes(ctx context.Context, q store.Querier) ([]string, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT DISTINCT 'made-' || iif(json_extract(content, '$.key') > 0, json_extract(content, '$.key'), id)
+		FROM ideas WHERE kind = 'class' AND approved = 1`)
+	if err != nil {
+		return nil, fmt.Errorf("read classes: %w", err)
+	}
+	defer rows.Close()
+	list := []string{"wizard"}
+	for rows.Next() {
+		var key string
+		if err := rows.Scan(&key); err != nil {
+			return nil, err
+		}
+		list = append(list, key)
+	}
+	return list, rows.Err()
+}
+
 func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	state := State{Rooms: []Room{}, Furniture: []Furniture{}, Medals: []Medal{}, Themes: []Theme{}}
 	catalog := s.whole()
@@ -355,8 +375,13 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	if err != nil {
 		return state, err
 	}
-	state.Classes = map[string]ClassOffer{
-		"wizard": {Price: 5, Owned: owned[unlock{KindClass, "wizard"}]},
+	state.Classes = map[string]ClassOffer{}
+	classes, err := classes(ctx, q)
+	if err != nil {
+		return state, err
+	}
+	for _, key := range classes {
+		state.Classes[key] = ClassOffer{Price: config.ClassPrice, Owned: owned[unlock{KindClass, key}]}
 	}
 	done, err := readRecord(ctx, q, s.zone)
 	if err != nil {

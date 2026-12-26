@@ -1,0 +1,8 @@
+goblet: {"radius":7.5,"health":4,"speed":240,"turn":700,"hold":108,"shy":0.8,"rest":[0.3,0.8],"hop":{"chance":0.55,"far":62,"time":0.17,"again":2.2},"sneaky":true,"color":"#c3ee62"}
+- {"name":"stab","from":0,"to":78,"windup":0.35,"active":0.12,"recovery":0.45,"damage":12,"push":25,"back":18,"leap":62,"low":true,"arc":80,"reach":24}
+goblin: {"radius":11,"health":22,"speed":192,"turn":420,"hold":96,"shy":0.6,"rest":[0.5,1.1],"color":"#3ecf72"}
+- {"name":"cleave","from":0,"to":66,"windup":0.5,"active":0.1,"recovery":0.55,"damage":15,"push":60,"leap":18,"arc":130,"reach":64}
+- {"name":"lunge","from":95,"to":165,"windup":0.6,"active":0.2,"recovery":0.7,"damage":15,"push":80,"back":10,"leap":140,"low":true,"arc":90,"reach":35}
+ogre: {"radius":24,"health":86,"speed":102,"turn":125,"hold":60,"shy":0,"rest":[0.5,0.9],"color":"#e3a25c"}
+- {"name":"slam","from":0,"to":104,"windup":1,"active":0.09,"recovery":1.2,"damage":52,"push":130,"low":true,"heavy":true,"ahead":74,"radius":58}
+- {"name":"shove","from":0,"to":56,"windup":0.45,"active":0.1,"recovery":0.6,"damage":12,"push":190,"hugged":0.9,"ahead":0,"radius":66}

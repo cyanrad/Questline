@@ -1,0 +1,34 @@
+The rooms of the village. look_closer shows the drawing of any of them by its number.
+- 0 Cart gate: village, cobbles, 22 by 14, with goblet, goblet
+- 1 Three streets: village, cobbles, 25 by 15, with goblin, goblet, goblet
+- 2 Six graves: village, soil, 21 by 14, with goblin, goblet, goblet
+- 3 Watch road: village, cobbles, 36 by 12, with goblin, goblet, goblet, goblet
+- 4 The rafters: village, planks, 20 by 15, with goblin, goblet, goblet
+- 5 Smithy: village, cobbles, 23 by 15, with goblin, goblet, goblet, goblet
+- 6 Woodcutter: village, soil, 15 by 13, with goblin
+- 7 Bonfire market: village, cobbles, 27 by 17, with goblin, goblin, goblet, goblet, goblet, goblet, goblet
+- 8 Lumber yard: village, soil, 22 by 14, with ogre
+- 9 Coal lift: cellars, slabs, 21 by 15, with goblin, goblet, goblet
+- 10 Wine racks: cellars, slabs, 21 by 15, with goblin, goblet, goblet, goblet
+- 11 Portcullis: cellars, slabs, 27 by 14, with goblin, goblin, goblin
+- 12 Blind corners: cellars, slabs, 19 by 18, with goblet, goblin, goblet, goblin
+- 13 Mess hall: cellars, planks, 25 by 15, with goblin, goblin, goblet, goblet
+- 14 Rotten supports: cellars, planks, 19 by 15, with goblet, goblet, goblet, goblet, goblet
+- 15 Kiln: cellars, slabs, 19 by 15, with ogre
+- 16 Shift change: cellars, slabs, 24 by 18, with goblin, goblet, goblin, goblet
+- 17 Blue fault: caves, rock, 25 by 15, with goblin, goblet, goblin, goblet
+- 18 The shelf: caves, rock, 25 by 14, with ogre, goblet, goblet
+- 19 Fissures: caves, rock, 27 by 15, with goblet, goblet, goblet, goblet, goblet, goblet, goblin
+- 20 Split tooth: caves, rock, 21 by 15, with ogre, goblin, goblet, goblet
+- 21 Scree: caves, rock, 25 by 15, with goblin, goblin, goblet, goblet, goblet, goblet
+- 22 Hatchery: caves, rock, 19 by 15, with goblet, goblet, goblet, goblet, goblet, goblet, goblet, goblet
+- 23 Powder drift: caves, rock, 35 by 12, with goblin, goblin, goblet, goblet, goblet
+- 24 Twins: caves, rock, 30 by 15, with ogre, ogre
+- 25 Vigil: depths, slabs, 23 by 15, with ogre, goblet, goblet, goblet, goblet
+- 26 Votive chapel: depths, slabs, 15 by 12, with goblet, goblet
+- 27 Honour guard: depths, slabs, 21 by 15, with goblin, goblin, goblin, goblet, goblet
+- 28 Red court: depths, hall, 31 by 17, with goblin, goblin, goblet, goblet, ogre, goblet, goblet
+- 29 Throne: depths, hall, 27 by 23, with nobody
+
+One of them, with its enemies:
+{"name":"The rafters","place":"village","hall":false,"floor":"planks","rows":["########N###########","######......########","######......####^###","#^####...........c.#","#..................#","#......=......TT...#","#......=.a....TT...#","W......=..b...TT...E","#......=......TT...#","#.............TT...#","#...^M.............#","#...MM............##","#..*MM........BB..##","#...MM.......BBB..##","#########S##########"],"who":[{"letter":"a","kind":"goblin","looks":"w","walks":""},{"letter":"b","kind":"goblet","looks":"w","walks":""},{"letter":"c","kind":"goblet","looks":"s","walks":""}],"patches":[{"floor":"rug","x":13,"y":4,"w":4,"h":7}]}

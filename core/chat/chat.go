@@ -112,7 +112,7 @@ type Talker interface {
 
 // Maker has the tools, and knows what became of what they made.
 type Maker interface {
-	Tools(made func(ids []int64)) []agent.Tool
+	Tools(conversation string, made func(ids []int64)) []agent.Tool
 	Decided(ctx context.Context, since int64) ([]string, error)
 }
 
@@ -287,7 +287,7 @@ func (s *Service) answer(ctx context.Context, turn agent.Turn, m Message) {
 		return &m.Parts[i]
 	}
 
-	turn.Tools = s.maker.Tools(func(ids []int64) {
+	turn.Tools = s.maker.Tools(fmt.Sprintf("%d %s", m.ChatID, turn.Choice.Provider), func(ids []int64) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, id := range ids {

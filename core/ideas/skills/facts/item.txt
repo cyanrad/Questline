@@ -1,0 +1,112 @@
+For the Warrior, whose styles are paladin, duelist, berserker, all-round, hook, fire, timing, Reckoning:
+- Common Sword (sword, all-round), there from the start
+  common: damage:[1,5]
+  uncommon: damage:[2,6]
+  rare: damage:[3,7]. Unbroken: A dash no longer ends your combo.
+  epic: damage:[4,10]
+  legendary: damage:[5,12]. Fluent: The first slash within 1.5 s of any ability is a finisher.
+- Headsman (sword, berserker, swings heavy), found with: Kill an ogre
+  uncommon: damage:[4,9]. Two slashes to a combo. They take 40% longer and reach 25% further.
+  rare: damage:[5,11]. The drop: Hold the finisher to charge it. Let go on the glint for double damage.
+  epic: damage:[6,13]
+  legendary: damage:[8,15]. Committed: Goblets and goblins can’t interrupt a charge. A kill on the glint gives all stamina back.
+- Needle (sword, duelist, swings thrust), found with: Kill 5 enemies from behind that never noticed you, in one run
+  rare: damage:[3,5]. Point: Long, narrow thrusts. From behind they deal double, from the front a quarter less.
+  epic: damage:[4,7]
+  legendary: damage:[7,11]. Threaded: Vaulting over an enemy marks its back for 3 s. Hitting the mark readies Vault again.
+- Warden’s Edge (sword, paladin), found with: Deflect 10 attacks in one run
+  uncommon: damage:[2,5]
+  rare: damage:[3,6]. Ledger: A deflect stores the damage of the attack, up to 25. A finisher within 4 s deals it on top.
+  epic: damage:[4,8]
+  legendary: damage:[5,10]. Paid in full: Deflecting again with something stored releases it around you, and stuns.
+- Long Chain (sword, hook), found with: Kill the king with 5 good pulls in the fight
+  legendary: damage:[5,11],charges:3. Leash: The hook holds 3 charges. For 2 s after a pull, slashes deal 75% more to that enemy. All others take 25% less.
+- Chainmail (armor, all-round), there from the start
+  common: health:100,guard:[10,12]
+  uncommon: health:110,guard:[13,15]
+  rare: health:120,guard:[16,18]. Strike back: For 2 s after being hit, your slashes win back up to 40% of what you lost.
+  epic: health:135,guard:[21,23]
+  legendary: health:150,guard:[25,27]. Get even: Abilities win health back too. Winning back all of it refills your stamina.
+- Town Guard Plate (armor, paladin), found with: Deflect an ogre’s slam
+  uncommon: health:120,guard:[17,19],dash:5
+  rare: health:130,guard:[20,22]. Full guard: Deflect works in every direction, and stops every attack that lands in its window.
+  epic: health:145,guard:[26,28]
+  legendary: health:160,guard:[30,32]. Wall of iron: After three deflects within 6 s, the next one stuns everything near you.
+- Runner’s Leathers (armor, duelist), found with: 5 perfect dodges in one run
+  common: health:85,guard:[4,6],dash:-4
+  uncommon: health:90,guard:[6,8]
+  rare: health:95,guard:[8,10]. Left behind: A perfect dodge leaves an afterimage that enemies attack for 1 s.
+  epic: health:105,guard:[11,13]
+  legendary: health:115,guard:[13,15]. Second wind: A perfect dodge makes the next Vault within 3 s free and ready.
+- Butcher’s Straps (armor, berserker), found with: Kill the king without drinking a flask
+  rare: health:140,guard:[0,0]. Open wounds: Health lost in the last 5 s becomes damage on your next finisher that hits, one for one.
+  epic: health:155,guard:[5,7]
+  legendary: health:170,guard:[8,10]. Bloodburst: With 40 or more of it, that finisher hits all around you and stuns.
+- Smith’s Apron (armor, fire), found with: Kill 5 enemies with fire
+  uncommon: health:105,guard:[9,11]. Fire hurts you half as much.
+  rare: health:115,guard:[12,14]. Quench: Crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire.
+  epic: health:130,guard:[16,18]
+  legendary: health:135,guard:[18,20]. Forge: A Plunge leaves a burning ring for 2 s. It hurts everyone but you, and lights your sword.
+- Steel Ring (ring, all-round), there from the start
+  common: more:1
+  uncommon: more:2
+  rare: more:2. Whetted: The first slash after a dash rolls its highest damage.
+  epic: more:3
+  legendary: more:3. Variety: An ability costs half if the one before it was a different one. Reckoning then needs 75 Resolve.
+- Fisher’s Anchor (ring, hook), found with: Hook 3 enemies out of one group and kill them
+  uncommon: more:1,reach:0.15
+  rare: the same. Bowling: Whoever is being pulled knocks over those in the way, which stuns them.
+  epic: more:2,reach:0.3,hits:3
+  legendary: more:4. Reel in: A pull that makes a heavy enemy stumble carries you to him, straight into a Plunge.
+- Seal of Grudges (ring, berserker), found with: Kill the king with less than 20 health
+  rare: more:1. Grudge: Whoever hit you last is marked. Kill it before hitting anyone else to win back 12 health.
+  epic: more:3
+  legendary: more:7. Settled: A settled grudge fills 40 Resolve. Heavy enemies are settled by three finishers in a row without being hit.
+- Metronome (ring, timing), found with: Land 10 finishers without being hit
+  rare: more:1. On the beat: The sword glints when the next slash can start. Clicking right then costs no stamina.
+  epic: more:3
+  legendary: more:5. Three in time: A combo entirely on the beat ends in a finisher that cuts 100 units through everything ahead.
+- The Goblin Crown (ring, Reckoning), found with: Kill the king without being hit in his second phase
+  legendary: more:5. Hollow crown: Reckoning needs half a bar. Being hit empties it, and flasks heal half as much.
+For the Arcane Wizard, whose styles are riftwalker, prismatist, annihilator, all-round:
+- Apprentice’s Staff (sword, all-round), there from the start
+  common: damage:[2,5]
+  uncommon: damage:[3,6]
+  rare: damage:[4,8]. Residue: For 1.5 s after a full ray, rays of one or two stars cost no stamina.
+  epic: damage:[5,10]
+  legendary: damage:[6,12]. Echo: A full ray comes again a moment later, half as strong, wherever you look by then.
+- Monolith (sword, annihilator), found with: Kill an ogre with a full ray
+  uncommon: damage:[5,9]. Stars take 40% longer to light, and every ray is more than twice as wide.
+  rare: damage:[7,12]
+  epic: damage:[9,15]
+  legendary: damage:[13,22]. Keystone: While you stand still, stars light as fast as with any other staff.
+- Crystal Splinter (sword, prismatist), found with: Hit 3 enemies with one ray through a prism
+  rare: damage:[4,8]. Splinter: Three stars make a full ray. It is a quarter weaker, and costs a quarter less.
+  epic: damage:[6,11]
+  legendary: damage:[9,17]. Regrowth: A full ray through a prism keeps it there for 4 s longer, and lights the first star of your next ray.
+- Citadel Robe (armor, all-round), there from the start
+  common: health:80,guard:[4,6]
+  uncommon: health:88,guard:[7,9]
+  rare: health:96,guard:[10,12]. Composure: A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.
+  epic: health:108,guard:[14,16]
+  legendary: health:120,guard:[17,19]. Backlash: With all stars lit, being hit fires the ray at whoever did it.
+- Mantle of Stone (armor, riftwalker), found with: Banish an ogre
+  uncommon: health:100,guard:[12,14],dash:5
+  rare: health:110,guard:[15,17]. Anchor: Whoever you banish leaves a prism where they stood.
+  epic: health:120,guard:[19,21]
+  legendary: health:132,guard:[23,25]. Collision: Whoever you banish lands on the nearest other enemy, and both are stunned.
+- Apprentice’s Pendant (ring, all-round), there from the start
+  common: more:1
+  uncommon: more:2
+  rare: more:2. Primed: The first star after a dash is already lit.
+  epic: more:3
+  legendary: more:3. Cascade: A kill with a ray readies Blink 2 s sooner.
+- Event Horizon (ring, riftwalker), found with: Catch 4 enemies in one rift
+  rare: more:1. Horizon: The rift reaches 60% further.
+  epic: more:3
+  legendary: more:4. Singularity: A full ray through the rift makes it fall in at once, twice as strong.
+
+How one of each is drawn:
+- a sword, 48 long: [{"d":"M1-1.3h9v2.6H1Z","fill":"#2f4a7a"},{"d":"M0 0a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0 -3.6 0Z","fill":"#f0d28a"},{"d":"M9.4-1.6 7.4-7.4 12.4-5.6 13.4 0 12.4 5.6 7.4 7.4 9.4 1.6Z","fill":"#e6c069"},{"d":"M13 0v-2.4L30-3.4 41-2.6 48 0Z","fill":"#ffffff"},{"d":"M13 0v2.4L30 3.4 41 2.6 48 0Z","fill":"#b6c4dc"},{"d":"M14.5-.8H37L40 0 37 .8H14.5Z","fill":"#5d8fe6"}]
+- armor: {"body":"#6f655f","over":[{"d":"M-1-10 10-8V8L-1 10Q-3.4 0-1-10Z","fill":"#4a423e"},{"d":"M-1-10Q-3.4 0-1 10","line":"#ff8a45","width":1.1},{"d":"M-6.6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0Z","fill":"#f0dccb"},{"d":"M2.4-5.2Q.6 0 2.4 5.2","line":"#3a2a20","width":1.5},{"d":"M1.7000000000000002 -2.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0ZM1.7000000000000002 2.5a1.9 1.9 0 1 0 3.8 0a1.9 1.9 0 1 0 -3.8 0Z","fill":"#ffb066"}]}
+- a ring: [{"d":"M1-6V5C1 12 10 11 10 3L6 6M1 5C1 12-9 11-9 2L-5 5","line":"#71c9bd","width":2.3},{"d":"M-4-2H6M1-5A2.6 2.6 0 1 1 1-10.2 2.6 2.6 0 1 1 1-5","line":"#e4fdfa","width":1.9}]

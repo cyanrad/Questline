@@ -7,7 +7,7 @@ import { ITEMS, STARTS } from '../../data/items.ts';
 import { KINDS, formOf, type Content, type Effect, type MadeKind, type RuleData } from '../../data/made/schema.ts';
 import { LINES, NODES, nodesOf } from '../../data/nodes.ts';
 import { PRACTICE } from '../../data/rooms.ts';
-import { PLANS } from '../../data/village.ts';
+import { PLANS, VILLAGE } from '../../data/village.ts';
 import { ADDED, WORLDS } from '../../data/worlds.ts';
 import { STEP } from '../../tuning.ts';
 import { distance } from '../geometry.ts';
@@ -19,6 +19,7 @@ import { reap } from '../reap.ts';
 import { World, type Controls } from '../world.ts';
 import { check } from './check.ts';
 import { compile } from './engine.ts';
+import { factsOf, roomOf } from './facts.ts';
 import { clear, install, type Piece } from './install.ts';
 import { faultOf } from './svg.ts';
 
@@ -40,8 +41,15 @@ const run = (w: World, seconds: number, c = still): void => { for (let i = 0; i 
 before(() => void assert.deepEqual(install(EXAMPLES), []));
 after(clear);
 
-test('the forms that the robot fills in are the ones that are checked here', () => {
-  for (const kind of Object.keys(KINDS) as MadeKind[]) assert.equal(readFileSync(new URL(`skills/forms/${kind}.txt`, FROM), 'utf8').replaceAll('\r', ''), formOf(kind), 'run: npm run forms');
+test('the robot reads about the game as it is', () => {
+  clear();
+  const file = (name: string): string => readFileSync(new URL(`skills/${name}`, FROM), 'utf8').replaceAll('\r', '');
+  for (const kind of Object.keys(KINDS) as MadeKind[]) {
+    assert.equal(file(`forms/${kind}.txt`), formOf(kind), 'run: npm run forms');
+    if (factsOf(kind)) assert.equal(file(`facts/${kind}.txt`), factsOf(kind), 'run: npm run forms');
+  }
+  assert.deepEqual(JSON.parse(file('facts/rooms.json')), JSON.parse(JSON.stringify(VILLAGE.map((_, id) => roomOf(id)))), 'run: npm run forms');
+  install(EXAMPLES);
 });
 
 test('every example is good enough for the game', () => {

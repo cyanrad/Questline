@@ -1,0 +1,47 @@
+The tree of the Warrior. Its schools are general (the middle, for everybody), paladin, duelist, berserker. The first ones to learn are read the swing, into the wall, field drinker, quiet work.
+- first step (general, at 0, -1.9, beside read the swing, into the wall): A slash pressed during a dash comes out at its end: a wide backhand that counts as the second slash of a combo.
+- read the swing (general, at -1.7, -1, beside first step, field drinker, riposte): A perfect dodge gives its stamina back.
+- into the wall (general, at 1.7, -1, beside first step, quiet work, behind you): Finishers push twice as far. Whoever hits a wall or another enemy is stunned.
+- field drinker (general, at -1.7, 1, beside quiet work, read the swing, overreach): A dash can break off a drink. Killing something while you drink finishes it at once.
+- quiet work (general, at 1.7, 1, beside into the wall, field drinker, rampage): Your first hit on someone who hasn’t noticed you is a finisher from behind. If it kills, nobody hears it.
+- riposte (paladin, at -3.15, -0.5, beside read the swing, step in): The slash after a deflect becomes a thrust that carries you through the attacker and everyone behind it.
+- step in (paladin, at -4.4, 0, beside riposte, provoke, stand fast): Deflecting while you move toward the attacker carries you to it, and keeps the combo going.
+- provoke (paladin, at -5.6, -1.2, beside step in, judged): A Deflect that meets no attack makes the nearest enemy attack at once. You decide when.
+- stand fast (paladin, at -5.6, 1.2, beside step in, judged, through the pain): Reckoning’s wind-up deflects from the front, and each attack it stops makes the sweep half a finisher stronger.
+- judged (paladin, at -6.8, 0, beside provoke, stand fast, untouched): Whoever you deflect glows for 3 s. Slashes on it cost no stamina, and killing it passes the glow on.
+- overreach (berserker, at -1.65, 2.8, beside field drinker, through the pain): A fourth slash after the finisher: huge, twice the stamina, and no dash gets you out of it.
+- through the pain (berserker, at -2.2, 4.4, beside overreach, last third, stand fast): Being hit in a slash’s wind-up no longer stops it, but that hit hurts 25% more.
+- rampage (berserker, at 1.65, 2.8, beside blood price, quiet work): For 4 s after a kill, your next slash is a finisher. A kill with it starts the time again.
+- blood price (berserker, at 2.2, 4.4, beside last third, rampage, double step): Without stamina, slashes and dashes cost 4 health each. It can’t kill you.
+- last third (berserker, at 0, 5.2, beside through the pain, blood price): Below 35% health, a finisher kills any stunned goblet or goblin and gives 6 health. Flasks no longer lift you above 35%.
+- behind you (duelist, at 3.15, -0.5, beside into the wall, heel turn): For 1 s after a perfect dodge, your slashes on that attacker count as from behind.
+- heel turn (duelist, at 4.4, 0, beside behind you, double step, meet halfway): You turn around as you vault over someone. The first slash after landing stuns it if it hits its back.
+- double step (duelist, at 5.6, 1.2, beside heel turn, untouched, blood price): A second dash right as the first ends costs half and goes twice as far. Too early, it costs double.
+- meet halfway (duelist, at 5.6, -1.2, beside heel turn, untouched): Vault while the hook pulls someone in, and you meet in the air. The Plunge from there hits twice as wide.
+- untouched (duelist, at 6.8, 0, beside double step, meet halfway, judged): After 3 kills without being hit, your dash cuts whatever it passes. One hit ends it.
+The tree of the Arcane Wizard. Its schools are arcane (the middle, for everybody), riftwalker, prismatist, annihilator. The first ones to learn are first light, recoil, afterglow, lens.
+- looking glass (arcane, at -6.6, -0.5, beside borrowed time, nowhere): Fire a fully charged Crosscast. The mirror turns into a prism you can shoot through or swap with.
+- supernova (riftwalker, at -2.6, 3.9, beside return ticket, afterglow): Blink onto a prism. The rift consumes it, deals double damage and stuns the enemies it pulls in.
+- first light (arcane, at -1.5, -0.5, beside liquid light, borrowed time, slipstream, recoil): A dash no longer puts your stars out. Keep holding, and the ray goes on where it was.
+- afterglow (riftwalker, at -1.5, 2.5, beside supernova, slipstream, lens): A perfect dodge or a Banish lights the first two stars of your next ray.
+- recoil (prismatist, at 1.5, -0.5, beside first light, second facet, staredown): A full ray throws you back, and nothing can hit you on the way.
+- liquid light (arcane, at -3.4, -0.5, beside first light, borrowed time, undertow): Finishing a flask lights all five stars of your next ray.
+- borrowed time (arcane, at -4.9, -1.9, beside looking glass, liquid light, first light): A full ray that kills gives its stamina back.
+- slipstream (riftwalker, at -3.4, 2.5, beside first light, afterglow, undertow, return ticket): For 1 s after a Blink, stars light twice as fast.
+- undertow (riftwalker, at -4.9, 1.3, beside liquid light, slipstream, nowhere): The rift drags small enemies all the way to its middle, and stuns whoever it catches.
+- return ticket (riftwalker, at -4.9, 3.7, beside supernova, slipstream, nowhere): Blink again within 2 s to be back where you came from. It costs nothing.
+- nowhere (riftwalker, at -6.6, 2.5, beside looking glass, undertow, return ticket): A Blink away from an attack that is about to land counts as a perfect dodge, and Blink is ready again at once.
+- second facet (prismatist, at 3.4, -0.5, beside recoil, shatter, false idol): Two prisms can stand at once, and a ray through one also goes on to the other.
+- shatter (prismatist, at 4.9, -1.9, beside second facet, white light): Dash through a prism to break it, which stuns everyone near it.
+- false idol (prismatist, at 4.9, 0.9, beside second facet, white light, staredown): For 1.5 s, enemies attack a new prism instead of you.
+- white light (prismatist, at 6.6, -0.5, beside shatter, false idol, dust to dust): A Death Ray through a prism comes out as three, and each of them turns someone to dust.
+- lens (annihilator, at 1.5, 2.5, beside afterglow, staredown): Let go right when the last star lights up, and the ray is half as strong again.
+- staredown (annihilator, at 3.4, 2.5, beside recoil, false idol, lens, through and through): Every full ray in a row on the same enemy deals 25% more, up to double.
+- through and through (annihilator, at 4.9, 3.7, beside staredown, dust to dust): A full ray gets 25% stronger with everyone it goes through.
+- dust to dust (annihilator, at 6.6, 2.5, beside white light, through and through): The Death Ray goes through everyone in its way, and each of them gives 15 Resolve back.
+
+How some of their signs are drawn:
+- riposte: {"line":"M-11 7 6.4-4","fill":"M11.4-7.2 7.4-1.2 4.2-6.2Z","faintLine":"M-7-10 4.8 10M1.8 10.6 7.4 7.6"}
+- last third: {"line":"M9.3 5.2A10.6 10.6 0 0 1-9.3 5.2","faintLine":"M-10.6 1A10.6 10.6 0 0 1-1.6-10.5M1.6-10.5A10.6 10.6 0 0 1 10.6 1","fill":"M-1.7-6h3.4V.8L0 5.4-1.7.8Z"}
+- field drinker: {"line":"M0-10.5h5.4M1-10.5v5.2L-3.4 4.6A4 4 0 0 0 .2 10.4h5A4 4 0 0 0 8.8 4.6L4.4-5.3v-5.2","fill":"M-1.6 3H7L8 6.4Q8 9.4 5 9.4H.4Q-2.6 9.4-2.6 6.4Z","faintLine":"M-11-4h5M-12 1h4.6M-11 6h3"}
+- shatter: {"fill":"M-1-11 4-5 .6-1-4-4ZM5.4-3 9 2 5 7 2 1.4ZM-5.4-1-1.4 2-2.6 9.6-7.4 5Z","faintLine":"M-11-8-8.4-5.6M10.6-9.4 8-6.6M10.6 10.4 8 8M-11.4 9.4-9.4 7.8"}

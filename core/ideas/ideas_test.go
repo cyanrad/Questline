@@ -42,13 +42,22 @@ func setup(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	f := &fixture{T: t, home: house, rewards: rewards.New(db, quiet)}
-	f.painter = func(p event.Painting) { go f.Painted(p.ID, []byte("picture of "+p.Art[0])) }
+	f.painter = func(p event.Painting) {
+		if p.Dungeon != nil {
+			go f.Tried(p.ID, []byte("picture of a "+p.Dungeon.Kind), nil)
+			return
+		}
+		go f.Painted(p.ID, []byte("picture of "+p.Art[0]))
+	}
 	f.Service = New(db, house, func(name string, data any) {
 		if name == event.Paint {
 			f.painter(data.(event.Painting))
 		}
 	})
 	f.roll = func(int) int { return 0 } // Everything has to be earned.
+	for _, name := range skillNames() {
+		f.mark("test", "skill "+name)
+	}
 	if _, err := tags.New(db, quiet).Create(t.Context(), "Chess", nil, 0, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -59,7 +68,7 @@ func setup(t *testing.T) *fixture {
 func (f *fixture) use(name, input string) agent.Result {
 	f.Helper()
 	f.made = nil
-	for _, tool := range f.Tools(func(ids []int64) { f.made = append(f.made, ids...) }) {
+	for _, tool := range f.Tools("test", func(ids []int64) { f.made = append(f.made, ids...) }) {
 		if tool.Name == name {
 			return tool.Call(f.Context(), json.RawMessage(input))
 		}
@@ -123,6 +132,7 @@ const (
 var chair = fmt.Sprintf(`{"name":"Chess Chair","room":"studio","tier":2,"need":%s,"on":"floor","x":0.2,"y":0.3,"z":0.8,"width":60,"height":90,"shapes":%q,"light":{"on":true,"x":0.5,"y":0.1,"radius":60,"color":"#FFCF7A"},"replaces":0}`, tenTasks, shapes(30))
 
 func TestFurniture(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	idea := f.must("make_furniture", chair)
 	c := idea.Furniture
@@ -178,6 +188,7 @@ func TestFurniture(t *testing.T) {
 }
 
 func TestRoom(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	idea := f.must("make_room", cabin)
 	if idea.Room.Name != "Cabin" || idea.Room.Price != config.RoomPrice(1) || idea.Window == nil || idea.Window.Sky != "round" || idea.Window.Place.X > 0.9 {
@@ -220,6 +231,7 @@ func TestRoom(t *testing.T) {
 }
 
 func TestMedal(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	idea := f.must("make_medal", medal)
 	if m := idea.Medal; m.Needs.Text != "Defeat 3 golems" || m.Story != "You beat your old teacher." {
@@ -239,6 +251,7 @@ func TestMedal(t *testing.T) {
 }
 
 func TestTheme(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	idea := f.must("make_theme", night)
 	theme := idea.Theme
@@ -263,6 +276,7 @@ func TestTheme(t *testing.T) {
 }
 
 func TestWhatIsRefused(t *testing.T) {
+	t.Parallel()
 	good := map[string]string{"make_furniture": chair, "make_room": cabin, "make_medal": medal, "make_theme": night}
 	for name, c := range map[string]struct{ tool, path, value string }{
 		"need already met":  {"make_furniture", "need", `{"metric":"skills","goal":1,"level":0,"boss":"none"}`},
@@ -291,14 +305,18 @@ func TestWhatIsRefused(t *testing.T) {
 		"a light lie":       {"make_theme", "light", `true`},
 		"unknown font":      {"make_theme", "font", `"Comic Sans"`},
 	} {
-		f := setup(t)
-		if r := f.use(c.tool, change(good[c.tool], c.path, c.value)); !r.Failed || len(f.made) != 0 {
-			t.Errorf("%s was accepted: %s", name, r.Text)
-		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := setup(t)
+			if r := f.use(c.tool, change(good[c.tool], c.path, c.value)); !r.Failed || len(f.made) != 0 {
+				t.Errorf("it was accepted: %s", r.Text)
+			}
+		})
 	}
 }
 
 func TestRewards(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Minecraft", Icon: "mining", Currency: rewards.Coin, Price: 50}, false); err != nil {
 		t.Fatal(err)
@@ -353,7 +371,7 @@ func TestRewards(t *testing.T) {
 func TestMasteryIsPutAway(t *testing.T) {
 	f := setup(t)
 	has := func() bool {
-		return slices.ContainsFunc(f.Tools(nil), func(tool agent.Tool) bool { return tool.Name == "suggest_mastery" })
+		return slices.ContainsFunc(f.Tools("test", nil), func(tool agent.Tool) bool { return tool.Name == "suggest_mastery" })
 	}
 	if has() {
 		t.Error("the robot suggests mastery rewards although they are switched off")
@@ -379,6 +397,7 @@ func TestMasteryIsPutAway(t *testing.T) {
 }
 
 func TestLookAround(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	seen := f.use("look_around", `{}`)
 	for _, want := range []string{`"name":"Chess","level":0`, `"key":"studio"`, "Rust Sofa", "Sage green", "Seahorse", "Overworld", `"metric":"tasks"`} {
@@ -390,6 +409,7 @@ func TestLookAround(t *testing.T) {
 
 // When nobody is there to paint, the robot goes on without having seen it.
 func TestNobodyPaints(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	f.painter = func(event.Painting) {}
 	f.patience = 1
@@ -400,6 +420,7 @@ func TestNobodyPaints(t *testing.T) {
 }
 
 func TestIdeasChangeNothing(t *testing.T) {
+	t.Parallel()
 	f := setup(t)
 	before, _ := ledger.ReadBalances(t.Context(), f.db)
 	house, _ := f.home.State(t.Context())
@@ -417,7 +438,7 @@ func TestIdeasChangeNothing(t *testing.T) {
 func TestSchemas(t *testing.T) {
 	config.MasteryOn = true
 	t.Cleanup(func() { config.MasteryOn = false })
-	for _, tool := range setup(t).Tools(nil) {
+	for _, tool := range setup(t).Tools("test", nil) {
 		raw, err := json.Marshal(tool.Schema)
 		if err != nil {
 			t.Fatal(err)
@@ -452,6 +473,7 @@ func TestSchemas(t *testing.T) {
 
 // The descriptions have to know every room, and the robot has to know the rules of the house.
 func TestWhatItIsTold(t *testing.T) {
+	t.Parallel()
 	for _, r := range setup(t).home.Contents().Rooms {
 		if roomLooks[r.Key] == "" {
 			t.Errorf("nobody described the %s", r.Name)

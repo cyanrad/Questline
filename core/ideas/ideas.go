@@ -57,6 +57,8 @@ type Idea struct {
 	Room      *home.Room      `json:"room"`
 	// Window is the one that comes with a room, if it has one.
 	Window *home.Furniture `json:"window"`
+	// Dungeon is set for everything that belongs into the game.
+	Dungeon *DungeonIdea `json:"dungeon"`
 }
 
 type MasteryIdea struct {
@@ -72,17 +74,21 @@ type Service struct {
 	now  func() time.Time
 	// roll returns a number from 0 up to n.
 	roll func(n int) int
-	// patience is how long the app gets to paint a picture for the robot.
-	patience time.Duration
+	// patience is how long the app gets to paint a picture for the robot, and trialPatience to try out something for
+	// the dungeon as well.
+	patience      time.Duration
+	trialPatience time.Duration
 
 	mu sync.Mutex
 	// painting are the pictures that were asked for, by a number of their own.
-	painting map[int64]chan []byte
+	painting map[int64]chan answer
 	asked    int64
+	// read is what the robot knows of its skills in each conversation.
+	read map[string]map[string]bool
 }
 
 func New(db *store.Store, house *home.Service, emit event.Emitter) *Service {
-	return &Service{db: db, home: house, emit: emit, now: time.Now, roll: rand.IntN, patience: 12 * time.Second, painting: map[int64]chan []byte{}}
+	return &Service{db: db, home: house, emit: emit, now: time.Now, roll: rand.IntN, patience: 12 * time.Second, trialPatience: 40 * time.Second, painting: map[int64]chan answer{}, read: map[string]map[string]bool{}}
 }
 
 // List returns every idea there ever was, in the form in which the user would see the real thing.
@@ -191,6 +197,9 @@ func (s *Service) Approve(ctx context.Context, id int64) ([]Idea, error) {
 			}
 			grown = true
 			err = s.create(ctx, tx, home.KindMedal, c.Name, c, r.art, now)
+		case Class, Item, Node, Chamber, Enemy, Boss, Resource, Consumable, World:
+			grown = true // Classes have a price in the house.
+			return s.approveThing(ctx, tx, r, now)
 		}
 		if err != nil {
 			return err
@@ -357,6 +366,9 @@ func (s *Service) list(ctx context.Context) ([]Idea, error) {
 			err = json.Unmarshal(r.content, &c)
 			t := home.PreviewTheme(c, key)
 			idea.Theme = &t
+		case Class, Item, Node, Chamber, Enemy, Boss, Resource, Consumable, World:
+			c, readErr := r.dungeon()
+			idea.Dungeon, err = &c.DungeonIdea, readErr
 		}
 		if err != nil {
 			return nil, fmt.Errorf("read idea %d: %w", r.id, err)

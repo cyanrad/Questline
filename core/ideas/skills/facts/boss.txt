@@ -1,0 +1,12 @@
+king: {"radius":36,"health":320,"speed":128,"turn":190,"hold":0,"shy":0,"rest":[0.45,0.85],"color":"#f0a040"}
+- {"name":"sweep","from":0,"to":128,"windup":0.7,"active":0.14,"recovery":0.75,"damage":28,"push":110,"arc":210,"reach":142}
+- {"name":"slam","from":0,"to":165,"windup":0.9,"active":0.1,"recovery":1.4,"damage":40,"push":130,"low":true,"heavy":true,"quenches":true,"ahead":104,"radius":82}
+- {"name":"stomp","from":0,"to":80,"windup":0.5,"active":0.12,"recovery":0.6,"damage":15,"push":210,"hugged":1.5,"low":true,"ahead":0,"radius":118}
+- {"name":"charge","from":230,"to":1500,"windup":0.8,"active":2.4,"recovery":0.9,"damage":35,"push":170,"leap":640,"heavy":true,"charges":640,"arc":180,"reach":40}
+- {"name":"bench","from":180,"to":900,"windup":0.75,"active":0.05,"recovery":0.8,"damage":20,"push":70,"leap":620,"shoots":{"what":"bench","speed":520},"arc":80,"reach":26}
+- {"name":"left","from":0,"to":135,"windup":0.6,"active":0.12,"recovery":0.1,"damage":18,"push":40,"leap":26,"next":"right","arc":170,"reach":142}
+- {"name":"right","from":0,"to":999,"windup":0.42,"active":0.12,"recovery":0.1,"damage":18,"push":40,"leap":26,"next":"late slam","arc":170,"reach":142}
+- {"name":"late slam","from":0,"to":999,"windup":1.05,"active":0.1,"recovery":1.6,"damage":35,"push":130,"low":true,"heavy":true,"quenches":true,"ahead":104,"radius":88}
+- {"name":"rake","from":200,"to":1200,"windup":0.7,"active":0.05,"recovery":0.9,"damage":20,"push":40,"leap":700,"low":true,"shoots":{"what":"ember","speed":470},"arc":80,"reach":24}
+- up close he uses [["sweep","slam"],["sweep","slam","left"]], from afar [["charge","bench"],["rake"]], first half and second half
+His hall falls apart when he turns at 0.5 of his health, and what he does up close and from afar changes with it.

@@ -60,6 +60,9 @@ const (
 	// Starting a hobby or a side project costs this many pearls.
 	ExplorePrice = 10
 
+	// Every class of the dungeon beyond the first one costs this many pearls.
+	ClassPrice = 5
+
 	// This many skills are free. Every one made while there are that many costs pearls.
 	FreeSkills = 10
 	SkillPrice = 10

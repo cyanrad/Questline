@@ -27,7 +27,7 @@ var quiet = map[string]bool{
 	"Tags.List": true, "Tags.Detail": true,
 	"Rewards.List": true, "Rewards.Purchases": true, "Rewards.Similar": true,
 	"Home.State": true, "Mastery.List": true, "Chests.State": true,
-	"Ideas.List": true, "Ideas.Painted": true,
+	"Ideas.List": true, "Ideas.Painted": true, "Ideas.Tried": true,
 	"Robot.Latest": true, "Robot.Open": true, "Robot.Delete": true, "Robot.Say": true, "Robot.Stop": true, "Robot.Attach": true,
 	"Robot.Providers": true, "Robot.Choice": true, "Robot.Choose": true, "Robot.SaveKey": true,
 	"Player.Balances": true, "Computer.Slept": true, "Computer.Back": true,

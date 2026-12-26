@@ -1,7 +1,11 @@
 // Package event carries live changes out of the core without knowing who is listening.
 package event
 
-import "questline/core/config"
+import (
+	"encoding/json"
+
+	"questline/core/config"
+)
 
 const (
 	Balances = "balances"
@@ -44,4 +48,14 @@ type Painting struct {
 	// X and Y are where the window of a room is, as shares of its far wall.
 	X float64 `json:"x"`
 	Y float64 `json:"y"`
+	// Dungeon is something for the game, which has to be tried out before it is painted.
+	Dungeon *Trial `json:"dungeon"`
+}
+
+// Trial is something that the robot would like to add to the dungeon.
+type Trial struct {
+	Kind string `json:"kind"`
+	// Key is the number of what it is a new version of, or 0.
+	Key     int64           `json:"key"`
+	Content json.RawMessage `json:"content"`
 }

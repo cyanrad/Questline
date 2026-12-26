@@ -1,0 +1,15 @@
+The Warrior, with the schools general (the middle, for everybody), paladin, duelist, berserker:
+- slash, from level 0: Slash. Three clicks make a combo, and the third is a finisher.
+- defend, from level 2: Deflect. Raise the sword right before an attack from the front lands. It does nothing to you, stuns the attacker and gives stamina back.
+- move, from level 5: Vault. Leap to the pointer, over enemies, fire and low walls. Slash in the air to come down as a Plunge.
+- ranged, from level 7: Chain hook. Pulls small enemies to you, stunned. It stays in heavy ones: press again in the middle of their step or after they miss. Four hits bring it back.
+- special, from level 10: Reckoning. A sweep all around you, twice as strong against the stunned. Only fighting well fills the bar for it.
+The Arcane Wizard, with the schools arcane (the middle, for everybody), riftwalker, prismatist, annihilator:
+- slash, from level 0: Arcane Ray. Hold to light five stars, and let go to fire. The more stars and the closer you are, the stronger the ray. With all five it goes through everyone.
+- ranged, from level 2: Prism. Grows a crystal at the pointer. A ray that goes into it comes out as three, each at someone else. Four hits bring it back.
+- defend, from level 3: Crosscast. While charging, plant a mirror. Move and release to fire from both positions. Without a charge, time it to banish an attacker in front.
+- move, from level 5: Blink. Teleport without losing charge. Your rift pulls enemies in. Aim at a prism to swap places with it.
+- special, from level 8: Death Ray. Turns whoever it meets first to dust, whatever they are. Only the king survives it. Only fighting well fills the bar for it.
+
+The combo of the warrior: [{"windup":0.09,"active":0.08,"recovery":0.24,"arc":110,"reach":62,"stamina":12,"step":18,"push":20,"finisher":false},{"windup":0.09,"active":0.08,"recovery":0.24,"arc":110,"reach":62,"stamina":12,"step":18,"push":20,"finisher":false},{"windup":0.18,"active":0.1,"recovery":0.36,"arc":150,"reach":72,"stamina":18,"step":40,"push":85,"finisher":true}]
+How a sign of an ability is drawn: {"line":"M-10.4 8.4Q-8.6-9 1-9T9.6 3.4","fill":"M5.4 2.4h8L9.8 9Z","faintFill":"M-3.4 2.4h7V10.6h-7Z"}

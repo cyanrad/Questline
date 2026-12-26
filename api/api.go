@@ -205,6 +205,20 @@ func (s *Ideas) Dismiss(ctx context.Context, id int64) ([]ideas.Idea, error) {
 	return s.core.Ideas.Dismiss(ctx, id)
 }
 
+// Withdraw takes something out of the dungeon again.
+func (s *Ideas) Withdraw(ctx context.Context, id int64) ([]ideas.Idea, error) {
+	return s.core.Ideas.Withdraw(ctx, id)
+}
+
+// Tried says what the game thinks of something that the robot made for it, with a picture in base64 if it is fine.
+func (s *Ideas) Tried(id int64, picture string, complaints []string) error {
+	raw, err := base64.StdEncoding.DecodeString(picture)
+	if err == nil {
+		s.core.Ideas.Tried(id, raw, complaints)
+	}
+	return err
+}
+
 // Painted hands over a picture that the robot asked for, in base64.
 func (s *Ideas) Painted(id int64, picture string) error {
 	raw, err := base64.StdEncoding.DecodeString(picture)

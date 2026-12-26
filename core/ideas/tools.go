@@ -27,16 +27,18 @@ import (
 //go:embed robot.txt
 var System string
 
-// Tools are all that the robot can do. Made is told about every idea that comes of it.
-func (s *Service) Tools(made func(ids []int64)) []agent.Tool {
+// Tools are all that the robot can do. What it has read is remembered for each conversation, and made is told about
+// every idea that comes of it.
+func (s *Service) Tools(conversation string, made func(ids []int64)) []agent.Tool {
 	list := []agent.Tool{
+		s.readSkill(conversation),
 		{Name: "look_around", Description: "Tells you about the user, their house, what exists already, what they turned down, and what a need can ask for.", Schema: shape(object{}), Call: s.lookAround},
-		tool(s, made, "make_furniture", furnitureHelp, object{
+		tool(s, made, conversation, "furniture", "make_furniture", "Draws one new piece of furniture and shows it to the user as an idea.", object{
 			"name": text, "room": note(text, "The key of the room that it is for, from look_around"), "tier": tier, "need": needShape(), "on": oneOf([]home.Surface{home.OnFloor, home.OnWall, home.OnCeiling, home.OnRug}),
 			"x": share, "y": share, "z": share, "width": note(integer, "in cm, from 15 to 260"), "height": note(integer, "in cm, from 15 to 240"), "shapes": note(text, "The drawing"),
 			"light": shape(object{"on": truth, "x": share, "y": share, "radius": number, "color": text}), "replaces": replaces,
 		}, s.makeFurniture),
-		tool(s, made, "make_room", roomHelp, object{
+		tool(s, made, conversation, "room", "make_room", "Builds a new room of the house and shows it to the user as an idea.", object{
 			"name": text, "look": note(text, "One sentence on colors, materials and mood, for whoever draws furniture for it later"),
 			"wall": shape(object{
 				"material": oneOf(drawing.WallMaterials), "color": text, "second": note(text, "The other stripe or tile, or the grout"), "trim": note(text, "Panels, skirting board and molding"), "panels": note(truth, "Wooden panels along the foot of the wall"),
@@ -51,64 +53,28 @@ func (s *Service) Tools(made func(ids []int64)) []agent.Tool {
 			}),
 			"replaces": replaces,
 		}, s.makeRoom),
-		tool(s, made, "make_medal", medalHelp, object{
+		tool(s, made, conversation, "medal", "make_medal", "Strikes a new medal or trophy and shows it to the user as an idea.", object{
 			"name": text, "story": note(text, "At most 140 characters"), "tier": tier, "need": needShape(), "form": oneOf(slices.Concat(drawing.Medals, drawing.Trophies)), "metal": oneOf(drawing.Metals),
 			"ribbon": note(text, "Its main color"), "stripe": note(text, "Its second color"), "emblem": note(text, "The d attribute of one path on a square of 512"), "replaces": replaces,
 		}, s.makeMedal),
-		tool(s, made, "make_theme", themeHelp, themeShape(), s.makeTheme),
-		tool(s, made, "suggest_rewards", rewardsHelp(), object{
+		tool(s, made, conversation, "theme", "make_theme", "Makes a new look for the whole app and shows it to the user as an idea, which they can try on.", themeShape(), s.makeTheme),
+		tool(s, made, conversation, "rewards", "suggest_rewards", "Suggests rewards for the market, as ideas for the user.", object{
 			"currency": oneOf([]rewards.Currency{rewards.Coin, rewards.Gem}),
 			"ideas":    object{"type": "array", "minItems": 1, "maxItems": 5, "items": shape(object{"title": text, "icon": oneOf(rewards.Icons), "minutes": integer, "price": integer})},
 			"replaces": replaces,
 		}, s.suggestRewards),
+		s.makeForDungeon(conversation, made),
+		s.lookCloser(),
 	}
 	if config.MasteryOn {
-		list = append(list, tool(s, made, "suggest_mastery", masteryHelp, object{
+		list = append(list, tool(s, made, conversation, "", "suggest_mastery", masteryHelp, object{
 			"skill": note(text, "The name of a skill, from look_around"), "level": integer, "title": text, "icon": oneOf(rewards.Icons), "type": oneOf(mastery.Types), "minutes": integer, "gems": integer, "replaces": replaces,
 		}, s.suggestMastery))
 	}
 	return list
 }
 
-const furnitureHelp = `Draws one new piece of furniture and shows it to the user as an idea.
-- name: at most 24 characters.
-- On the floor it stands on y = height of its drawing. From the ceiling it hangs from y = 0, with its cord reaching up there. A rug is drawn from straight above, with height as its depth. Shapes fill the size up to the edges and stay inside.
-- x, y, z are where it stands. x goes from 0 at the left to 1 at the right. y goes from 0 at the ceiling to 1 at the floor and only counts on the wall. z goes from 0 at the front of the room to 1 at the far wall and counts on the floor and the ceiling. Tall things go to the back, from 0.8 to 0.9. Don't cover what stands there.
-- light: on only if it gives off light. Then x and y are where on the picture it comes from, radius is from 40 to 120 cm and color is warm. Otherwise the numbers are 0 and the color is #ffcf7a.`
-
-const roomHelp = `Builds a new room and shows it to the user as an idea. It is empty except for its window. Furniture comes later, piece by piece.
-- name: at most 24 characters.
-- A room is 570 cm wide, 270 high and 324 deep. Materials give it a base, and shapes make it special: a mural, arches, pipes, beams of light, shelves in the wall, a painted ceiling. Give the far wall 20 to 80 elements, unless the room should be plain.
-- Colors are muted and hold together: three or four, with one that stands out. A wall is never darker than #241d38, or furniture gets lost in front of it.
-- The lowest 82 cm of a wall are covered by the panels if there are any, the lowest 14 by the skirting board and the highest 9 by the molding.
-- window: x and y are where its middle is on the far wall, from 0 to 1. The sky shows through by itself, with the time of day. Leave its place on the far wall empty.`
-
-const medalHelp = `Strikes a new medal or trophy and shows it to the user as an idea.
-- name: at most 24 characters.
-- story: the moment that it stands for, told to the one who wears it. It can be anything in life, even what nobody can measure. Like "A proficient swimmer. You've swum for a total of 5 hours."
-- form: round, scallop, star, cross, shield and hex are medals. cup, winged, spire and orb are trophies, for the higher tiers.
-- metal: plain ones for low tiers, precious ones for high tiers.
-- ribbon and stripe: rich and muted, like #3f7f7a and #e9cf98. A trophy has none, but still name two.
-- emblem: a bold and simple silhouette that fills the square from about 50 to 460 and can be read when it is 1 cm large. Holes are cut by drawing them in the other direction. At least three details that make clear what it is. No letters.`
-
-const themeHelp = `Makes a new look for the whole app and shows it to the user as an idea, which they can try on.
-- name: at most 24 characters. tier: from 3 to 6.
-- colors: background is behind everything. plate is what cards are made of, and well is what they lie in, a bit darker or lighter than both. edge is the thin line around wells. groove is for icons that aren't lit. accent is what lights up, and accentOff is the same when it is off. coin, gem and pearl are the currencies. todo to indefinite are the states of a task. life has to stay a green, work a blue and tech a purple.
-- importance, impedance and scale are five colors each for ratings, from low to high. They have to be told apart from their neighbors.
-- top and bottom are what the page behind it all fades between, close to the background.
-- pattern: a drawing that is repeated over the page in pixels, very quiet, like stars, waves or leaves. It has to continue across its edges. Without one, its shapes are empty.
-- A theme is an idea, not a set of colors: a place, a material, a time. Text has to be easy to read, which is checked.
-- All colors are 6-digit hex in lowercase.`
-
 const masteryHelp = `Suggests something that a skill gives back at a level, as an idea for the user. It celebrates the skill without being work or practice. type is playtime (with minutes), gear (with gems as its price in US dollars), access (an event, a club or a place) or keepsake. level is above what the skill has now, by 10 at most. minutes is 0 except for playtime, and gems is 0 except for gear.`
-
-func rewardsHelp() string {
-	return fmt.Sprintf(`Suggests rewards for the market, as ideas for the user. Coins buy leisure and gems buy real things.
-- coin: earned by working, about one per minute. Time for something fun that is free: minutes from 10 to %d, and a price of %d to %d coins for each minute, with a title that names only the thing. Or a small treat: minutes 0, and a price from %d to %d.
-- gem: 1 gem stands for 1 US dollar, and the price is what it really costs, from %d to %d. minutes is always 0.
-- A reward is pure fun or comfort. Never work, study, chores or exercise in disguise, and nothing unhealthy, illegal or gambling. Specific and enticing: "Hades II" rather than "Video games". Titles have at most 40 characters.`,
-		config.MaxRewardMinutes, config.MinCoinsPerMinute, config.MaxCoinsPerMinute, config.MinItemCoins, config.MaxItemCoins, config.MinGems, config.MaxGems)
-}
 
 // Schemas
 
@@ -177,9 +143,15 @@ func themeShape() object {
 
 // Calls
 
-// tool wraps what makes something: it reads the input strictly, and shows the robot what came of it.
-func tool[In any](s *Service, made func([]int64), name, help string, properties object, build func(ctx context.Context, in In) ([]draft, int64, error)) agent.Tool {
+// tool wraps what makes something: it insists on its skill, reads the input strictly, and shows the robot what came
+// of it.
+func tool[In any](s *Service, made func([]int64), conversation, skill, name, help string, properties object, build func(ctx context.Context, in In) ([]draft, int64, error)) agent.Tool {
 	return agent.Tool{Name: name, Description: help, Schema: shape(properties), Call: func(ctx context.Context, raw json.RawMessage) agent.Result {
+		if skill != "" {
+			if err := s.needsSkill(conversation, skill); err != nil {
+				return agent.Failure(err)
+			}
+		}
 		var in In
 		d := json.NewDecoder(bytes.NewReader(raw))
 		d.DisallowUnknownFields()
@@ -243,7 +215,25 @@ func (s *Service) paint(ctx context.Context, id int64, d draft) []byte {
 	default:
 		return nil
 	}
-	done := make(chan []byte, 1)
+	answer, err := s.ask(ctx, p, s.patience)
+	if err != nil {
+		return nil
+	}
+	return answer.picture
+}
+
+// answer is what the app says about something that it was shown.
+type answer struct {
+	picture []byte
+	// complaints are why the game doesn't take something.
+	complaints []string
+}
+
+var errNoAnswer = errors.New("the app didn't answer")
+
+// ask has the app paint something, and waits for it.
+func (s *Service) ask(ctx context.Context, p event.Painting, patience time.Duration) (answer, error) {
+	done := make(chan answer, 1)
 	s.mu.Lock()
 	s.asked++
 	p.ID = s.asked
@@ -256,21 +246,32 @@ func (s *Service) paint(ctx context.Context, id int64, d draft) []byte {
 	}()
 	s.emit(event.Paint, p)
 	select {
-	case picture := <-done:
-		return picture
-	case <-time.After(s.patience):
+	case a := <-done:
+		return a, nil
+	case <-time.After(patience):
 	case <-ctx.Done():
 	}
-	return nil
+	return answer{}, errNoAnswer
 }
 
 // Painted hands over a picture that was asked for.
 func (s *Service) Painted(id int64, picture []byte) {
+	if len(picture) > 0 {
+		s.hear(id, answer{picture: picture})
+	}
+}
+
+// Tried says what the game thinks of something that it was asked to try out.
+func (s *Service) Tried(id int64, picture []byte, complaints []string) {
+	s.hear(id, answer{picture, complaints})
+}
+
+func (s *Service) hear(id int64, a answer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if done, ok := s.painting[id]; ok && len(picture) > 0 {
+	if done, ok := s.painting[id]; ok {
 		delete(s.painting, id)
-		done <- picture
+		done <- a
 	}
 }
 

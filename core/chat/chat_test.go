@@ -31,7 +31,7 @@ func (r *robot) Run(ctx context.Context, t agent.Turn, on func(agent.Event)) err
 	return r.script(ctx, t, on)
 }
 
-func (r *robot) Tools(made func([]int64)) []agent.Tool { r.made = made; return nil }
+func (r *robot) Tools(_ string, made func([]int64)) []agent.Tool { r.made = made; return nil }
 
 func (r *robot) Decided(context.Context, int64) ([]string, error) { return r.decided, nil }
 
