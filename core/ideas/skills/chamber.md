@@ -8,7 +8,7 @@ Then everything in it serves that question, and nothing else is in it.
 ## Drawing it
 
 One letter is a square of 60 units, and the player is 24 wide.
-All rows are equally long.
+All rows are equally long: decide on a width, and count every row before you send it.
 
 ```
 .  floor        #  what surrounds it: houses, trees, bricks or rock, by the floor
@@ -30,6 +30,14 @@ a-h  somebody from who      1-4  where they walk to and back
   A plain rectangle with things in it is no room.
   Cut the corners with #, let walls reach in, put something large off the middle, make one side narrow and the other open.
   Leave lanes at least two squares wide, and room to dodge where the fighting is.
+- **Nothing stands in a grid.**
+  Graves, crates and tables come in clumps of two to five that touch, each clump different, with one large open place between them.
+  Rows that repeat across the room look like a warehouse and all play the same.
+  Most rooms have 3 to 15 letters that block the way, and a few of the best have none.
+- **A patch is a place**: a carpet to the altar, a planked corner, a strip of bare rock along a wall.
+  It covers less than a third of the floor, and one or two are plenty.
+- There is no water, ice or stairs, and molten rock is F on a floor of rock.
+  When somebody asks for one, build what it does to the fight out of what is there, and tell them in a few words what it became.
 - **Light it.**
   What isn't lit is dark, so put light where somebody should look, and leave dark where somebody waits.
   Three to six lights are enough.

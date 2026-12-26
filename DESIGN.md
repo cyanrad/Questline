@@ -677,6 +677,7 @@ frontend/src/dungeon/
   tuning.ts        every number, in one file
   data/            worlds, rooms, enemies, items, abilities, nodes, classes
   rules/           movement, combat, enemy behavior, map building, progress
+  rules/made/      what the robot makes: its checks, its effects, and how it gets into the game
   draw/            the scene and its effects
   screens/         selector, hints, what is shown during a run and at its end
   menu/            gear, tree, options
@@ -685,6 +686,8 @@ frontend/src/dungeon/
 
 - Items and nodes are data that name an event ("on deflect"), a condition and an effect.
   A new one needs code only if its effect is of a kind that doesn't exist yet.
+- The robot can make new ones too, see `docs/agent.md`.
+  What it makes is the same kind of data, checked by `rules/made/check.ts` and put into the game by `rules/made/install.ts`.
 - A class says which ability sits in which slot.
   Each class defines its own unlock levels for the shared controls.
 - All XP goes through `gainXP(amount, source, id)`.
