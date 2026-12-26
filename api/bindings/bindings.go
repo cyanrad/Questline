@@ -4,6 +4,7 @@ package bindings
 
 import (
 	"questline/api"
+	"questline/client"
 	"questline/core/chat"
 	"questline/core/event"
 	"questline/core/ideas"
@@ -36,6 +37,9 @@ func All() []application.Service {
 		application.NewService(&api.Robot{}),
 		application.NewService(&api.Player{}),
 		application.NewService(&api.Dungeon{}),
+		// Vite bundles the dungeon on every platform, even when the phone hides it.
+		// Only desktop registers the local save service at runtime.
+		application.NewService(&client.Saves{}),
 		application.NewService(&api.Computer{}),
 	}
 }
