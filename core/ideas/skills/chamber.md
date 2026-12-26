@@ -29,6 +29,7 @@ a-h  somebody from who      1-4  where they walk to and back
 - **Shape it.**
   A plain rectangle with things in it is no room.
   Cut the corners with #, let walls reach in, put something large off the middle, make one side narrow and the other open.
+  An oval that is the same above and below, or left and right, is only a rectangle with its corners cut.
   Leave lanes at least two squares wide, and room to dodge where the fighting is.
 - **Nothing stands in a grid.**
   Graves, crates and tables come in clumps of two to five that touch, each clump different, with one large open place between them.

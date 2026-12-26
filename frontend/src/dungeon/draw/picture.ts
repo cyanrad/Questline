@@ -28,6 +28,8 @@ interface Shot { width: number; height: number; image: HTMLCanvasElement | strin
 /** The first picture is what a card shows. The robot sees all of them on one sheet. */
 const [CARD, GAP, WIDE] = [400, 8, 1120];
 const NIGHT = '#0b0b0d';
+/** What islands and trees are drawn on, as in the game. */
+const PAPER = [27, 27, 31];
 /** Where everybody stands. */
 const [X, Y] = [520, 400];
 
@@ -77,6 +79,20 @@ export const depict = (piece: Piece, others: readonly Piece[], now: () => readon
     }
     return compose(shots, all ? 1 : 2);
   });
+
+/** At which sides the picture of an island goes on beyond its sheet. A glow may fade into the edge. */
+export function cutOff(island: HTMLCanvasElement): string[] {
+  const { width, height } = island;
+  const g = island.getContext('2d')!;
+  const [r, b] = [width - 1, height - 1];
+  const sides: [string, number, number, number, number][] = [['at the top', 0, 0, width, 1], ['on the right', r, 0, 1, height], ['at the bottom', 0, b, width, 1], ['on the left', 0, 0, 1, height]];
+  return sides.filter(([, x, y, w, h]) => {
+    const { data } = g.getImageData(x, y, w, h);
+    let drawn = 0;
+    for (let i = 0; i < data.length; i += 4) if (PAPER.some((c, k) => Math.abs(data[i + k] - c) > 10)) drawn++;
+    return drawn > 3;
+  }).map(([side]) => side);
+}
 
 /** One for a card has to be sharp, and one for the robot small. */
 async function compose(shots: Shot[], scale: number): Promise<HTMLCanvasElement> {
@@ -288,10 +304,10 @@ function tree(who: ClassId, lit?: NodeId): Shot {
     .map(([a, b]) => `<path d="M${NODES[a].at.map((n) => n * UNIT)}L${NODES[b].at.map((n) => n * UNIT)}" stroke="#4a4a54" stroke-width="5"/>`).join('');
   const knots = ids.map((id) => `<g transform="translate(${NODES[id].at.map((n) => n * UNIT)})">${knotted(id, lit ? id === lit : true)}<text y="48" text-anchor="middle" font-family="sans-serif" font-size="13" fill="#d4d4d8">${text(NODES[id].name)}</text></g>`).join('');
   const width = Math.min(WIDE, wide);
-  return { width, height: Math.round((high / wide) * width), image: svgOf(lines + knots, width, (high / wide) * width, `${left} ${top} ${wide} ${high}`), ground: '#1b1b1f' };
+  return { width, height: Math.round((high / wide) * width), image: svgOf(lines + knots, width, (high / wide) * width, `${left} ${top} ${wide} ${high}`), ground: `rgb(${PAPER})` };
 }
 
 function ofIsland(id: Made): Shot {
   const world = WORLDS.find((w) => w.id === id)!;
-  return { width: CARD, height: Math.round((CARD * 570) / 700), image: svgOf(apart(world.island!, id), CARD, (CARD * 570) / 700, '0 0 700 570'), ground: '#1b1b1f' };
+  return { width: CARD, height: Math.round((CARD * 570) / 700), image: svgOf(apart(world.island!, id), CARD, (CARD * 570) / 700, '0 0 700 570'), ground: `rgb(${PAPER})` };
 }

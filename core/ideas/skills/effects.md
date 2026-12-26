@@ -84,4 +84,5 @@ times is a multiple of what the weapon rolls: 1 is a slash, 1.25 to 2 is strong,
   Nobody can plan with luck.
 
 The text says exactly what the rules do, with the same numbers.
+What times stands for is written in words: "hits everybody around them", "for half as much again", never "for 1.5x".
 Read both once more before you hand it in.

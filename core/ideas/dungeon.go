@@ -152,8 +152,11 @@ func (s *Service) makeForDungeon(conversation string, made func([]int64)) agent.
 			}
 			made([]int64{id})
 			text := fmt.Sprintf("The user sees it now, as idea %d.", id)
-			if key, err := s.keyOf(ctx, id); err == nil {
-				text += fmt.Sprintf(" Other things can refer to it as made-%d.", key)
+			if c, err := s.contentOf(ctx, id); err == nil {
+				text += fmt.Sprintf(" Other things can refer to it as made-%d.", c.Key)
+				if len(c.Needs) > 0 {
+					text += " Approving it also approves everything that it is made of."
+				}
 			}
 			if picture != nil {
 				text += " This is how it came out."
@@ -163,16 +166,15 @@ func (s *Service) makeForDungeon(conversation string, made func([]int64)) agent.
 	}
 }
 
-func (s *Service) keyOf(ctx context.Context, id int64) (int64, error) {
+func (s *Service) contentOf(ctx context.Context, id int64) (dungeonContent, error) {
 	found, err := records(ctx, s.db, `WHERE id = ?`, id)
 	if err != nil {
-		return 0, err
+		return dungeonContent{}, err
 	}
 	if len(found) == 0 || !found[0].kind.inDungeon() {
-		return 0, fmt.Errorf("there is no idea with the number %d in the dungeon", id)
+		return dungeonContent{}, fmt.Errorf("there is no idea with the number %d in the dungeon", id)
 	}
-	c, err := found[0].dungeon()
-	return c.Key, err
+	return found[0].dungeon()
 }
 
 // addToDungeon lets the game try something out, and keeps it if nothing is wrong with it.
@@ -209,9 +211,11 @@ func (s *Service) addToDungeon(ctx context.Context, conversation string, in dung
 		if len(found) == 0 || found[0].kind != in.Kind {
 			return 0, nil, fmt.Errorf("there is no %s with the number %d", in.Kind, replaces)
 		}
-		if c.Key, err = s.keyOf(ctx, replaces); err != nil {
+		old, err := found[0].dungeon()
+		if err != nil {
 			return 0, nil, err
 		}
+		c.Key = old.Key
 		// What is in the game stays there until the user wants the new version.
 		if found[0].decided {
 			replaces = 0

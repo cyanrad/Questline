@@ -1,6 +1,6 @@
 import type { Idea } from '../../bindings/questline/core/ideas/models.js';
 import type { Trial } from '../../bindings/questline/core/event/models.js';
-import { depict } from '../dungeon/draw/picture.ts';
+import { cutOff, depict } from '../dungeon/draw/picture.ts';
 import type { MadeKind } from '../dungeon/data/made/schema.ts';
 import { check } from '../dungeon/rules/made/check.ts';
 import type { Piece } from '../dungeon/rules/made/install.ts';
@@ -23,7 +23,10 @@ export async function tryOut({ kind, key, content: raw }: Trial): Promise<{ pict
   const complaints = check(piece, others, content.pieces);
   // In the middle of a fight there is no time to paint.
   if (complaints.length || run.active) return { picture: null, complaints };
-  return { picture: await depict(piece as Piece, others, now, true), complaints };
+  const picture = await depict(piece as Piece, others, now, true);
+  const sides = kind === 'world' ? cutOff(picture) : [];
+  if (sides.length) return { picture: null, complaints: [`island: it is cut off ${sides.join(' and ')}. All of it has to fit into 700 by 570, with some room around it`] };
+  return { picture, complaints };
 }
 
 /** Lets the user try something out before it is really there. */

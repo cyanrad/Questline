@@ -173,6 +173,7 @@ func tool[In any](s *Service, made func([]int64), conversation, skill, name, hel
 		}
 		made(ids)
 		result := agent.Result{Text: fmt.Sprintf("The user sees it now, as idea %s.", strings.Trim(fmt.Sprint(ids), "[]"))}
+		result.Text += asked(drafts[0].content)
 		if len(drafts[0].art) > 0 {
 			if result.Picture = s.paint(ctx, ids[0], drafts[0]); result.Picture != nil {
 				result.Text += " This is how it came out."
@@ -180,6 +181,23 @@ func tool[In any](s *Service, made func([]int64), conversation, skill, name, hel
 		}
 		return result
 	}}
+}
+
+// asked says what the user has to do for something, because chance may have left out what the robot chose.
+func asked(content any) string {
+	var needs *home.Need
+	switch c := content.(type) {
+	case furnitureContent:
+		needs = c.Needs
+	case home.MedalEntry:
+		needs = c.Needs
+	default:
+		return ""
+	}
+	if needs == nil {
+		return " Nothing has to be done before it can be bought, because chance left that out."
+	}
+	return fmt.Sprintf(" Before it can be bought they have to: %s.", needs.Describe())
 }
 
 func (s *Service) checkReplaces(ctx context.Context, id int64, kind Kind) error {

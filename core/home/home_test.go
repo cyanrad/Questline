@@ -406,7 +406,7 @@ func TestDescribe(t *testing.T) {
 		"Finish 5 tasks before 8 am":   {Metric: MetricDawn, Goal: 5},
 		"Finish tasks 7 days in a row": {Metric: MetricStreak, Goal: 7},
 	} {
-		if got := n.describe(); got != want {
+		if got := n.Describe(); got != want {
 			t.Errorf("%+v says %q, want %q", n, got, want)
 		}
 	}

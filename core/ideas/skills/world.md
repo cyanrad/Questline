@@ -29,6 +29,7 @@ It is cut paper like the house: dark shape, main color, light edge, light from t
 Gradients in defs are allowed here, but only for the glow around a lit window: a radialGradient that fades to nothing.
 A see-through circle has an edge and looks like a coin.
 
+- All of it fits on the sheet with some room around it, down to the lowest tip of the rock.
 - 80 to 200 elements, with the building or landmark that the boss lives in as the tallest thing, a bit off the middle.
 - The rock below hangs down in facets and gets narrower.
 - Three layers of depth: something small in front, the landmark, something behind.

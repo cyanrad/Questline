@@ -225,6 +225,7 @@ test('what is too strong, does nothing, or happens by itself is refused', () => 
     [complaints('node', (c) => { c.at = [6.9, 0.2]; }), /apart, but need/],
     [complaints('node', (c) => { c.beside = ['lens']; }), /no node of the Warrior/],
     [complaints('node', (c) => { c.text += ' \u2014 always'; }), /long dash/],
+    [complaints('node', (c) => { c.text = 'A finisher bursts for 1.5x around them.'; }), /"1\.5x" reads like a formula/],
     [complaints('item', (c) => { c.tiers[0].damage = [9, 20]; }), /what exists goes from/],
     [complaints('item', (c) => { c.tiers[2].trait = c.tiers[1].trait; }), /only raise numbers/],
     [complaints('item', (c) => { c.tiers[3].trait = { name: '', text: '', rules: [] }; }), /add something to do/],

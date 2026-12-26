@@ -58,14 +58,14 @@ func (n *Need) check() error {
 	if _, ok := bossNames[n.Boss]; ok != (n.Metric == MetricBoss) || !ok && n.Boss != "" {
 		return errors.New("bosses, and nothing else, need a kind of boss")
 	}
-	if n.describe() == "" {
+	if n.Describe() == "" {
 		return fmt.Errorf("nothing counts %q", n.Metric)
 	}
 	return nil
 }
 
-// describe says what has to be done. It always says what is really counted, whoever wrote the catalog.
-func (n *Need) describe() string {
+// Describe says what has to be done. It always says what is really counted, whoever wrote the catalog.
+func (n *Need) Describe() string {
 	if n == nil {
 		return ""
 	}
@@ -143,7 +143,7 @@ func (r record) goal(n *Need) *Goal {
 		return nil
 	}
 	have, want := r.done(n)
-	return &Goal{Text: n.describe(), Have: have, Goal: want, Met: have >= want}
+	return &Goal{Text: n.Describe(), Have: have, Goal: want, Met: have >= want}
 }
 
 func readRecord(ctx context.Context, q store.Querier, zone *time.Location) (record, error) {

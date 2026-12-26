@@ -43,6 +43,7 @@ export function check(piece: { id: number; kind: MadeKind; content: unknown }, o
   install(rest);
   try {
     twin(it, rest, say);
+    ofTexts('', piece.content, say);
     before(it, say);
     if (!wrong.length) {
       put(it);
@@ -64,6 +65,17 @@ function twin(piece: Piece, others: readonly Piece[], say: Say): void {
   };
   const all = [...(names[piece.kind] ?? []), ...others.filter((o) => o.kind === piece.kind).map((o) => o.content.name)];
   if (all.some((n) => n.toLowerCase() === piece.content.name.trim().toLowerCase())) say(`there is already something called ${piece.content.name}`);
+}
+
+/** Texts are for somebody who plays, and not for somebody who reads the rules. */
+function ofTexts(at: string, value: unknown, say: Say): void {
+  if (!value || typeof value !== 'object') return;
+  for (const [key, inside] of Object.entries(value)) {
+    const here = Array.isArray(value) ? `${at}[${key}]` : at ? `${at}.${key}` : key;
+    const formula = key === 'text' && typeof inside === 'string' && /\b\d+(\.\d+)?\s?[x\u00d7](?![a-z])/i.exec(inside);
+    if (formula) say(`${here}: "${formula[0]}" reads like a formula. Say it in words, like "for your damage" or "for half as much again"`);
+    ofTexts(here, inside, say);
+  }
 }
 
 function before(piece: Piece, say: Say): void {

@@ -375,10 +375,10 @@ func (s State) Ahead(n *Need) error {
 		return fmt.Errorf("nothing counts %q", n.Metric)
 	}
 	if n.Goal > targets[i].Most || n.Level > targets[i].Level {
-		return fmt.Errorf("%q is too far away", n.describe())
+		return fmt.Errorf("%q is too far away", n.Describe())
 	}
 	if s.done.goal(n).Met {
-		return fmt.Errorf("%q is already done", n.describe())
+		return fmt.Errorf("%q is already done", n.Describe())
 	}
 	return nil
 }

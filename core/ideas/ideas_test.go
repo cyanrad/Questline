@@ -153,6 +153,11 @@ func TestFurniture(t *testing.T) {
 		t.Errorf("the old one is still open: %+v", old)
 	}
 
+	// Whether it has to be earned is up to chance, so the robot has to hear about it.
+	if !strings.Contains(r.Text, "they have to: Finish 10 tasks.") {
+		t.Errorf("said %s", r.Text)
+	}
+
 	id := f.made[0]
 	if _, err := f.Approve(t.Context(), id); err != nil {
 		t.Fatal(err)
