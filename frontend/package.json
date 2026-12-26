@@ -8,6 +8,7 @@
     "build:dev": "vite build --minify false --mode development",
     "build": "vite build --mode production",
     "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "forms": "node --no-warnings scripts/dungeon-forms.ts",
     "test": "node --test \"src/**/*.test.ts\""
   },
   "dependencies": {

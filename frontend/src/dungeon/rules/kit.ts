@@ -32,7 +32,7 @@ export function makeKit(level = 0, worn?: Worn, rarities: Partial<Record<ItemId,
   return {
     level, class: CLASSES[id], worn, more,
     damage: stats.damage, health: stats.health, guard: stats.guard, dash: stats.dash ?? 0,
-    combo: COMBOS[ITEMS[worn.sword].combo ?? 'plain'],
+    combo: CLASSES[id].combo ?? COMBOS[ITEMS[worn.sword].combo ?? 'plain'],
     hook: { reach: HOOK.reach * (1 + (stats.reach ?? 0)), hits: stats.hits ?? HOOK.hits, charges: stats.charges ?? HOOK.charges },
     flasks: flasksAt(level),
     traits: new Set<Trait>([...all.flatMap((id) => tiersAt(ITEMS[id], rarity(id)).flatMap((t) => (t.trait ? [t.trait.id] : []))), ...nodes]),

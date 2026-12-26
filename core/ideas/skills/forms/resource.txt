@@ -1,0 +1,9 @@
+name: string. What it is called. Up to 32 letters
+text: string. What it is, in a few words. Up to 120 letters
+places: list of string. 1 to 4. village, cellars, caves, depths or a world that you made. Up to 40 letters
+count: integer. How many lie in one run. From 1 to 5
+look: list of objects. On a sheet of 24 by 24 with 0,0 in the middle. Up to 14
+  d: string. An SVG path
+  fill: string. A hex color like #c9a45c, or empty
+  line: string. The outline. A hex color like #c9a45c, or empty
+  width: number. Of the outline. From 0 to 6

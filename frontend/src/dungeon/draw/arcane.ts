@@ -59,7 +59,7 @@ export class Arcane {
   }
 
   draw(w: World, at: Vec, dt: number): void {
-    if (w.kit.class.id !== 'wizard') return;
+    if (w.kit.class.abilities.slash !== 'ray' && w.kit.class.abilities.move !== 'blink') return;
     this.#time += dt;
     for (const g of [this.#floor, this.#light, this.#crystals]) g.clear();
     this.#prisms(w, dt);

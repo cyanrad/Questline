@@ -16,7 +16,7 @@ const CAUGHT = 4;
 
 const add = (w: World, what: string): number => (w.count[what] = (w.count[what] ?? 0) + 1);
 
-function earn(w: World, item: ItemId): void {
+export function earn(w: World, item: ItemId): void {
   if (w.earned.has(item) || wearer(item) !== w.kit.class.id || w.kit.level < (ITEMS[item].level ?? 0)) return;
   w.earned.add(item);
   w.tell({ type: 'feat', item, x: w.player.x, y: w.player.y });
@@ -56,3 +56,6 @@ export const FEATS: Hooks = {
     if (!w.count['hurt by a tired king']) earn(w, 'crown');
   },
 };
+
+/** The deeds of the items that were made, which every world watches for as well. */
+export const DEEDS: Hooks[] = [];

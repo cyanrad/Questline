@@ -1,0 +1,51 @@
+name: string. What it is called. Up to 32 letters
+place: "village" | "world". Sometimes waits in the hall of the village instead of the king, or only in a world that you make
+radius: number. From 26 to 44
+health: integer. From 200 to 480
+speed: number. From 80 to 220
+turn: number. From 100 to 360
+rest: list of number. Exactly 2. From 0.3 to 1.6
+attacks: list of objects. 4 to 9
+  attack: object
+    name: string. Lower case. Up to 20 letters
+    kind: "cut" | "blow" | "shot". A cut in front, a blow on a round place, or something that flies
+    from: number. From which distance. From 0 to 500
+    to: number. From 20 to 1600
+    windup: number. From 0.3 to 1.6
+    active: number. From 0.05 to 0.4
+    recovery: number. From 0.1 to 1.8
+    damage: integer. From 3 to 60
+    push: number. From 0 to 230
+    arc: number. Of a cut, in degrees. From 20 to 330, or 0 for none
+    reach: number. Of a cut. From 14 to 220, or 0 for none
+    ahead: number. How far in front a blow lands. From 0 to 160
+    radius: number. Of a blow. From 20 to 170, or 0 for none
+    back: number. How far it draws back first. From 0 to 40
+    leap: number. How far it jumps forward with it. From 0 to 260
+    low: boolean. Close to the ground, so a leap goes over it
+    heavy: boolean. Pushes back even whoever deflects it
+    hugged: number. Only against somebody who stood close for so many seconds. From 0 to 3
+    shots: integer. From 1 to 9, or 0 for none
+    spread: number. Degrees from one shot to the next. From 0 to 60
+    speed: number. Of a shot. From 180 to 620, or 0 for none
+  next: string. Another attack that follows at once, or empty. Up to 20 letters
+  charges: number. Runs on this fast until a pillar or wall stops him. 0 if not. From 0 to 760
+  trails: boolean. What flies leaves a burning line
+  quenches: boolean. Blows out the fire where it lands
+near: list of list of string. The attacks up close in the first and the second half. Exactly 2. 1 to 5. Up to 20 letters
+afar: list of list of string. The attacks against somebody who stays away, in both halves. Exactly 2. 1 to 3. Up to 20 letters
+turnsAt: number. The part of his health at which the second half begins. From 0.35 to 0.65
+burns: boolean. His hall burns from the edge in the second half
+calls: list of string. Who comes to help him then. Up to 3. An enemy: goblet, goblin, ogre or one that you made. Up to 40 letters
+look: object
+  color: string. The body, bright enough to glow in the dark. A hex color like #c9a45c
+  wears: "skin" | "leather" | "scrap" | "drawn". What is painted on it, or only what you draw
+  ears: boolean
+  under: list of objects. What sticks out of the circle of radius 10 around 0,0. It looks to the right. Up to 12
+    d: string. An SVG path
+    fill: string. A hex color like #c9a45c, or empty
+    line: string. The outline. A hex color like #c9a45c, or empty
+    width: number. Of the outline. From 0 to 6
+  over: list of objects like in under. What is on it. Up to 18
+  weapon: list of objects like in under. What it holds, along the x axis with the hand at 0,0. Up to 12
+  long: number. How long the weapon is. From 8 to 110

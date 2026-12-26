@@ -1,0 +1,31 @@
+name: string. What it is called. Up to 32 letters
+text: string. What it does, exactly. Up to 170 letters
+needs: list of objects. 1 to 3
+  what: string. A resource that you made. Up to 40 letters
+  count: integer. From 1 to 6
+time: number. How long it takes to use. From 0.3 to 1.4
+carries: integer. How many fit in the belt for one run. From 1 to 3
+do: list of objects. What happens at once. Up to 4
+  what: "times" | "extra" | "finish" | "as-behind" | "best" | "free" | "push" | "stun" | "mark" | "unmark" | "flag" | "end-flag" | "count" | "reset" | "heal" | "stamina" | "resolve" | "ready-move" | "ready-ranged" | "burst" | "cut" | "lance" | "shots" | "slam" | "ring" | "fire" | "ignite" | "decoy" | "pull" | "slow" | "leap" | "teleport" | "slide" | "guard" | "mercy"
+  after: number. Seconds until it happens. From 0 to 1.5
+  times: number. What the damage of the weapon is multiplied by, for whatever strikes. From 0 to 4
+  count: number. How many shots, or how much health, stamina, Resolve or extra damage. From 0 to 100
+  seconds: number. How long it lasts, or 0. From 0 to 12
+  reach: number. How far it gets, or how far it pushes. From 0 to 420
+  wide: number. The degrees of a cut or of all shots together, half the width of a lance, or the radius of a slam, ring, fire or landing. From 0 to 360
+  name: string. The name of a mark, flag or count. Empty if it needs none. Up to 24 letters
+lasts: number. How long its rules count. From 0 to 40
+rules: list of objects. Up to 4
+  when: "slash" | "before-hit" | "hit" | "kill" | "deflect" | "missed-deflect" | "perfect-dodge" | "hurt" | "leap-over" | "plunge" | "drank" | "dash" | "ability" | "full-ray"
+  if: list of objects. All of them have to be true. Up to 4
+    what: "finisher" | "behind" | "stunned" | "unaware" | "small" | "heavy" | "burning" | "marked" | "flag" | "no-flag" | "count" | "health-below" | "health-above" | "stamina-below" | "alone" | "surrounded" | "sneaking" | "after-dash" | "after-ability" | "after-deflect" | "untouched" | "by-slash" | "by-ability" | "by-fire" | "slot"
+    amount: number. What count has to reach, how many surround you, seconds for untouched, or a part from 0 to 1 for health and stamina. 0 if it needs none. From 0 to 1000
+    name: string. The name of a mark, flag or count, or a slot (defend, move, ranged, special). Empty if it needs none. Up to 24 letters
+  do: list of objects like in do. 1 to 4
+  every: integer. Only every so many times. 1 is always. From 1 to 12
+  rest: number. Seconds until it can happen again. From 0 to 30
+look: list of objects. On a sheet of 24 by 24 with 0,0 in the middle. Up to 14
+  d: string. An SVG path
+  fill: string. A hex color like #c9a45c, or empty
+  line: string. The outline. A hex color like #c9a45c, or empty
+  width: number. Of the outline. From 0 to 6

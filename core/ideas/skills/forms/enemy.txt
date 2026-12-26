@@ -1,0 +1,47 @@
+name: string. What it is called. Up to 32 letters
+insteadOf: "goblet" | "goblin" | "ogre" | "nobody". Whom it sometimes stands in for in the rooms that exist
+places: list of "village" | "cellars" | "caves" | "depths". Where it does. None if it only belongs to rooms that you make. Up to 4
+weight: "small" | "middle" | "heavy"
+radius: number. From 6 to 30
+health: integer. From 2 to 120
+speed: number. From 60 to 260
+turn: number. Degrees per second. From 90 to 720
+hold: number. Where it waits for its turn. From 40 to 260
+shy: number. How fast it backs off from somebody who comes closer. From 0 to 1
+rest: list of number. Seconds between attacks. Exactly 2. From 0.2 to 3
+sneaky: boolean. Prefers the back
+hops: number. How often it jumps back from a slash. From 0 to 0.8
+attacks: list of objects. 1 to 3
+  name: string. Lower case. Up to 20 letters
+  kind: "cut" | "blow" | "shot". A cut in front, a blow on a round place, or something that flies
+  from: number. From which distance. From 0 to 500
+  to: number. From 20 to 1600
+  windup: number. From 0.3 to 1.6
+  active: number. From 0.05 to 0.4
+  recovery: number. From 0.1 to 1.8
+  damage: integer. From 3 to 60
+  push: number. From 0 to 230
+  arc: number. Of a cut, in degrees. From 20 to 330, or 0 for none
+  reach: number. Of a cut. From 14 to 220, or 0 for none
+  ahead: number. How far in front a blow lands. From 0 to 160
+  radius: number. Of a blow. From 20 to 170, or 0 for none
+  back: number. How far it draws back first. From 0 to 40
+  leap: number. How far it jumps forward with it. From 0 to 260
+  low: boolean. Close to the ground, so a leap goes over it
+  heavy: boolean. Pushes back even whoever deflects it
+  hugged: number. Only against somebody who stood close for so many seconds. From 0 to 3
+  shots: integer. From 1 to 9, or 0 for none
+  spread: number. Degrees from one shot to the next. From 0 to 60
+  speed: number. Of a shot. From 180 to 620, or 0 for none
+look: object
+  color: string. The body, bright enough to glow in the dark. A hex color like #c9a45c
+  wears: "skin" | "leather" | "scrap" | "drawn". What is painted on it, or only what you draw
+  ears: boolean
+  under: list of objects. What sticks out of the circle of radius 10 around 0,0. It looks to the right. Up to 12
+    d: string. An SVG path
+    fill: string. A hex color like #c9a45c, or empty
+    line: string. The outline. A hex color like #c9a45c, or empty
+    width: number. Of the outline. From 0 to 6
+  over: list of objects like in under. What is on it. Up to 18
+  weapon: list of objects like in under. What it holds, along the x axis with the hand at 0,0. Up to 12
+  long: number. How long the weapon is. From 8 to 110

@@ -1,0 +1,10 @@
+name: string. What it is called. Up to 32 letters
+level: integer. Who should go there. From 1 to 100
+start: string. The room that it begins in. Up to 40 letters
+hall: string. The hall. Up to 40 letters
+boss: string. Who waits there: king or a boss that you made. Up to 40 letters
+districts: list of objects. 1 to 4
+  like: "village" | "cellars" | "caves" | "depths". What kind of darkness and fire it has
+  dark: string. How the ground looks without any light. Dark. A hex color like #c9a45c
+  rooms: list of string. 2 to 10. A room that you made, or the number of one from the village. Up to 40 letters
+island: string. The island from far away, as SVG shapes on a sheet of 700 by 570. Up to 16000 letters

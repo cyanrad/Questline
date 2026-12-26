@@ -1,10 +1,12 @@
-import { ABILITIES, type AbilityId, type ClassId } from '../data/abilities.ts';
+import { ABILITIES, type AbilityId, type AbilitySlot, type ClassId } from '../data/abilities.ts';
 import { ENEMY } from '../data/enemies.ts';
 import { NODES, type NodeId } from '../data/nodes.ts';
 import type { Command } from '../data/keys.ts';
 import { PRACTICE } from '../data/rooms.ts';
 import { STEP, type Attack } from '../tuning.ts';
 import { makeKit } from './kit.ts';
+import { isMade, type Made } from '../data/made.ts';
+import { SCENES, isCounted, metersOf, prepare, slotOf } from './made/scenes.ts';
 import { place } from './wizard.ts';
 import { World, type Action, type Controls, type Happening } from './world.ts';
 
@@ -12,6 +14,7 @@ export const BASICS = {
   up: ['Up', 'Hold to walk north.'], down: ['Down', 'Hold to walk south.'],
   left: ['Left', 'Hold to walk west.'], right: ['Right', 'Hold to walk east.'],
   run: ['Run', 'Hold while moving to sprint. Watch your stamina.'],
+  use: ['Belt', 'Uses what hangs at your belt. You brew it from what lies around in the dungeon.'],
   sneak: ['Sneak', 'Walk quietly, and see what the others can see. Stay out of their light, and come from behind.'],
   dash: ['Dash', 'Dash toward your pointer or in your movement direction to dodge a swing.'],
   heal: ['Drink', 'Use one flask while injured. Stay clear until the drink finishes.'],
@@ -83,6 +86,57 @@ export function lesson(id: Lesson, who: ClassId) {
   const group = () => { target(185, -59); target(230); target(185, 59); };
   const prism = () => { c.aim = point(95); press(0.04, 'ranged', 'Place a prism'); };
   const dodge = () => { threat(); press(0.32, 'dash', 'Dodge just before impact'); exact(); };
+  /** Acts out whatever somebody made, by the moment that it waits for. */
+  const scene = (made: Made) => {
+    const { rule, slot } = SCENES[made];
+    const ray = kit.class.abilities.slash === 'ray';
+    const asks = (what: string) => !!rule?.if.some((f) => f.what === what);
+    const foe = (x: number, health = 200) => asks('heavy') ? Object.assign(w.add('ogre', X + x + 12, Y, Math.PI), { health, noticed: true, mood: 'hunting' as const, rest: 9 }) : target(x, 0, health);
+    const swing = (t: number, label: string) => {
+      if (ray) return full(t);
+      const last = kit.combo.length - 2;
+      press(t, 'slash', label, asks('finisher') ? () => Object.assign(p, { combo: last, slash: kit.combo[last], sinceSlash: 0.05 }) : undefined);
+    };
+    const show = (of: AbilitySlot, t: number) => press(t, of, ABILITIES[kit.class.abilities[of]].name);
+    if (slot) {
+      frame(80, 380);
+      if (slot === 'slash') {
+        if (ray) { target(150); full(); }
+        else { target(48, 0, 400); kit.combo.reduce((t, s, i) => { press(t, 'slash', i === kit.combo.length - 1 ? 'Finisher' : 'Slash'); return t + s.windup + s.active + s.recovery * 0.9; }, 0); }
+      } else if (slot === 'defend') { threat(0.4); show(slot, 0.33); exact(); }
+      else if (slot === 'special') { target(70); target(20, -80); target(30, 78); target(170); c.aim = point(170); show(slot, 0.16); }
+      else { target(110); target(150, -52); target(150, 52); c.aim = point(150); show(slot, 0.12); }
+      return;
+    }
+    frame(70, 360);
+    const own = slotOf(rule!);
+    switch (rule!.when) {
+      case 'deflect': prepare(w, made, rule!, threat(0.4)); show('defend', 0.33); exact(); break;
+      case 'missed-deflect': prepare(w, made, rule!, target(90)); show('defend', 0.1); break;
+      case 'perfect-dodge': dodge(); prepare(w, made, rule!, w.enemies[0]); break;
+      case 'hurt': prepare(w, made, rule!, threat(0.3)); cue(0.2, 'Take the hit'); break;
+      case 'leap-over': case 'plunge':
+        prepare(w, made, rule!, foe(100)); c.aim = point(158); show('move', 0.08);
+        if (rule!.when === 'plunge') press(0.31, 'slash', 'Plunge in midair');
+        break;
+      case 'drank': prepare(w, made, rule!, target(80)); p.health = Math.min(p.health, p.most * 0.4); press(0.05, 'heal', 'Drink'); break;
+      case 'dash': prepare(w, made, rule!, target(150)); press(0.1, 'dash', 'Dash'); break;
+      case 'full-ray': prepare(w, made, rule!, foe(140)); full(); break;
+      case 'ability': prepare(w, made, rule!, target(90)); show(own ?? 'move', 0.12); break;
+      default: {
+        const e = foe(own || ray ? 105 : 45, rule!.when === 'kill' ? 1 : 200);
+        if (asks('surrounded')) { target(0, 62); target(-10, -62); target(-60); }
+        if (own) { p.resolve = 100; c.aim = point(105); show(own, 0.12); }
+        else if (asks('by-fire')) { e.burns = 3; cue(0, 'Let it burn'); }
+        else if (asks('after-dash')) { frame(110, 420); e.x += 150; press(0, 'dash', 'Dash'); swing(0.11, 'Strike out of it'); }
+        else swing(0.14, asks('finisher') ? 'Finisher' : asks('behind') || asks('unaware') ? 'Strike from behind' : 'Slash');
+        if (asks('sneaking')) c.sneak = true;
+        prepare(w, made, rule!, e);
+        // What only counts every so many hits is about the next one too.
+        if (!own && !ray && rule!.when !== 'kill' && !asks('finisher') && !asks('after-dash') && !asks('by-fire')) press(0.62, 'slash', 'Again');
+      }
+    }
+  };
   p.resolve = 100;
   // A full bar could not show what they give back.
   if (['deflect', 'read the swing', 'judged', 'borrowed time'].includes(id)) Object.assign(p, { stamina: 45, sinceStamina: 0 });
@@ -103,6 +157,7 @@ export function lesson(id: Lesson, who: ClassId) {
       ends(y ? 0.3 : id === 'run' ? 0.52 : id === 'sneak' ? 1.1 : 0.8, 'Release', id, () => walk(0));
       break;
     }
+    case 'use': cue(0.1, 'Needs something at the belt', 'use'); break;
     case 'interact': press(0.3, 'interact', 'Open it from below'); press(0.95, 'interact', 'Climb up'); break;
     case 'heal': case 'field drinker': case 'liquid light':
       p.health = 28;
@@ -205,7 +260,7 @@ export function lesson(id: Lesson, who: ClassId) {
         else { hold(0.48, 'Aim through the prism'); release(1.51); }
       }
       break;
-    default: id satisfies never;
+    default: if (isMade(id)) scene(id); else id satisfies never;
   }
   if (id === 'lens') cues.at(-1)!.exact = true;
   const events: { event: Happening; at: number }[] = [];
@@ -238,7 +293,7 @@ export function lesson(id: Lesson, who: ClassId) {
   }
   return {
     w, c, cues, center, width, events, damage, duration, advance,
-    meters: METERS[id] ?? [], counts: COUNTS.includes(id),
+    meters: isMade(id) ? metersOf(id) : METERS[id] ?? [], counts: isMade(id) ? isCounted(id) : COUNTS.includes(id),
     /** Where nothing is aimed at, a pointer would only confuse. */
     points: !(id in BASICS) || id === 'dash',
     /** How far the time is between the last two steps. */

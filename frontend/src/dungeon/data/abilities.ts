@@ -1,7 +1,9 @@
-import { SLOTS } from '../tuning.ts';
+import { SLOTS, type Slash } from '../tuning.ts';
+import type { Made } from './made.ts';
 
 export type AbilitySlot = keyof typeof SLOTS;
-export type AbilityId = 'slash' | 'deflect' | 'vault' | 'hook' | 'reckoning' | 'ray' | 'banish' | 'blink' | 'prism' | 'death ray';
+export type AbilityId = 'slash' | 'deflect' | 'vault' | 'hook' | 'reckoning' | 'ray' | 'banish' | 'blink' | 'prism' | 'death ray' | Made;
+export type ClassId = 'warrior' | 'wizard' | Made;
 
 export const ABILITIES: Record<AbilityId, { name: string; text: string }> = {
   slash: { name: 'Slash', text: 'Three clicks make a combo, and the third is a finisher.' },
@@ -17,11 +19,20 @@ export const ABILITIES: Record<AbilityId, { name: string; text: string }> = {
   'death ray': { name: 'Death Ray', text: 'Turns whoever it meets first to dust, whatever they are. Only the king survives it. Only fighting well fills the bar for it.' },
 };
 
-export interface ClassData { id: 'warrior' | 'wizard'; name: string; levels: typeof SLOTS; abilities: Record<AbilitySlot, AbilityId> }
+export interface ClassData {
+  id: ClassId;
+  name: string;
+  levels: Record<AbilitySlot, number>;
+  abilities: Record<AbilitySlot, AbilityId>;
+  /** How its weapon swings or shoots, whichever one it is. Otherwise that is for the weapon to say. */
+  combo?: Slash[];
+  /** Holds it in front like a staff, and what its light is tinted with. */
+  staff?: boolean;
+  light?: number;
+}
 /** Which ability is in which slot. Each class sets its own order. */
-export const CLASSES = {
+export const CLASSES: Record<ClassId, ClassData> = {
   warrior: { id: 'warrior', name: 'Warrior', levels: SLOTS, abilities: { slash: 'slash', defend: 'deflect', move: 'vault', ranged: 'hook', special: 'reckoning' } },
-  wizard: { id: 'wizard', name: 'Arcane Wizard', levels: { slash: 0, ranged: 2, defend: 3, move: 5, special: 8 }, abilities: { slash: 'ray', ranged: 'prism', defend: 'banish', move: 'blink', special: 'death ray' } },
-} satisfies { [K in ClassData['id']]: ClassData & { id: K } };
-export type ClassId = keyof typeof CLASSES;
+  wizard: { id: 'wizard', name: 'Arcane Wizard', levels: { slash: 0, ranged: 2, defend: 3, move: 5, special: 8 }, staff: true, light: 0xe6d2ff, abilities: { slash: 'ray', ranged: 'prism', defend: 'banish', move: 'blink', special: 'death ray' } },
+};
 export const CLASS_IDS = Object.keys(CLASSES) as ClassId[];

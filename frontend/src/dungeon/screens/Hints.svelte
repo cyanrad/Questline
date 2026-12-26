@@ -13,7 +13,7 @@
 
 <div class="hints">
   {#each left as [what, ...commands] (what)}
-    <p><span>{#each commands as c (c)}<kbd>{keyName(settings.keys[c])}</kbd>{/each}</span>{what === 'Slash' && of.id === 'wizard' ? `Hold: ${ABILITIES[of.abilities.slash].name}` : what}</p>
+    <p><span>{#each commands as c (c)}<kbd>{keyName(settings.keys[c])}</kbd>{/each}</span>{what === 'Slash' && of.abilities.slash === 'ray' ? `Hold: ${ABILITIES[of.abilities.slash].name}` : what === 'Slash' ? ABILITIES[of.abilities.slash].name : what}</p>
   {/each}
 </div>
 

@@ -15,7 +15,7 @@ export interface EnemyData extends EnemyNumbers {
   look: {
     color: number; wears: 'skin' | 'leather' | 'scrap'; ears: boolean; weapon: 'knife' | 'cleaver' | 'trunk' | 'club';
     /** Drawn for it alone instead: the figure in a circle of radius 10, and what it holds along the x axis. */
-    drawn?: { under: Stroke[]; over: Stroke[]; weapon: Stroke[]; long: number };
+    drawn?: { /** Nothing else is painted on it, not even eyes. */ plain: boolean; under: Stroke[]; over: Stroke[]; weapon: Stroke[]; long: number };
   };
 }
 

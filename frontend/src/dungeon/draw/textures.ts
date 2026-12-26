@@ -150,7 +150,16 @@ const WEARS: Record<EnemyData['look']['wears'], (radius: number, color: number) 
   },
 };
 
+/** Strokes that were drawn for a radius of 10. */
+const sized = (g: CanvasRenderingContext2D, radius: number, all: Stroke[]): void => {
+  g.save();
+  g.scale(radius / 10, radius / 10);
+  strokes(g, all);
+  g.restore();
+};
+
 export const enemy = ({ radius, look }: EnemyData): Texture => figure(radius, css(look.color), (g) => {
+  sized(g, radius, look.drawn?.under ?? []);
   if (!look.ears) return;
   g.fillStyle = dim(look.color, 0.8);
   for (const side of [-1, 1]) {
@@ -161,7 +170,9 @@ export const enemy = ({ radius, look }: EnemyData): Texture => figure(radius, cs
     g.fill();
   }
 }, (g) => {
+  if (look.drawn?.plain) return sized(g, radius, look.drawn.over);
   WEARS[look.wears](radius, look.color)(g);
+  sized(g, radius, look.drawn?.over ?? []);
   // Two eyes, which is how to tell where it looks.
   for (const side of [-1, 1]) {
     g.fillStyle = dim(look.color, 0.16);
@@ -174,6 +185,19 @@ export const enemy = ({ radius, look }: EnemyData): Texture => figure(radius, cs
 
 /** Weapons lie along the x axis with the hand at the left end, which is where they are held. */
 export const LENGTH = { knife: 14, cleaver: 27, trunk: 56, club: 92, timber: 100 };
+
+/** What somebody holds, and how long that is. */
+export const lengthOf = ({ weapon, drawn }: EnemyData['look']): number => drawn?.long ?? LENGTH[weapon];
+export const weaponOf = ({ weapon, drawn }: EnemyData['look']): Texture => drawn ? texture(Math.max(4, drawn.long), Math.max(12, drawn.long * 0.7), (g) => {
+  g.translate(0, Math.max(12, drawn.long * 0.7) / 2);
+  strokes(g, drawn.weapon);
+}, FINE) : WEAPONS[weapon]();
+
+/** Something small that lies around, drawn on a sheet of 24 by 24. */
+export const thing = (all: Stroke[]): Texture => texture(26, 26, (g) => {
+  g.translate(13, 13);
+  strokes(g, all);
+}, FINE);
 
 export const swordOf = (id: ItemId): { long: number; strokes: Stroke[] } => SWORDS[id] ?? SWORDS.common!;
 export const sword = (id: ItemId): Texture => texture(swordOf(id).long, 18, (g) => {

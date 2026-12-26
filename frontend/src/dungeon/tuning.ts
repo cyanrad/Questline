@@ -57,6 +57,8 @@ export interface Slash {
   /** How far it throws what it hits. */
   push: number;
   finisher: boolean;
+  /** Lets these fly instead of cutting: how many, the degrees between the outer ones, how far, and whether they go through everybody. */
+  shots?: { count: number; spread: number; far: number; pierces: boolean };
 }
 
 export const COMBO: Slash[] = [

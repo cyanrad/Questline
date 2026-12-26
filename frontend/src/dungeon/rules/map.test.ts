@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { HALL, VILLAGE } from '../data/village.ts';
 import { SQUARE } from '../tuning.ts';
-import { distance, type Rect, type Vec } from './geometry.ts';
-import { chamber, routeFor, buildVillage } from './map.ts';
+import { distance, type Vec } from './geometry.ts';
+import { routeFor, buildVillage } from './map.ts';
+import { faultsOf } from './made/rooms.ts';
 import { World } from './world.ts';
 
 const still = { aim: { x: 500, y: 200 }, move: { x: 0, y: 0 }, sneak: false, run: false };
@@ -35,44 +36,7 @@ test('every seed has 30 distinct connected rooms, a single throne entrance and m
 });
 
 test('all doorways, patrols and enemies are reachable on cool ground even with the beams down', () => {
-  for (const [id, plan] of VILLAGE.entries()) {
-    // With every door that it can have.
-    const route = VILLAGE.map((_, n) => ({ id: n, plan: n, x: 9 * n, y: 9, depth: 0, next: [] as number[] }));
-    const others = route.filter((r) => r.id !== id).slice(0, 4);
-    [[0, -1], [1, 0], [0, 1], [-1, 0]].forEach(([dx, dy], i) => Object.assign(others[i], { x: route[id].x + dx, y: 9 + dy }));
-    route[id].next = others.map((o) => o.id);
-    const room = chamber(route, id);
-    const { doors } = room.chamber!;
-    assert.equal(doors.filter((d) => d.gate).length, id === 0 || id === HALL ? 1 : 4, plan.name);
-    const label = (p: Vec) => plan.name + ' at ' + p.x + ', ' + p.y;
-    const blocked = new Set<number>();
-    const key = (p: Vec): number => Math.floor(p.x / SQUARE) + 100 * Math.floor(p.y / SQUARE);
-    const block = (b: Rect): void => {
-      for (let x = b.x; x < b.x + b.w; x += SQUARE) for (let y = b.y; y < b.y + b.h; y += SQUARE) {
-        if (x < 0 || x >= room.width || y < 0 || y >= room.height) continue;
-        assert.ok(!blocked.has(key({ x, y })), label({ x, y }));
-        blocked.add(key({ x, y }));
-      }
-    };
-    [...room.walls, ...room.fires, ...room.beams].forEach(block);
-    const reached = new Set([key(doors[0])]);
-    for (const n of reached) {
-      for (const to of [n + 1, n - 1, n + 100, n - 100]) {
-        if (to >= 0 && to % 100 < plan.rows[0].length && Math.floor(to / 100) < plan.rows.length && !blocked.has(to)) reached.add(to);
-      }
-    }
-    for (const door of doors) {
-      assert.ok(!blocked.has(key(door)) && reached.has(key(door)), label(door));
-      for (const e of room.enemies) assert.ok(distance(e, door.inside) >= 200, label(e) + ' unsafe arrival');
-    }
-    const spawns = new Set<number>();
-    for (const e of room.enemies) {
-      assert.ok(!spawns.has(key(e)), label(e));
-      spawns.add(key(e));
-      for (const p of e.rounds ?? [e]) assert.ok(reached.has(key(p)), label(p));
-    }
-    if (!id) assert.ok(reached.has(key(room.start)));
-  }
+  for (const [id, plan] of VILLAGE.entries()) assert.deepEqual(faultsOf(id), [], plan.name);
 });
 
 test('walking through a threshold changes only the active encounter, with no duplicate kills on return', () => {

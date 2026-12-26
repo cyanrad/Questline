@@ -6,6 +6,8 @@ import { angleTo, distance, type Vec } from './geometry.ts';
 import { become, push } from './player.ts';
 import { WIZARD, type Ray } from './wizard-traits.ts';
 import type { World } from './world.ts';
+import type { AbilitySlot } from '../data/abilities.ts';
+import type { Made } from '../data/made.ts';
 
 /** A slash that is about to begin. Traits can turn it into another one. */
 export interface Swing {
@@ -49,6 +51,8 @@ export interface Hooks {
   refracts?: (w: World, count: number) => void;
   collapses?: (w: World, count: number) => void;
   banishes?: (w: World, e: Enemy, from: Vec) => void;
+  /** Any ability was started, but not the slash. */
+  uses?: (w: World, slot: AbilitySlot) => void;
   step?: (w: World) => void;
 }
 
@@ -56,7 +60,7 @@ const hooks = <T extends Record<string, Hooks>>(all: T): T => all;
 const byAbility = (hit: Hit): boolean => hit.source === 'plunge' || hit.source === 'reckoning' || hit.source === 'hook';
 
 /** From now on it is the finisher of the sword. */
-function finish(w: World, s: Swing): void {
+export function finish(w: World, s: Swing): void {
   const { combo } = w.kit;
   if (s.slash.finisher) return;
   [s.slash, s.index] = [combo.at(-1)!, combo.length - 1];
@@ -395,5 +399,5 @@ function settle(w: World): void {
   w.tell({ type: 'ready', x: w.player.x, y: w.player.y });
 }
 
-export type Trait = keyof typeof all;
+export type Trait = keyof typeof all | Made;
 export const TRAITS: Record<Trait, Hooks> = all;

@@ -6,6 +6,7 @@ import { TAU, clamp, clear, rad, type Vec } from '../rules/geometry.ts';
 import { swept } from '../rules/player.ts';
 import type { Happening, World } from '../rules/world.ts';
 import { RARITY_TONES } from '../data/describe.ts';
+import { RESOURCES } from '../data/goods.ts';
 import type { Orb } from '../rules/hero.ts';
 import { BEAM, BLOWS, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once, useTextures } from './actors.ts';
@@ -48,6 +49,9 @@ export class Scene {
   #blink = 0;
   #dark = new Graphics();
   #missiles = new Container();
+  /** What the player lets fly, and what lies around. */
+  #bolts = new Container();
+  #finds = new Map<string, Container>();
   /** Rolls to the feet of whoever has beaten the king. */
   #crown: { sprite: Sprite; from: Vec; t: number } | null = null;
   /** What the dead dropped, which comes to the player. */
@@ -83,6 +87,8 @@ export class Scene {
   shake = 1;
   #ready = false;
 
+  /** Lets everybody be seen from everywhere, for pictures of a whole room. */
+  reveals = false;
   /** Shows exactly this much and stays there, for the previews. */
   frame: { center: Vec; width: number } | null = null;
 
@@ -143,6 +149,8 @@ export class Scene {
     this.#stains = [];
     this.#crown?.sprite.destroy();
     this.#crown = null;
+    for (const f of this.#finds.values()) f.destroy({ children: true });
+    this.#finds.clear();
     for (const o of this.#orbs) o.sprite.destroy();
     this.#orbs = [];
     this.#warrior.dress(world.kit.worn, world.kit.class.id);
@@ -150,7 +158,7 @@ export class Scene {
     this.#decoy ??= new Sprite({ anchor: 0.5, blendMode: 'add', tint: 0xbcd2ff });
     this.#decoy.texture = once(world.kit.worn.armor, () => paint.warrior(PLAYER.radius, world.kit.worn.armor));
     this.#place.build(world.room);
-    this.#room.addChild(this.#gazes.air, this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
+    this.#room.addChild(this.#gazes.air, this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#bolts, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
     this.#place.lights.addChildAt(this.#warrior.light, 1);
@@ -171,6 +179,7 @@ export class Scene {
       layer.position.copyFrom(this.#room.position);
     }
     this.#app.renderer.render({ container: this.#place.lights, target: this.#lit, clear: true, clearColor: dimmed(this.#place.dark(w), 1 - DIMS * this.#gazes.focus) });
+    this.#place.shade.visible = !this.reveals;
     this.#app.renderer.render({ container: this.#place.shade, target: this.#hidden, clear: true, clearColor: [0, 0, 0, 0] });
   }
 
@@ -209,6 +218,8 @@ export class Scene {
     this.#drawMarks(w, dt);
     this.#drawBeams(w);
     this.#drawMissiles(w, part, dt);
+    this.#drawBolts(w, part, dt);
+    this.#drawFinds(w);
     this.#drawCrown(player, dt);
     const [halfW, halfH] = [this.#app.screen.width / this.#scale / 2, this.#app.screen.height / this.#scale / 2];
     this.#place.draw(w, dt, player, { x: halfW, y: halfH }, this.#camera);
@@ -264,7 +275,7 @@ export class Scene {
       }
       const { x, y } = at(e);
       // Whoever is behind a wall isn't shown.
-      const shows = Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.tall) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
+      const shows = this.reveals || Math.hypot(x - w.player.x, y - w.player.y) < 1400 && (clear(w.player, e, w.tall) || Math.hypot(x - w.player.x, y - w.player.y) < 60);
       view.seen = clamp(view.seen + (shows ? dt : -dt) * 6, 0, 1);
       view.view.visible = view.light.visible = view.seen > 0;
       if (!view.seen) continue;
@@ -383,7 +394,7 @@ export class Scene {
   #drawDecoy(w: World): void {
     const [sprite, d] = [this.#decoy!, w.decoy];
     // The wizard's is a prism, which is there anyway.
-    sprite.visible = !!d && w.kit.class.id !== 'wizard';
+    sprite.visible = !!d && w.kit.class.abilities.ranged !== 'prism';
     if (!d) return;
     sprite.position.set(d.x, d.y);
     sprite.alpha = 0.3 + 0.25 * Math.sin(w.time * 40) * Math.min(1, d.left * 4);
@@ -475,6 +486,61 @@ export class Scene {
       sprite.setSize(90);
       this.#sparks(x, y, 1, m.angle + Math.PI, 0.9, 260, 4, 0.4, [EMBER, GOLD]);
     });
+  }
+
+  /** A light that flies, with the color of the class that sent it. */
+  #drawBolts(w: World, part: number, dt: number): void {
+    while (this.#bolts.children.length < w.bolts.length) {
+      const bolt = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, blendMode: 'add' });
+      bolt.addChild(new Sprite({ texture: DOT(), anchor: 0.5 }));
+      this.#bolts.addChild(bolt);
+    }
+    const color = w.kit.class.light ?? WHITE;
+    this.#bolts.children.forEach((c, i) => {
+      const [sprite, b] = [c as Sprite, w.bolts[i]];
+      sprite.visible = !!b;
+      if (!b) return;
+      const [x, y] = [b.px + (b.x - b.px) * part, b.py + (b.y - b.py) * part];
+      const tint = b.how.burns ? EMBER : b.how.finisher ? GOLD : color;
+      sprite.position.set(x, y);
+      sprite.rotation = b.angle;
+      sprite.tint = tint;
+      sprite.setSize(b.radius * 9);
+      const core = sprite.children[0] as Sprite;
+      core.scale.set((b.radius * 3.4) / sprite.scale.x / 128, (b.radius * 1.3) / sprite.scale.y / 128);
+      if (Math.random() < dt * 80) this.#particles.add({ x, y, size: random(2, 5), texture: DOT(), color: tint, life: 0.22, glows: true });
+    });
+  }
+
+  /** What can be picked up floats a little above its own light. */
+  #drawFinds(w: World): void {
+    for (const f of w.finds) {
+      let view = this.#finds.get(f.id);
+      if (!view) {
+        const glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: GOLD, blendMode: 'add', alpha: 0.55 });
+        glow.setSize(76);
+        view = new Container({ position: { x: f.x, y: f.y } });
+        view.addChild(glow, new Sprite({ texture: once(`find ${f.what}`, () => paint.thing(RESOURCES[f.what]?.look ?? [])), anchor: 0.5 }));
+        this.#finds.set(f.id, view);
+        this.#room.addChildAt(view, 3);
+      }
+      view.children[1].y = Math.sin(w.time * 2.4 + f.x) * 2.4;
+      view.visible = this.reveals || clear(w.player, f, w.tall);
+    }
+    for (const [id, view] of this.#finds) if (!w.finds.some((f) => f.id === id)) {
+      view.destroy({ children: true });
+      this.#finds.delete(id);
+    }
+  }
+
+  /** A cut that goes through the air by itself. */
+  #sweep(h: Extract<Happening, { type: 'sweep' }>, color: number): void {
+    const half = rad(h.arc) / 2;
+    const count = Math.max(6, Math.round(h.arc / 7));
+    for (let i = 0; i <= count; i++) {
+      const a = h.angle - half + (i / count) * half * 2;
+      for (const [r, size, alpha] of [[h.reach - 4, 10, 1], [h.reach * 0.72, 18, 0.35]] as const) this.#particles.add({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: Math.cos(a) * 40, vy: Math.sin(a) * 40, size, texture: DOT(), color: i % 3 ? WHITE : color, alpha, life: 0.1 + 0.16 * (i / count), glows: true });
+    }
   }
 
   #drawCrown(player: Vec, dt: number): void {
@@ -621,6 +687,13 @@ export class Scene {
         this.#particles.add({ x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r, vx: Math.cos(w.player.angle) * random(10, 120) + random(-24, 24), vy: Math.sin(w.player.angle) * random(10, 120) - random(6, 46), drag: 1.1, size: random(2, 5), texture: DOT(), color: i % 4 ? 0x8b8296 : PALE, life: random(0.7, 1.9), glows: i % 4 === 0 });
       }
       this.#wave(h.x, h.y, h.radius * 2, 2.4, PALE, 1, 0.4);
+    } else if (h.type === 'sweep') {
+      this.#shaker.kick(3);
+      this.#sweep(h, w.kit.class.light ?? GOLD);
+    } else if (h.type === 'found' || h.type === 'used') {
+      const color = h.type === 'found' ? GOLD : WHITE;
+      this.#wave(h.x, h.y, 22, 1.8, color, 0.8, 0.35);
+      this.#sparks(h.x, h.y, 12, -TAU / 4, 1.5, 190, 3, 0.5, [color, WHITE]);
     } else if (h.type === 'beat' || h.type === 'ready') this.#wave(h.x, h.y, 26, 0.9, h.type === 'beat' ? 0xb9a8ff : 0x7fe8dc, 0.8, 0.24);
     else if (h.type === 'strike' && ENEMY[h.kind].light < 0.5) {
       const e = w.enemies.find((other) => other.kind === h.kind && Math.hypot(other.x - h.x, other.y - h.y) < 4);

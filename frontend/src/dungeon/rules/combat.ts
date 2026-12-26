@@ -4,7 +4,7 @@ import { hitEnemy, type Enemy } from './enemies.ts';
 import { angleTo, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
 import type { World } from './world.ts';
 
-export type Source = 'slash' | 'dash' | 'plunge' | 'reckoning' | 'hook' | 'fire' | 'other' | 'ray' | 'rift' | 'doom';
+export type Source = 'slash' | 'dash' | 'plunge' | 'reckoning' | 'hook' | 'fire' | 'other' | 'ray' | 'rift' | 'doom' | 'ability';
 
 /** One blow against one enemy. Traits can change it before it lands. */
 export interface Hit {

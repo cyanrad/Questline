@@ -3,6 +3,8 @@ import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, S
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, clamp, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
+import { castOn } from './made/cast.ts';
+import { slam } from './made/engine.ts';
 import type { Missile } from './boss.ts';
 import { become, push, spend } from './player.ts';
 import { banish, castWhile, blink, canBlink, grow, startDeath } from './wizard.ts';
@@ -23,14 +25,14 @@ export interface Hook extends Vec {
   over: Set<number>;
 }
 
-interface Ability {
+export interface Ability {
   /** Whether it would do anything right now. */
   ready: (w: World) => boolean;
   start: (w: World, c: Controls) => void;
 }
 
 /** Only from standing, walking, or the end of a slash. */
-const loose = (w: World): boolean => {
+export const loose = (w: World): boolean => {
   const p = w.player;
   return p.act === 'free' || p.act === 'cast' || p.act === 'spent' || (p.act === 'slash' && p.part === 'recovery' && p.slash !== BLOWS.overreach);
 };
@@ -131,6 +133,7 @@ export function useAbilities(w: World, c: Controls): void {
     if (!w.wants(slot) || w.kit.level < w.kit.class.levels[slot] || !RULES[id].ready(w)) continue;
     w.take(slot);
     RULES[id].start(w, c);
+    w.each('uses', slot);
     return;
   }
 }
@@ -153,7 +156,8 @@ export function stepAbility(w: World, c: Controls): void {
   } else if (p.act === 'reckon') {
     p.angle = angleTo(p, c.aim);
     if (p.t >= RECKONING.windup) sweep(w);
-  } else castWhile(w, c);
+  } else if (p.act === 'made') castOn(w, c);
+  else castWhile(w, c);
 }
 
 // Deflect
@@ -195,6 +199,8 @@ export interface Flight {
   over: Set<number>;
   /** Who is met in the air. */
   meets: Enemy | null;
+  /** What comes down with whoever lands, if that is a made one. */
+  strikes?: { times: number; wide: number };
 }
 
 /** As far as it goes toward some point without a house in the way, and not into a basket. */
@@ -210,9 +216,9 @@ export function landing(w: World, from: Vec & { radius: number }, aim: Vec, reac
   return at(Math.max(0, far));
 }
 
-export function vault(w: World, aim: Vec, how: { wide: boolean; plunge: boolean }): void {
+export function vault(w: World, aim: Vec, how: { wide: boolean; plunge: boolean; strikes?: Flight['strikes'] }, reach = VAULT.reach): void {
   const p = w.player;
-  p.vault = { from: { x: p.x, y: p.y }, to: landing(w, p, aim, VAULT.reach), sweep: false, over: new Set(), meets: null, ...how };
+  p.vault = { from: { x: p.x, y: p.y }, to: landing(w, p, aim, reach), sweep: false, over: new Set(), meets: null, ...how };
   p.velocity = { x: 0, y: 0 };
   p.thrust = { x: 0, y: 0 };
   p.sinceSlash = 9;
@@ -235,7 +241,7 @@ function fly(w: World, c: Controls): void {
     w.each('over', e);
   }
   if (w.take('slash')) v.plunge = true;
-  if (w.kit.level >= w.kit.class.levels.special && p.resolve >= needs(w) && w.take('special')) v.sweep = true;
+  if (w.kit.class.abilities.special === 'reckoning' && w.kit.level >= w.kit.class.levels.special && p.resolve >= needs(w) && w.take('special')) v.sweep = true;
   if (t < 1) return;
   p.lands = VAULT.lands;
   p.noise = Math.max(p.noise, NOISE.walk);
@@ -243,6 +249,7 @@ function fly(w: World, c: Controls): void {
   become(p, 'land');
   w.start('ability', EFFECTS.fluent);
   w.tell({ type: 'land', x: p.x, y: p.y, hard: v.plunge || v.sweep });
+  if (v.strikes?.times) slam(w, p, v.strikes.wide, v.strikes.times, 'ability', true);
   if (v.sweep) {
     p.costs = needs(w);
     p.braced = 0;
@@ -356,6 +363,7 @@ export function pace(w: World): number {
   const { act } = w.player;
   if (act === 'cast' || act === 'spent') return RAY.pace;
   if (act === 'doom') return DEATH.pace;
+  if (act === 'made') return w.player.cast!.data.pace;
   return act === 'reckon' ? RECKONING.pace : act === 'guard' ? 0.35 : act === 'throw' ? 0.5 : act === 'land' ? 0 : 1;
 }
 

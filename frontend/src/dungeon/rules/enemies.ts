@@ -218,7 +218,7 @@ function go(w: World, e: Enemy, to: Vec, speed: number): void {
   }
   const target = e.via ?? to;
   const d = distance(e, target);
-  const pace = Math.min(speed, d * 8);
+  const pace = Math.min(e.marks.slowed ? speed * 0.45 : speed, d * 8);
   approach(e.velocity, ((target.x - e.x) / (d || 1)) * pace, ((target.y - e.y) / (d || 1)) * pace, ENEMY[e.kind].speed * 9 * STEP);
 }
 

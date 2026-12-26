@@ -1,0 +1,122 @@
+name: string. What it is called. Up to 32 letters
+primary: object
+  name: string. Up to 20 letters
+  text: string. Up to 190 letters
+  glyph: object. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+    line: string. Lines, 1.6 wide. An SVG path, or empty
+    fill: string. Shapes. An SVG path, or empty
+    faintLine: string. Lines in the background. An SVG path, or empty
+    faintFill: string. Shapes in the background. An SVG path, or empty
+  combo: list of objects. The last one is the finisher. 2 to 4
+    windup: number. From 0.05 to 0.5
+    active: number. From 0.05 to 0.25
+    recovery: number. From 0.12 to 0.7
+    arc: number. Degrees. From 20 to 260
+    reach: number. From 44 to 130
+    stamina: number. From 5 to 34
+    step: number. From 0 to 90
+    push: number. From 0 to 140
+    finisher: boolean
+    shots: integer. How many shots come out of it instead of a cut. 0 for a blade. From 0 to 7
+    spread: number. Degrees between the outer shots. From 0 to 70
+    far: number. How far the shots get. From 0 to 400
+    pierces: boolean. Shots go through everybody
+defend: object. Costs nothing if it stops something, and 15 stamina if not. It needs guard
+  is: "own" | "deflect" | "vault" | "hook" | "reckoning" | "blink". Your own, or one that exists. Then everything else in here is empty or 0
+  name: string. Up to 20 letters
+  text: string. Up to 190 letters
+  glyph: object like in glyph. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+  windup: number. From 0 to 1.2
+  recovery: number. From 0 to 0.8
+  pace: number. How fast one can walk meanwhile. From 0 to 1
+  do: list of objects. What happens after the wind-up. Up to 6
+    what: "times" | "extra" | "finish" | "as-behind" | "best" | "free" | "push" | "stun" | "mark" | "unmark" | "flag" | "end-flag" | "count" | "reset" | "heal" | "stamina" | "resolve" | "ready-move" | "ready-ranged" | "burst" | "cut" | "lance" | "shots" | "slam" | "ring" | "fire" | "ignite" | "decoy" | "pull" | "slow" | "leap" | "teleport" | "slide" | "guard" | "mercy"
+    after: number. Seconds until it happens. From 0 to 1.5
+    times: number. What the damage of the weapon is multiplied by, for whatever strikes. From 0 to 4
+    count: number. How many shots, or how much health, stamina, Resolve or extra damage. From 0 to 100
+    seconds: number. How long it lasts, or 0. From 0 to 12
+    reach: number. How far it gets, or how far it pushes. From 0 to 420
+    wide: number. The degrees of a cut or of all shots together, half the width of a lance, or the radius of a slam, ring, fire or landing. From 0 to 360
+    name: string. The name of a mark, flag or count. Empty if it needs none. Up to 24 letters
+move: object. Costs 25 stamina, and is ready again after 5 s
+  is: "own" | "deflect" | "vault" | "hook" | "reckoning" | "blink". Your own, or one that exists. Then everything else in here is empty or 0
+  name: string. Up to 20 letters
+  text: string. Up to 190 letters
+  glyph: object like in glyph. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+  windup: number. From 0 to 1.2
+  recovery: number. From 0 to 0.8
+  pace: number. How fast one can walk meanwhile. From 0 to 1
+  do: list of objects like in do. What happens after the wind-up. Up to 6
+ranged: object. Four hits bring it back
+  is: "own" | "deflect" | "vault" | "hook" | "reckoning" | "blink". Your own, or one that exists. Then everything else in here is empty or 0
+  name: string. Up to 20 letters
+  text: string. Up to 190 letters
+  glyph: object like in glyph. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+  windup: number. From 0 to 1.2
+  recovery: number. From 0 to 0.8
+  pace: number. How fast one can walk meanwhile. From 0 to 1
+  do: list of objects like in do. What happens after the wind-up. Up to 6
+special: object. Costs all 100 Resolve
+  is: "own" | "deflect" | "vault" | "hook" | "reckoning" | "blink". Your own, or one that exists. Then everything else in here is empty or 0
+  name: string. Up to 20 letters
+  text: string. Up to 190 letters
+  glyph: object like in glyph. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+  windup: number. From 0 to 1.2
+  recovery: number. From 0 to 0.8
+  pace: number. How fast one can walk meanwhile. From 0 to 1
+  do: list of objects like in do. What happens after the wind-up. Up to 6
+levels: object
+  defend: integer. The level that opens it. From 1 to 14
+  move: integer. The level that opens it. From 1 to 14
+  ranged: integer. The level that opens it. From 1 to 14
+  special: integer. The level that opens it. From 1 to 14
+schools: list of objects. The first is the general one in the middle, without a name. Exactly 4
+  id: string. Lower case, short. Up to 20 letters
+  name: string. Up to 16 letters
+  tone: "silver" | "blue" | "red" | "green" | "teal" | "violet" | "orange" | "yellow"
+  emblem: list of objects. A helmet or face as an ink stamp on a sheet of 512 by 512. 1 to 5
+    tone: "low" | "mid" | "high"
+    d: string. An SVG path
+nodes: list of objects. 14 to 26
+  id: string. Lower case. Up to 28 letters
+  name: string. What it is called. Up to 32 letters
+  school: string. Up to 20 letters
+  at: list of number. x and y in the tree, where 0,0 is the middle, y goes down, and nodes are at least 1.1 apart. Exactly 2. From -11 to 11
+  text: string. Up to 190 letters
+  rules: list of objects. 1 to 4
+    when: "slash" | "before-hit" | "hit" | "kill" | "deflect" | "missed-deflect" | "perfect-dodge" | "hurt" | "leap-over" | "plunge" | "drank" | "dash" | "ability" | "full-ray"
+    if: list of objects. All of them have to be true. Up to 4
+      what: "finisher" | "behind" | "stunned" | "unaware" | "small" | "heavy" | "burning" | "marked" | "flag" | "no-flag" | "count" | "health-below" | "health-above" | "stamina-below" | "alone" | "surrounded" | "sneaking" | "after-dash" | "after-ability" | "after-deflect" | "untouched" | "by-slash" | "by-ability" | "by-fire" | "slot"
+      amount: number. What count has to reach, how many surround you, seconds for untouched, or a part from 0 to 1 for health and stamina. 0 if it needs none. From 0 to 1000
+      name: string. The name of a mark, flag or count, or a slot (defend, move, ranged, special). Empty if it needs none. Up to 24 letters
+    do: list of objects like in do. 1 to 4
+    every: integer. Only every so many times. 1 is always. From 1 to 12
+    rest: number. Seconds until it can happen again. From 0 to 30
+  glyph: object like in glyph. A sign in one color, on a sheet of 24 by 24 with 0,0 in the middle
+  start: boolean. Can be learnt first
+lines: list of list of string. Which nodes are joined. 14 to 40. Exactly 2. Up to 28 letters
+sword: object
+  name: string. What it is called. Up to 32 letters
+  tiers: list of objects. One for each rarity from the first to legendary. 1 to 5
+    damage: list of integer. Swords only, and only where it changes. 0, 0 otherwise, lowest and highest. Exactly 2. From 0 to 24
+    more: integer. Rings only: added to every hit. 0 where it does not change. From 0 to 7
+    health: integer. Armor only. 0 where it does not change. From 0 to 180
+    guard: list of integer. Armor only: percent of the damage that it keeps away, lowest and highest. Exactly 2. From 0 to 34
+    dash: integer. Armor only: what a dash costs more or less. From -6 to 6
+    trait: object. What this rarity adds to do. All empty if it only raises numbers
+      name: string. Up to 24 letters
+      text: string. Up to 170 letters
+      rules: list of objects like in rules. Up to 4
+  look: object
+    long: number. Swords only: how long it is along the x axis, from 40. From 0 to 58
+    body: string. Armor only: the color of the body. A hex color like #c9a45c, or empty
+    under: list of objects. Armor only: what sticks out of the circle of radius 10 around 0,0. Up to 10
+      d: string. An SVG path
+      fill: string. A hex color like #c9a45c, or empty
+      line: string. The outline. A hex color like #c9a45c, or empty
+      width: number. Of the outline. From 0 to 6
+    over: list of objects like in under. Everything else. Up to 16
+armor: object like in sword
+ring: object like in sword
+staff: boolean. Holds the weapon in front like a staff
+light: string. What the light around this class is tinted with. Pale. A hex color like #c9a45c

@@ -28,3 +28,11 @@ test('stored keys are only used if they make sense', () => {
 test('keys have names that people know', () => {
   assert.deepEqual(['KeyW', 'Digit1', 'Space', 'ControlLeft', 'Mouse2', 'Numpad4'].map(keyName), ['W', '1', 'Space', 'Ctrl', 'Right click', 'Num 4']);
 });
+
+test('a command that is new finds a free key, and leaves the chosen ones alone', () => {
+  const { use, ...older } = DEFAULT_KEYS;
+  assert.equal(readKeys(older).use, use);
+  const keys = readKeys({ ...older, dash: use });
+  assert.equal(keys.dash, use);
+  assert.ok(!Object.entries(keys).some(([c, code]) => c !== 'use' && code === keys.use));
+});

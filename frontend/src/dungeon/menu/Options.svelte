@@ -8,7 +8,7 @@
   const { abilities } = $derived(CLASSES[id]);
   const groups: [Command, string][][] = $derived([
     [['up', 'Up'], ['left', 'Left'], ['down', 'Down'], ['right', 'Right'], ['run', 'Run'], ['dash', 'Dash'], ['sneak', 'Sneak']],
-    [['slash', ABILITIES[abilities.slash].name], ['defend', ABILITIES[abilities.defend].name], ['move', ABILITIES[abilities.move].name], ['ranged', ABILITIES[abilities.ranged].name], ['special', ABILITIES[abilities.special].name], ['heal', 'Drink'], ['interact', 'Open and enter']],
+    [['slash', ABILITIES[abilities.slash].name], ['defend', ABILITIES[abilities.defend].name], ['move', ABILITIES[abilities.move].name], ['ranged', ABILITIES[abilities.ranged].name], ['special', ABILITIES[abilities.special].name], ['heal', 'Drink'], ['use', 'Belt'], ['interact', 'Open and enter']],
   ]);
   const STEPS = 10;
 

@@ -1,11 +1,12 @@
 import type { Trait } from '../rules/traits.ts';
+import type { Made } from './made.ts';
 import type { ClassId } from './abilities.ts';
 import { COMBOS } from '../tuning.ts';
 
 export type Rarity = 0 | 1 | 2 | 3 | 4;
 export const RARITIES = ['Common', 'Uncommon', 'Rare', 'Epic', 'Legendary'] as const;
 export type Slot = 'sword' | 'armor' | 'ring';
-export type Style = 'all-round' | 'paladin' | 'berserker' | 'duelist' | 'fire' | 'hook' | 'timing' | 'Reckoning' | 'annihilator' | 'riftwalker' | 'prismatist';
+export type Style = 'all-round' | 'paladin' | 'berserker' | 'duelist' | 'fire' | 'hook' | 'timing' | 'Reckoning' | 'annihilator' | 'riftwalker' | 'prismatist' | Made;
 
 /** What one rarity changes. Everything that it doesn't mention stays as it was in the one before. */
 export interface Tier {
@@ -223,7 +224,7 @@ const items = {
   },
 } satisfies Record<string, Item>;
 
-export type ItemId = keyof typeof items;
+export type ItemId = keyof typeof items | Made;
 export const ITEMS: Record<ItemId, Item> = items;
 export const ITEM_IDS = Object.keys(items) as ItemId[];
 export const topOf = (item: Item): Rarity => (item.from + item.tiers.length - 1) as Rarity;

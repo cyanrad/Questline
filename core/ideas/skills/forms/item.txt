@@ -1,0 +1,48 @@
+name: string. What it is called. Up to 32 letters
+class: string. Who wears it: warrior, wizard or a class that you made. Up to 40 letters
+slot: "sword" | "armor" | "ring"
+style: string. How it wants to be played: one of the styles from look_around, or a school of a class that you made. Up to 40 letters
+from: "common" | "uncommon" | "rare" | "epic" | "legendary". The rarity that it is found with
+level: integer. Not to be found before this level. From 0 to 60
+swings: "plain" | "heavy" | "thrust". Only for the swords of the warrior
+deed: object. The deed that it is found with. It has to teach how the item wants to be played
+  text: string. What has to be done, in a few words, like: Deflect 10 attacks in one run. Up to 90 letters
+  when: "slash" | "before-hit" | "hit" | "kill" | "deflect" | "missed-deflect" | "perfect-dodge" | "hurt" | "leap-over" | "plunge" | "drank" | "dash" | "ability" | "full-ray"
+  if: list of objects. Up to 4
+    what: "finisher" | "behind" | "stunned" | "unaware" | "small" | "heavy" | "burning" | "marked" | "flag" | "no-flag" | "count" | "health-below" | "health-above" | "stamina-below" | "alone" | "surrounded" | "sneaking" | "after-dash" | "after-ability" | "after-deflect" | "untouched" | "by-slash" | "by-ability" | "by-fire" | "slot"
+    amount: number. What count has to reach, how many surround you, seconds for untouched, or a part from 0 to 1 for health and stamina. 0 if it needs none. From 0 to 1000
+    name: string. The name of a mark, flag or count, or a slot (defend, move, ranged, special). Empty if it needs none. Up to 24 letters
+  count: integer. How often in one run. From 1 to 40
+  unhurt: boolean. Being hit starts the counting over
+tiers: list of objects. One for each rarity from the first to legendary. 1 to 5
+  damage: list of integer. Swords only, and only where it changes. 0, 0 otherwise, lowest and highest. Exactly 2. From 0 to 24
+  more: integer. Rings only: added to every hit. 0 where it does not change. From 0 to 7
+  health: integer. Armor only. 0 where it does not change. From 0 to 180
+  guard: list of integer. Armor only: percent of the damage that it keeps away, lowest and highest. Exactly 2. From 0 to 34
+  dash: integer. Armor only: what a dash costs more or less. From -6 to 6
+  trait: object. What this rarity adds to do. All empty if it only raises numbers
+    name: string. Up to 24 letters
+    text: string. Up to 170 letters
+    rules: list of objects. Up to 4
+      when: "slash" | "before-hit" | "hit" | "kill" | "deflect" | "missed-deflect" | "perfect-dodge" | "hurt" | "leap-over" | "plunge" | "drank" | "dash" | "ability" | "full-ray"
+      if: list of objects like in if. All of them have to be true. Up to 4
+      do: list of objects. 1 to 4
+        what: "times" | "extra" | "finish" | "as-behind" | "best" | "free" | "push" | "stun" | "mark" | "unmark" | "flag" | "end-flag" | "count" | "reset" | "heal" | "stamina" | "resolve" | "ready-move" | "ready-ranged" | "burst" | "cut" | "lance" | "shots" | "slam" | "ring" | "fire" | "ignite" | "decoy" | "pull" | "slow" | "leap" | "teleport" | "slide" | "guard" | "mercy"
+        after: number. Seconds until it happens. From 0 to 1.5
+        times: number. What the damage of the weapon is multiplied by, for whatever strikes. From 0 to 4
+        count: number. How many shots, or how much health, stamina, Resolve or extra damage. From 0 to 100
+        seconds: number. How long it lasts, or 0. From 0 to 12
+        reach: number. How far it gets, or how far it pushes. From 0 to 420
+        wide: number. The degrees of a cut or of all shots together, half the width of a lance, or the radius of a slam, ring, fire or landing. From 0 to 360
+        name: string. The name of a mark, flag or count. Empty if it needs none. Up to 24 letters
+      every: integer. Only every so many times. 1 is always. From 1 to 12
+      rest: number. Seconds until it can happen again. From 0 to 30
+look: object
+  long: number. Swords only: how long it is along the x axis, from 40. From 0 to 58
+  body: string. Armor only: the color of the body. A hex color like #c9a45c, or empty
+  under: list of objects. Armor only: what sticks out of the circle of radius 10 around 0,0. Up to 10
+    d: string. An SVG path
+    fill: string. A hex color like #c9a45c, or empty
+    line: string. The outline. A hex color like #c9a45c, or empty
+    width: number. Of the outline. From 0 to 6
+  over: list of objects like in under. Everything else. Up to 16

@@ -20,7 +20,7 @@
   import Apart from './menu/Apart.svelte';
   import Menu from './menu/Menu.svelte';
   import { needs } from './rules/abilities.ts';
-  import { ORB_KINDS, forget, gainXP, kitOf, needed } from './rules/hero.ts';
+  import { ORB_KINDS, beltOf, forget, gainXP, kitOf, needed } from './rules/hero.ts';
   import { HALL } from './data/village.ts';
   import type { Chamber } from './data/rooms.ts';
   import Minimap from './screens/Minimap.svelte';
@@ -117,7 +117,7 @@
     if (!available(h.class)) { menu = true; return; }
     const seed = Date.now();
     const room = place === 'practice' ? PRACTICE : buildVillage(seed, place === 'king' ? HALL : 0);
-    session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, met: [...(h.king ? ['king' as const] : []), ...h.met], burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
+    session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, met: [...(h.king ? ['king' as const] : []), ...h.met], burnt: h.burnt, belt: beltOf(h) }), id: `run ${crypto.randomUUID()}` };
     h.lastPlayed = Date.now();
     progress.running = running = true;
     void Saves.Playing(true);
@@ -188,7 +188,7 @@
       health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
       abilities: {
         defend: open('defend', world.arcane.mirror ? 0 : 1),
-        move: open('move', world.on('second wind') || (world.has('return ticket') && world.on('way back')) ? 1 : 1 - p.rest / (kit.class.id === 'wizard' ? BLINK.rest : VAULT.rest)),
+        move: open('move', world.on('second wind') || (world.has('return ticket') && world.on('way back')) ? 1 : 1 - p.rest / (kit.class.abilities.move === 'blink' ? BLINK.rest : VAULT.rest)),
         ranged: open('ranged', hook.out || hook.charges ? 1 : hook.hits / hook.needs),
         special: open('special', p.resolve / needs(world)),
       },
@@ -255,10 +255,10 @@
         const levels = gainXP(h, needed(h.level) - h.xp, 'test', crypto.randomUUID());
         forget(h, 'test');
         if (levels) world.learn(kitOf(h));
-        gained({ changed: true, xp: 1, levels, items: [], orbs: [] });
+        gained({ changed: true, xp: 1, levels, items: [], orbs: [], goods: [] });
       } else if (code === 'KeyO') {
         for (const orb of ORB_KINDS) h.orbs[orb]++;
-        gained({ changed: true, xp: 0, levels: 0, items: [], orbs: ORB_KINDS.map((orb, i) => ({ orb, x: at.x + i * 26 - 39, y: at.y })) });
+        gained({ changed: true, xp: 0, levels: 0, items: [], orbs: ORB_KINDS.map((orb, i) => ({ orb, x: at.x + i * 26 - 39, y: at.y })), goods: [] });
       } else if (code === 'Backspace' || code in starts) {
         if (code in starts) place = starts[code];
         end();

@@ -1,12 +1,13 @@
 import type { Trait } from '../rules/traits.ts';
 import type { ClassId } from './abilities.ts';
+import type { Made } from './made.ts';
 
 /** Each class arranges four schools around its own paths. */
-export const TREES = {
+export type Division = 'general' | 'paladin' | 'duelist' | 'berserker' | 'arcane' | 'riftwalker' | 'prismatist' | 'annihilator' | Made;
+export const TREES: Record<ClassId, readonly Division[]> = {
   warrior: ['general', 'paladin', 'duelist', 'berserker'],
   wizard: ['arcane', 'riftwalker', 'prismatist', 'annihilator'],
-} as const satisfies Record<ClassId, readonly [string, string, string, string]>;
-export type Division = (typeof TREES)[ClassId][number];
+};
 export interface NodeData {
   name: string;
   text: string;
@@ -24,7 +25,7 @@ export type NodeId = Extract<Trait,
   | 'first light' | 'afterglow' | 'recoil' | 'liquid light' | 'borrowed time'
   | 'slipstream' | 'undertow' | 'return ticket' | 'nowhere'
   | 'second facet' | 'shatter' | 'false idol' | 'white light'
-  | 'lens' | 'through and through' | 'staredown' | 'dust to dust'>;
+  | 'lens' | 'through and through' | 'staredown' | 'dust to dust'> | Made;
 
 export const NODES: Record<NodeId, NodeData> = {
   'first step': { name: 'First Step', division: 'general', at: [0, -1.9], text: 'A slash pressed during a dash comes out at its end: a wide backhand that counts as the second slash of a combo.' },
@@ -76,11 +77,11 @@ export const NODES: Record<NodeId, NodeData> = {
 };
 export const NODE_IDS = Object.keys(NODES) as NodeId[];
 /** Every path can start independently. */
-export const ROOTS: Record<ClassId, readonly NodeId[]> = {
+export const ROOTS: Record<ClassId, NodeId[]> = {
   warrior: ['read the swing', 'into the wall', 'field drinker', 'quiet work'],
   wizard: ['first light', 'recoil', 'afterglow', 'lens'],
 };
-export const nodesOf = (id: ClassId): NodeId[] => NODE_IDS.filter((node) => (TREES[id] as readonly Division[]).includes(NODES[node].division));
+export const nodesOf = (id: ClassId): NodeId[] => NODE_IDS.filter((node) => TREES[id].includes(NODES[node].division));
 
 export const LINES: [NodeId, NodeId][] = [
   ['first step', 'read the swing'], ['first step', 'into the wall'],

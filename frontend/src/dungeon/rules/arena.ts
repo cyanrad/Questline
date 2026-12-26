@@ -2,12 +2,14 @@ import type { EnemyKind } from '../data/enemies.ts';
 import { ITEMS, STARTS, topOf, wearer, type ItemId, type Rarity } from '../data/items.ts';
 import type { ClassId } from '../data/abilities.ts';
 import type { NodeId } from '../data/nodes.ts';
-import { BLINK, DEATH, DEFLECT, EFFECTS, PRISM, RAY, PLAYER, RECKONING, SLASH, SLOTS, STEP, VAULT } from '../tuning.ts';
+import { HALL } from '../data/village.ts';
+import { SQUARE, BLINK, DEATH, DEFLECT, EFFECTS, PRISM, RAY, PLAYER, RECKONING, SLASH, SLOTS, STEP, VAULT } from '../tuning.ts';
 import { needs, stumbles } from './abilities.ts';
 import { heavy, isBehind, marked } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { TAU, angleTo, distance, inSlice, rad, type Vec } from './geometry.ts';
 import { makeKit, type Kit } from './kit.ts';
+import { buildVillage } from './map.ts';
 import { canBlink, isFull, starsOf } from './wizard.ts';
 import { World, type Action, type Controls } from './world.ts';
 
@@ -269,4 +271,28 @@ export function legend(item: ItemId | null, level = 20, nodes: NodeId[] = [], id
   const worn = { ...STARTS[id] };
   if (item) worn[ITEMS[item].slot] = item;
   return makeKit(level, worn, Object.fromEntries(Object.values(worn).map((id) => [id, topOf(ITEMS[id])])) as Partial<Record<ItemId, Rarity>>, nodes, id);
+}
+
+export const ALL: Action[] = ['slash', 'defend', 'move', 'ranged', 'special'];
+export const each = <T>(count: number, make: (seed: number) => T): T[] => Array.from({ length: count }, (_, i) => make(i + 1));
+export const middle = (list: number[]): number => list.reduce((a, b) => a + b, 0) / list.length;
+
+/** As many groups as there are in the whole village. */
+export const VILLAGE = [...GROUPS, ...GROUPS];
+/** What somebody may have at some level in this world. */
+export const EARLY = makeKit(0);
+export const LATE = makeKit(14, undefined, { common: 2, chainmail: 2, steel: 2 });
+export const MAGIC = makeKit(0, undefined, {}, [], 'wizard');
+export const MAGIC_LATE = makeKit(14, undefined, { wand: 2, robe: 2, band: 2 }, [], 'wizard');
+
+/** Fights the king, and tells whether he fell. */
+export function dethrone(kit: Kit, fighter: Fighter, seed: number): boolean {
+  const room = buildVillage(seed, HALL);
+  const { hall } = room.places;
+  const w = new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, kit, { met: ['king'] });
+  while (w.time < 150 && !w.won && w.player.act !== 'dead') {
+    w.step(think(w, fighter));
+    w.happenings = [];
+  }
+  return w.won;
 }

@@ -1,8 +1,10 @@
-import type { ClassId } from '../data/abilities.ts';
+import { CLASSES, type ClassId } from '../data/abilities.ts';
 import { ITEMS, ITEM_IDS, STARTS, topOf, wearer, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
 import { ENEMY, isBoss, type EnemyKind } from '../data/enemies.ts';
-import { NODES, ROOTS, TREES, beside, connected, type Division, type NodeId } from '../data/nodes.ts';
+import { NODES, ROOTS, TREES, beside, connected, type NodeId } from '../data/nodes.ts';
 import { LEVELS, ORBS } from '../tuning.ts';
+import { CONSUMABLES } from '../data/goods.ts';
+import { isMade, type Made } from '../data/made.ts';
 import { makeKit, type Kit } from './kit.ts';
 
 /** Goes up when an older app couldn't make sense of a save anymore. */
@@ -39,6 +41,9 @@ export interface Hero {
   king: boolean;
   /** The other bosses who have stood up before. */
   met: EnemyKind[];
+  /** What was picked up and brewed, and what hangs at the belt. */
+  goods: Record<Made, number>;
+  belt: Made | null;
   /** Seconds spent in runs, and when the last one was. */
   played: number;
   lastPlayed: number;
@@ -48,7 +53,7 @@ export function newHero(origin: string): Hero {
   return {
     format: FORMAT, origin, class: 'warrior', others: {}, level: 0, xp: 0, counted: [],
     items: Object.fromEntries(Object.values(STARTS).flatMap((worn) => Object.values(worn)).map((id) => [id, 0])), worn: { ...STARTS.warrior },
-    orbs: { 1: 0, 2: 0, 3: 0, 4: 0 }, meters: { 1: 0, 2: 0, 3: 0, 4: 0 }, nodes: [], burnt: 0, done: [], shortcut: false, king: false, met: [], played: 0, lastPlayed: 0,
+    orbs: { 1: 0, 2: 0, 3: 0, 4: 0 }, meters: { 1: 0, 2: 0, 3: 0, 4: 0 }, nodes: [], burnt: 0, done: [], shortcut: false, king: false, met: [], goods: {}, belt: null, played: 0, lastPlayed: 0,
   };
 }
 
@@ -71,12 +76,12 @@ export function readHero(text: string): Hero {
   const hero = { ...fresh, ...raw, format: FORMAT, items: { ...fresh.items, ...raw.items } };
   // Before v2 the active class and every previously equipped class shared one XP pool.
   if (raw.format === 1) {
-    for (const other of Object.values(hero.others)) {
+    for (const other of Object.values(hero.others).filter((o) => !!o)) {
       other.level = hero.level;
       other.xp = hero.xp;
     }
     // Refund disconnected nodes when the map changes, preserving unknown future nodes.
-    for (const build of [hero, ...Object.values(hero.others)]) {
+    for (const build of [hero, ...Object.values(hero.others)].filter((o) => !!o)) {
       const reachable = connected(build.nodes);
       build.nodes = build.nodes.filter((id) => !NODES[id] || reachable.includes(id));
     }
@@ -152,6 +157,8 @@ export function raise(hero: Hero, item: ItemId): boolean {
 export function turnInto(hero: Hero, id: ClassId): void {
   if (id === hero.class) return;
   hero.others[hero.class] = { worn: hero.worn, nodes: hero.nodes, level: hero.level, xp: hero.xp };
+  // A class that was made brings what it starts with.
+  for (const item of Object.values(STARTS[id])) hero.items[item] ??= ITEMS[item].from;
   const build = hero.others[id] ?? { worn: { ...STARTS[id] }, nodes: [], level: 0, xp: 0 };
   delete hero.others[id];
   Object.assign(hero, { class: id, ...build });
@@ -161,7 +168,7 @@ export function turnInto(hero: Hero, id: ClassId): void {
 
 export const pointsLeft = (hero: Hero): number => Math.max(0, hero.level - hero.nodes.length);
 export const canOpen = (hero: Hero, id: NodeId): boolean =>
-  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && (TREES[hero.class] as readonly Division[]).includes(NODES[id].division) && (ROOTS[hero.class].includes(id) || beside(id).some((other) => hero.nodes.includes(other)));
+  !hero.nodes.includes(id) && pointsLeft(hero) > 0 && TREES[hero.class].includes(NODES[id].division) && (ROOTS[hero.class].includes(id) || beside(id).some((other) => hero.nodes.includes(other)));
 
 export function open(hero: Hero, id: NodeId): boolean {
   if (!canOpen(hero, id)) return false;
@@ -187,4 +194,38 @@ export function kitOf(hero: Hero): Kit {
   const start = STARTS[hero.class];
   const worn = Object.fromEntries((Object.keys(start) as Slot[]).map((slot) => [slot, ITEMS[hero.worn[slot]] ? hero.worn[slot] : start[slot]])) as Worn;
   return makeKit(hero.level, worn, hero.items, hero.nodes.filter((id) => NODES[id]), hero.class);
+}
+
+// Goods
+
+export const has = (hero: Hero, what: Made): number => hero.goods[what] ?? 0;
+export const canBrew = (hero: Hero, what: Made): boolean => CONSUMABLES[what].needs.every((n) => has(hero, n.what) >= n.count);
+
+/** Turns what was found into something to take along, and hangs the first one at the belt. */
+export function brew(hero: Hero, what: Made): boolean {
+  if (!canBrew(hero, what)) return false;
+  for (const n of CONSUMABLES[what].needs) hero.goods[n.what] = has(hero, n.what) - n.count;
+  hero.goods[what] = has(hero, what) + 1;
+  if (!hero.belt || !has(hero, hero.belt)) hero.belt = what;
+  return true;
+}
+/** What goes along into a run. */
+export const beltOf = (hero: Hero): { what: Made; left: number } | null =>
+  hero.belt && CONSUMABLES[hero.belt] && has(hero, hero.belt) ? { what: hero.belt, left: Math.min(has(hero, hero.belt), CONSUMABLES[hero.belt].carries) } : null;
+
+// What isn't there anymore
+
+const known = (hero: Hero): boolean =>
+  !!CLASSES[hero.class] && Object.values(hero.worn).every((id) => ITEMS[id]) && hero.nodes.every((id) => !isMade(id) || NODES[id]) && (!hero.belt || !!CONSUMABLES[hero.belt]);
+/** Whether everything that this hero uses exists here. */
+export const isWhole = known;
+
+/** Lets a hero go on without what was taken out of the game again. Points that were spent on it come back. */
+export function settle(hero: Hero): boolean {
+  if (known(hero)) return false;
+  if (!CLASSES[hero.class]) turnInto(hero, 'warrior');
+  for (const slot of Object.keys(hero.worn) as Slot[]) if (!ITEMS[hero.worn[slot]]) hero.worn[slot] = STARTS[hero.class][slot];
+  hero.nodes = connected(hero.nodes.filter((id) => !isMade(id) || NODES[id]));
+  if (hero.belt && !CONSUMABLES[hero.belt]) hero.belt = null;
+  return true;
 }

@@ -1,13 +1,17 @@
 import type { AbilityId } from '../data/abilities.ts';
 import type { ItemId } from '../data/items.ts';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
+import type { Made } from '../data/made.ts';
+import { CONSUMABLES } from '../data/goods.ts';
 import { isLow, type Beam, type Door, type Fire, type Link, type Room, type Wall } from '../data/rooms.ts';
 import { AWAKE, BEAM, BUFFER, EFFECTS, FLASK, HIT_STOP, REACH, STEP } from '../tuning.ts';
 import { calmDown, stepHook, type Hook } from './abilities.ts';
 import { heavy, marked, stun } from './combat.ts';
 import { hitEnemy, newEnemy, stepEnemies, type Enemy } from './enemies.ts';
 import { angleTo, clamp, dice, distance, pushOut, rad, type Circle, type Rect, type Vec } from './geometry.ts';
-import { FEATS } from './feats.ts';
+import { DEEDS, FEATS } from './feats.ts';
+import { stepBolts, type Bolt } from './made/bolts.ts';
+import { happen, stepLater, type Later } from './made/engine.ts';
 import { Boss, stepMissiles, type Missile } from './boss.ts';
 import { makeKit, type Kit } from './kit.ts';
 import { chamber } from './map.ts';
@@ -16,7 +20,7 @@ import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from 
 import { newArcane, stepArcane, type Arcane } from './wizard.ts';
 import { TRAITS, type Hooks, type Trait } from './traits.ts';
 
-export type Action = 'slash' | 'dash' | 'heal' | 'interact' | 'defend' | 'move' | 'ranged' | 'special';
+export type Action = 'slash' | 'dash' | 'heal' | 'interact' | 'defend' | 'move' | 'ranged' | 'special' | 'use';
 
 /** What is held down. Single presses go through World.press. */
 export interface Controls {
@@ -41,6 +45,8 @@ export type Happening =
   | { type: 'deflect'; x: number; y: number; angle: number }
   | { type: 'land'; x: number; y: number; hard: boolean }
   | { type: 'plunge' | 'reckoning' | 'burst'; x: number; y: number; reach: number }
+  | { type: 'sweep'; x: number; y: number; angle: number; reach: number; arc: number }
+  | { type: 'found' | 'used'; what: Made; x: number; y: number }
   | { type: 'lane'; x: number; y: number; angle: number; reach: number }
   | { type: 'ray'; x: number; y: number; angle: number; reach: number; /** How many stars it was made of, or six for the Death Ray. */ stars: number; half: number; /** It came out of a prism. */ split: boolean }
   | { type: 'star'; count: number; x: number; y: number }
@@ -61,6 +67,8 @@ export interface Before {
   met?: readonly EnemyKind[];
   /** Enemies killed with fire so far. */
   burnt?: number;
+  /** What hangs at the belt, and how many of them. */
+  belt?: { what: Made; left: number } | null;
 }
 
 /** Within this distance in each direction, walls count. Nobody further away is awake. */
@@ -86,6 +94,16 @@ export class World {
   fires: Fire[] = [];
   beams: Beam[] = [];
   missiles: Missile[] = [];
+  /** What the player lets fly, and what is still going to happen. */
+  bolts: Bolt[] = [];
+  later: Later[] = [];
+  /** Where the pointer was in the last step. */
+  aim: Vec = { x: 0, y: 0 };
+  lastHurt = -99;
+  belt: { what: Made; left: number } | null;
+  /** What lies in this room, and what was already picked up in any. */
+  finds: (Vec & { what: Made; id: string })[] = [];
+  readonly taken = new Set<string>();
   /** The walls around here, and together with the fires whatever nobody wants to walk through. */
   walls: Wall[] = [];
   /** Those that nobody sees through. */
@@ -142,6 +160,7 @@ export class World {
     this.kit = kit;
     this.hook = { charges: kit.hook.charges, hits: 0, needs: kit.hook.hits, out: null };
     this.burnt = before.burnt ?? 0;
+    this.belt = before.belt ? { ...before.belt } : null;
     this.learn(kit);
     this.random = dice(seed);
     this.shortcut = !!before.shortcut;
@@ -157,6 +176,9 @@ export class World {
     this.beams = room.beams.map((b) => ({ ...b }));
     this.enemies = [];
     this.boss = null;
+    this.bolts = [];
+    this.later = [];
+    this.finds = (room.finds ?? []).map((f, i) => ({ ...f, id: `${id} ${i}` })).filter((f) => !this.taken.has(f.id));
     if (id !== undefined && this.visited.has(id)) {
       for (const i of this.#fallen.get(id) ?? []) {
         const b = this.beams[i];
@@ -187,7 +209,7 @@ export class World {
     // A new flask comes full.
     if (this.player) this.player.flasks += kit.flasks - this.kit.flasks;
     this.kit = kit;
-    this.#hooks = [...[...kit.traits].map((id) => TRAITS[id]), FEATS];
+    this.#hooks = [...[...kit.traits].map((id) => TRAITS[id]), FEATS, ...DEEDS];
   }
 
   has(trait: Trait): boolean {
@@ -196,7 +218,8 @@ export class World {
 
   /** Tells everything that is worn or learnt that something happened. */
   each<K extends keyof Hooks>(moment: K, ...what: Parameters<NonNullable<Hooks[K]>> extends [World, ...infer Rest] ? Rest : never): void {
-    for (const hook of this.#hooks) (hook[moment] as ((w: World, ...rest: unknown[]) => void) | undefined)?.(this, ...what);
+    const all = this.on('belt') && this.belt ? [...this.#hooks, CONSUMABLES[this.belt.what].hooks] : this.#hooks;
+    for (const hook of all) (hook[moment] as ((w: World, ...rest: unknown[]) => void) | undefined)?.(this, ...what);
   }
 
   start(what: string, seconds: number): void {
@@ -207,6 +230,20 @@ export class World {
   }
   on(what: string): boolean {
     return this.timers.has(what);
+  }
+
+  /** One step of using what hangs at the belt. It is only gone once it has worked. */
+  useBelt(): void {
+    const [p, belt] = [this.player, this.belt!];
+    const { time, now, lasts } = CONSUMABLES[belt.what];
+    if (p.t < time) return;
+    p.act = 'free';
+    p.t = 0;
+    p.takes = null;
+    belt.left--;
+    this.tell({ type: 'used', what: belt.what, x: p.x, y: p.y });
+    for (const effect of now) happen(this, belt.what, effect, {});
+    if (lasts) this.start('belt', lasts);
   }
 
   burst(reach: number): void {
@@ -313,6 +350,7 @@ export class World {
       return;
     }
     this.time += STEP;
+    this.aim = { ...controls.aim };
     this.#gather();
     for (const [what, left] of this.timers) {
       if (left <= STEP) this.timers.delete(what);
@@ -340,6 +378,9 @@ export class World {
       if (!this.won && !this.enemies.includes(this.boss.enemy)) this.#win();
     }
     stepMissiles(this);
+    stepBolts(this);
+    stepLater(this);
+    this.#pickUp();
     stepHook(this);
     stepArcane(this);
     this.#makeRoom();
@@ -348,6 +389,15 @@ export class World {
       if (action === 'dash' && uninterruptible(this.player)) continue;
       if (left <= STEP) this.#pressed.delete(action);
       else this.#pressed.set(action, left - STEP);
+    }
+  }
+
+  #pickUp(): void {
+    for (const f of this.finds) {
+      if (distance(f, this.player) > this.player.radius + 16) continue;
+      this.taken.add(f.id);
+      this.finds = this.finds.filter((o) => o !== f);
+      this.tell({ type: 'found', what: f.what, x: f.x, y: f.y });
     }
   }
 

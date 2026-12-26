@@ -1,7 +1,7 @@
 import { Container, Sprite, type Texture } from 'pixi.js';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
 import { ARMORS, SWORDS } from '../data/looks.ts';
-import type { ClassId } from '../data/abilities.ts';
+import { CLASSES, type ClassId } from '../data/abilities.ts';
 import { STARTING_GEAR, type ItemId, type Worn } from '../data/items.ts';
 import type { Enemy } from '../rules/enemies.ts';
 import { TAU, rad } from '../rules/geometry.ts';
@@ -22,12 +22,13 @@ export function once(name: string, make: () => Texture): Texture {
 }
 const swordTexture = (id: ItemId): Texture => once(id, () => paint.sword(id));
 const armorTexture = (id: ItemId): Texture => once(id, () => paint.warrior(PLAYER.radius, id));
+const weaponTexture = (kind: EnemyKind): Texture => once(ENEMY[kind].look.drawn ? `weapon ${kind}` : ENEMY[kind].look.weapon, () => paint.weaponOf(ENEMY[kind].look));
 /** All pictures there are, so that none has to be made in the middle of a fight. */
 export function allTextures(): Texture[] {
   return [
     once('glow', paint.glow), once('dot', paint.dot), once('circle', paint.circle), once('question', paint.question), once('alarm', paint.alarm), once('bricks', paint.bricks),
     ...[0, 1, 2, 3].map((i) => once(`splash ${i}`, () => paint.splash(i))),
-    ...(Object.keys(ENEMY) as EnemyKind[]).flatMap((kind) => [once(kind, () => paint.enemy(ENEMY[kind])), once(ENEMY[kind].look.weapon, paint.WEAPONS[ENEMY[kind].look.weapon])]),
+    ...(Object.keys(ENEMY) as EnemyKind[]).flatMap((kind) => [once(kind, () => paint.enemy(ENEMY[kind])), weaponTexture(kind)]),
     once('timber weapon', paint.WEAPONS.timber),
     ...(Object.keys(SWORDS) as ItemId[]).map(swordTexture), ...(Object.keys(ARMORS) as ItemId[]).map(armorTexture),
     ...(Object.keys(ground.FLOORS) as (keyof typeof ground.FLOORS)[]).map((floor) => once(floor, ground.FLOORS[floor])),
@@ -135,8 +136,8 @@ export class Warrior extends Actor {
 
   /** What is worn shows. */
   dress({ sword, armor }: Worn, id: ClassId): void {
-    this.#staff = id === 'wizard';
-    this.light.tint = this.#staff ? 0xe6d2ff : 0xfff1dc;
+    this.#staff = !!CLASSES[id].staff;
+    this.light.tint = CLASSES[id].light ?? 0xfff1dc;
     this.#sword = sword;
     this.wield(swordTexture(sword));
     this.figure.texture = armorTexture(armor);
@@ -174,7 +175,14 @@ export class Warrior extends Actor {
     // The ray pushes back.
     else if (p.act === 'spent') [to, hand, quick] = [0, rest * (p.t < 0.12 ? -0.5 : 0.9), p.t < 0.12 ? 90 : 12];
     else if (p.act === 'doom') [to, hand, quick, strong] = [0, rest * 0.4, 30, 1 + (p.t / DEATH.windup) * 1.6];
-    else if (p.act === 'land') [to, hand, quick] = [0.2, PLAYER.radius, 30];
+    else if (p.act === 'made') {
+      // It gathers until the blow, and points at it. A defense is held across, like a deflect.
+      const { slot, data } = p.cast!;
+      const t = Math.min(1, p.t / Math.max(0.01, data.windup));
+      if (slot === 'defend') [to, hand, tilt, quick] = [0.95, 26, -Math.PI / 2 - 0.95, 70];
+      else if (t < 1) [to, hand, quick, strong] = [slot === 'special' ? -2.7 : this.#staff ? 0.12 : 1.9, rest * (1 + t * 0.4), 24, 1 + t * (slot === 'special' ? 1.8 : 0.8)];
+      else [to, hand, quick, strong] = [0, PLAYER.radius * 1.3, 60, 1.3];
+    } else if (p.act === 'land') [to, hand, quick] = [0.2, PLAYER.radius, 30];
     let high = 0;
     if (p.act === 'vault') {
       high = Math.sin(Math.min(1, p.t / VAULT.time) * Math.PI);
@@ -218,13 +226,14 @@ export class Foe extends Actor {
   #swell = 1;
   #pop = 0;
   #crown: Sprite | null = null;
-  #weapon: keyof typeof paint.LENGTH;
+  #long: number;
+  #burns = false;
 
   constructor(kind: EnemyKind) {
     const { radius, look } = ENEMY[kind];
-    super(radius, look.color, 90 + radius * 9, once(kind, () => paint.enemy(ENEMY[kind])), once(look.weapon, paint.WEAPONS[look.weapon]));
+    super(radius, look.color, 90 + radius * 9, once(kind, () => paint.enemy(ENEMY[kind])), weaponTexture(kind));
     this.kind = kind;
-    this.#weapon = look.weapon;
+    this.#long = paint.lengthOf(look);
     if (kind === 'king') this.body.addChild((this.#crown = new Sprite({ texture: once('crown', ground.crown), anchor: 0.5 })));
   }
 
@@ -234,8 +243,9 @@ export class Foe extends Actor {
     const on = ease((risen - 0.45) / 0.2);
     this.#crown.position.set(mix(26, -8, on), mix(58, 0, on));
     this.#crown.scale.set(0.85 + 0.6 * Math.sin(on * Math.PI));
-    if (second && this.#weapon === 'club') {
-      this.#weapon = 'timber';
+    if (second && !this.#burns) {
+      this.#burns = true;
+      this.#long = paint.LENGTH.timber;
       this.wield(once('timber weapon', paint.WEAPONS.timber));
     }
   }
@@ -270,7 +280,7 @@ export class Foe extends Actor {
       } else {
         const half = rad(a.shape.arc) / 2;
         if (e.part === 'windup') [to, hand, quick] = [-(half + 0.7) * ease(t * 1.6), r, 30];
-        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - paint.LENGTH[this.#weapon], Infinity];
+        else if (e.part === 'active') [to, hand, quick] = [mix(-half, half, t), a.shape.reach - this.#long, Infinity];
         else [to, hand, quick] = [half, r, 10];
       }
     } else if (e.act === 'flinch') [to, strong] = [1.7, 0.6];
