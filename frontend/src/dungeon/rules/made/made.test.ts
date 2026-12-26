@@ -9,15 +9,16 @@ import { LINES, NODES, nodesOf } from '../../data/nodes.ts';
 import { PRACTICE } from '../../data/rooms.ts';
 import { PLANS, VILLAGE } from '../../data/village.ts';
 import { ADDED, WORLDS } from '../../data/worlds.ts';
-import { STEP } from '../../tuning.ts';
+import { STAMINA, STEP } from '../../tuning.ts';
 import { distance } from '../geometry.ts';
 import { beltOf, brew, lacks, kitOf, newHero, settle, turnInto } from '../hero.ts';
 import { makeKit } from '../kit.ts';
 import { lesson } from '../lesson.ts';
-import { build, routeFor } from '../map.ts';
+import { build } from '../map.ts';
 import { reap } from '../reap.ts';
+import { routeFor } from '../route.ts';
 import { World, type Controls } from '../world.ts';
-import { check } from './check.ts';
+import { check, shapeOf } from './check.ts';
 import { compile } from './engine.ts';
 import { factsOf, roomOf } from './facts.ts';
 import { clear, install, type Piece } from './install.ts';
@@ -161,8 +162,8 @@ test('a world of its own can be walked through from the first room to its boss, 
     const end = route.at(-1)!;
     assert.equal(end.boss, 'made-4');
     assert.equal(end.next.length, 1);
-    assert.equal(end.x - route[end.next[0]].x, 1, 'the only door of a hall is in the west');
-    assert.equal(build('made-11', seed, end.id).chamber!.doors.length, 1);
+    const doors = build('made-11', seed, end.id).chamber!.doors;
+    assert.deepEqual(doors.map((d) => d.to), end.next, 'a hall turns its only door to where the way comes from');
   }
 });
 
@@ -241,6 +242,15 @@ test('what is too strong, does nothing, or happens by itself is refused', () => 
     [complaints('consumable', (c) => { c.needs[0].what = 'made-77'; }), /no made-77/],
   ];
   for (const [i, [said, wanted]] of cases.entries()) assert.match(said, wanted, `case ${i}`);
+});
+
+test('what was made before armor had stamina still works', () => {
+  for (const kind of ['class', 'item'] as const) {
+    const old = JSON.parse(JSON.stringify(EXAMPLES.find((e) => e.kind === kind)!.content, (k, v) => (k === 'stamina' && v === 0 ? undefined : v)));
+    assert.deepEqual(shapeOf(kind, old), []);
+  }
+  assert.equal(makeKit(0).stamina, STAMINA.most);
+  assert.ok(makeKit(0, { ...STARTS.warrior, armor: 'plate' }).stamina < STAMINA.most && makeKit(0, { ...STARTS.warrior, armor: 'leathers' }).stamina > STAMINA.most);
 });
 
 test('drawings can hold nothing but shapes', () => {

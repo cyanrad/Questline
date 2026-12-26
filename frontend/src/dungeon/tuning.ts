@@ -26,6 +26,7 @@ export const PLAYER = {
 };
 
 export const STAMINA = {
+  /** Unless the armor says something else. */
   most: 100,
   perSecond: 45,
   /** How long after the last use it starts to come back. */

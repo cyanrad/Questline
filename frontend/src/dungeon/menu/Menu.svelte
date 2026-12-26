@@ -3,7 +3,7 @@
   import PixelNumber from '../../ui/PixelNumber.svelte';
   import { ABILITIES, CLASSES, type AbilitySlot } from '../data/abilities.ts';
   import { RARITY_TONES } from '../data/describe.ts';
-  import { ABILITY_GLYPHS } from '../data/glyphs.ts';
+  import AbilityIcon from './AbilityIcon.svelte';
   import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
   import { ORB_KINDS, canBrew, has, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
@@ -15,7 +15,6 @@
   import Belt from './Belt.svelte';
   import Gear from './Gear.svelte';
   import GoodIcon from './GoodIcon.svelte';
-  import Glyph from './Glyph.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import Options from './Options.svelte';
   import OrbIcon from './OrbIcon.svelte';
@@ -99,7 +98,7 @@
       {#each abilities as [slot, id] (slot)}
         {const open = $derived(hero.level >= CLASSES[hero.class].levels[slot])}
         <li><button type="button" class={{ open }} data-lesson={id} aria-label="{ABILITIES[id].name}. {ABILITIES[id].text}">
-          <span class="round"><Glyph glyph={ABILITY_GLYPHS[id]} size={19} /></span>
+          <span class="sign"><AbilityIcon {id} size={32} ready={open ? 1 : 0} /></span>
           {ABILITIES[id].name}
           <em>{open ? keyName(settings.keys[slot]) : `Level ${CLASSES[hero.class].levels[slot]}`}</em>
         </button></li>
@@ -322,27 +321,9 @@
     font-weight: 500;
   }
 
-  .round {
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 50%;
-    background: var(--well);
-    box-shadow: inset 0 1px 3px var(--recess), 0 0 0 1px var(--edge), 0 1px 0 1px var(--bevel);
-    color: var(--groove);
-  }
-
   li button:hover,
-  .open,
-  .open .round {
+  .open {
     color: var(--text);
-  }
-
-  .abilities :global(svg) {
-    width: 19px;
-    height: 19px;
-    stroke: none;
   }
 
   em {
@@ -456,9 +437,9 @@
       gap: 2px;
     }
 
-    .round {
-      width: 28px;
-      height: 28px;
+    .sign :global(.icon) {
+      width: 28px !important;
+      height: 28px !important;
     }
 
     .main {

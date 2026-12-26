@@ -62,7 +62,10 @@ export class Boss {
     this.data = ENEMY[kind];
     this.numbers = this.data.boss!;
     this.#rises = again ? this.numbers.risesAgain : this.numbers.rises;
-    this.enemy = w.add(kind, hall.x + hall.w - SQUARE * 4.5, hall.y + hall.h / 2, 0);
+    // He has his back to the door.
+    const seat = w.room.seat ?? { x: hall.x + hall.w - SQUARE * 4.5, y: hall.y + hall.h / 2 };
+    const door = w.room.chamber?.doors[0];
+    this.enemy = w.add(kind, seat.x, seat.y, door ? Math.atan2(-door.dy, -door.dx) : 0);
     this.enemy.mood = 'calm';
     this.pillars = w.room.walls
       .filter((b) => b.looks === 'bricks' && b.x > hall.x && b.y > hall.y && b.x + b.w < hall.x + hall.w && b.y + b.h < hall.y + hall.h)
@@ -91,7 +94,10 @@ export class Boss {
     e.rest = Math.max(0, e.rest - STEP);
     if (this.stage === 'sits') {
       const { x, y, w: wide, h } = this.hall;
-      if (p.act === 'dead' || p.x < x + SQUARE * 1.5 || p.x > x + wide || p.y < y || p.y > y + h) return;
+      if (p.act === 'dead' || p.x < x || p.x > x + wide || p.y < y || p.y > y + h) return;
+      // Whoever only looks in can still turn around.
+      const { gate } = w.room;
+      if (gate && Math.hypot(p.x - clamp(p.x, gate.x, gate.x + gate.w), p.y - clamp(p.y, gate.y, gate.y + gate.h)) < SQUARE * 1.5) return;
       this.#go('rises');
       w.shut();
     } else if (this.stage === 'rises') {

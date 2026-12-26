@@ -22,30 +22,30 @@ For the Warrior, whose styles are paladin, duelist, berserker, all-round, hook, 
 - Long Chain (sword, hook), found with: Kill the king with 5 good pulls in the fight
   legendary: damage:[5,11],charges:3. Leash: The hook holds 3 charges. For 2 s after a pull, slashes deal 75% more to that enemy. All others take 25% less.
 - Chainmail (armor, all-round), there from the start
-  common: health:100,guard:[10,12]
+  common: health:100,stamina:100,guard:[10,12]
   uncommon: health:110,guard:[13,15]
-  rare: health:120,guard:[16,18]. Strike back: For 2 s after being hit, your slashes win back up to 40% of what you lost.
+  rare: health:120,stamina:110,guard:[16,18]. Strike back: For 2 s after being hit, your slashes win back up to 40% of what you lost.
   epic: health:135,guard:[21,23]
-  legendary: health:150,guard:[25,27]. Get even: Abilities win health back too. Winning back all of it refills your stamina.
+  legendary: health:150,stamina:120,guard:[25,27]. Get even: Abilities win health back too. Winning back all of it refills your stamina.
 - Town Guard Plate (armor, paladin), found with: Deflect an ogre’s slam
-  uncommon: health:120,guard:[17,19],dash:5
+  uncommon: health:120,stamina:90,guard:[17,19],dash:5
   rare: health:130,guard:[20,22]. Full guard: Deflect works in every direction, and stops every attack that lands in its window.
   epic: health:145,guard:[26,28]
-  legendary: health:160,guard:[30,32]. Wall of iron: After three deflects within 6 s, the next one stuns everything near you.
+  legendary: health:160,stamina:100,guard:[30,32]. Wall of iron: After three deflects within 6 s, the next one stuns everything near you.
 - Runner’s Leathers (armor, duelist), found with: 5 perfect dodges in one run
-  common: health:85,guard:[4,6],dash:-4
+  common: health:85,stamina:120,guard:[4,6],dash:-4
   uncommon: health:90,guard:[6,8]
-  rare: health:95,guard:[8,10]. Left behind: A perfect dodge leaves an afterimage that enemies attack for 1 s.
-  epic: health:105,guard:[11,13]
-  legendary: health:115,guard:[13,15]. Second wind: A perfect dodge makes the next Vault within 3 s free and ready.
+  rare: health:95,stamina:130,guard:[8,10]. Left behind: A perfect dodge leaves an afterimage that enemies attack for 1 s.
+  epic: health:105,stamina:140,guard:[11,13]
+  legendary: health:115,stamina:150,guard:[13,15]. Second wind: A perfect dodge makes the next Vault within 3 s free and ready.
 - Butcher’s Straps (armor, berserker), found with: Kill the king without drinking a flask
-  rare: health:140,guard:[0,0]. Open wounds: Health lost in the last 5 s becomes damage on your next finisher that hits, one for one.
-  epic: health:155,guard:[5,7]
-  legendary: health:170,guard:[8,10]. Bloodburst: With 40 or more of it, that finisher hits all around you and stuns.
+  rare: health:140,stamina:110,guard:[0,0]. Open wounds: Health lost in the last 5 s becomes damage on your next finisher that hits, one for one.
+  epic: health:155,stamina:120,guard:[5,7]
+  legendary: health:170,stamina:130,guard:[8,10]. Bloodburst: With 40 or more of it, that finisher hits all around you and stuns.
 - Smith’s Apron (armor, fire), found with: Kill 5 enemies with fire
-  uncommon: health:105,guard:[9,11]. Fire hurts you half as much.
+  uncommon: health:105,stamina:100,guard:[9,11]. Fire hurts you half as much.
   rare: health:115,guard:[12,14]. Quench: Crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire.
-  epic: health:130,guard:[16,18]
+  epic: health:130,stamina:110,guard:[16,18]
   legendary: health:135,guard:[18,20]. Forge: A Plunge leaves a burning ring for 2 s. It hurts everyone but you, and lights your sword.
 - Steel Ring (ring, all-round), there from the start
   common: more:1
@@ -85,16 +85,16 @@ For the Arcane Wizard, whose styles are riftwalker, prismatist, annihilator, all
   epic: damage:[6,11]
   legendary: damage:[9,17]. Regrowth: A full ray through a prism keeps it there for 4 s longer, and lights the first star of your next ray.
 - Citadel Robe (armor, all-round), there from the start
-  common: health:80,guard:[4,6]
+  common: health:80,stamina:100,guard:[4,6]
   uncommon: health:88,guard:[7,9]
-  rare: health:96,guard:[10,12]. Composure: A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.
+  rare: health:96,stamina:110,guard:[10,12]. Composure: A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.
   epic: health:108,guard:[14,16]
-  legendary: health:120,guard:[17,19]. Backlash: With all stars lit, being hit fires the ray at whoever did it.
+  legendary: health:120,stamina:120,guard:[17,19]. Backlash: With all stars lit, being hit fires the ray at whoever did it.
 - Mantle of Stone (armor, riftwalker), found with: Banish an ogre
-  uncommon: health:100,guard:[12,14],dash:5
+  uncommon: health:100,stamina:90,guard:[12,14],dash:5
   rare: health:110,guard:[15,17]. Anchor: Whoever you banish leaves a prism where they stood.
   epic: health:120,guard:[19,21]
-  legendary: health:132,guard:[23,25]. Collision: Whoever you banish lands on the nearest other enemy, and both are stunned.
+  legendary: health:132,stamina:100,guard:[23,25]. Collision: Whoever you banish lands on the nearest other enemy, and both are stunned.
 - Apprentice’s Pendant (ring, all-round), there from the start
   common: more:1
   uncommon: more:2

@@ -1,4 +1,4 @@
-import { color, form, list, number, one, path, text, thing, truth, whole, type Of } from './shape.ts';
+import { since, color, form, list, number, one, path, text, thing, truth, whole, type Of } from './shape.ts';
 
 /**
  * Everything that the robot can make for the dungeon. The forms that it fills in are written from this (see
@@ -53,6 +53,7 @@ const tier = thing({
   damage: range(0, 24, 'Swords only, and only where it changes. 0, 0 otherwise'),
   more: whole(0, 7, 'Rings only: added to every hit. 0 where it does not change'),
   health: whole(0, 180, 'Armor only. 0 where it does not change'),
+  stamina: since(whole(0, 150, 'Armor only, in tens. 0 where it does not change, and 100 if no rarity says anything')),
   guard: range(0, 34, 'Armor only: percent of the damage that it keeps away'),
   dash: whole(-6, 6, 'Armor only: what a dash costs more or less'),
   trait: thing({ name: text(24), text: text(170), rules }, 'What this rarity adds to do. All empty if it only raises numbers'),

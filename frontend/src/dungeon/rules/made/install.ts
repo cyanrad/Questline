@@ -92,7 +92,7 @@ function wear(key: Made, item: Omit<Item, 'tiers'>, tiers: TierData[], { long, b
     const active = t.trait.rules.length > 0;
     if (active) TRAITS[id] = compile(id, t.trait.rules);
     return {
-      ...(t.damage[1] && { damage: [t.damage[0], t.damage[1]] as [number, number] }), ...(t.more && { more: t.more }), ...(t.health && { health: t.health }),
+      ...(t.damage[1] && { damage: [t.damage[0], t.damage[1]] as [number, number] }), ...(t.more && { more: t.more }), ...(t.health && { health: t.health }), ...(t.stamina && { stamina: t.stamina }),
       ...(t.guard[1] && { guard: [t.guard[0], t.guard[1]] as [number, number] }), ...(t.dash && { dash: t.dash }), ...(active && { trait: { id, name: t.trait.name, text: t.trait.text } }),
     };
   });

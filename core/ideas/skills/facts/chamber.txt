@@ -29,6 +29,8 @@ The rooms of the village. look_closer shows the drawing of any of them by its nu
 - 27 Honour guard: depths, slabs, 21 by 15, with goblin, goblin, goblin, goblet, goblet
 - 28 Red court: depths, hall, 31 by 17, with goblin, goblin, goblet, goblet, ogre, goblet, goblet
 - 29 Throne: depths, hall, 27 by 23, with nobody
+- 30 Broken nave: depths, hall, 30 by 19, with nobody
+- 31 Old feast hall: depths, hall, 23 by 24, with nobody
 
 One of them, with its enemies:
 {"name":"The rafters","place":"village","hall":false,"floor":"planks","rows":["########N###########","######......########","######......####^###","#^####...........c.#","#..................#","#......=......TT...#","#......=.a....TT...#","W......=..b...TT...E","#......=......TT...#","#.............TT...#","#...^M.............#","#...MM............##","#..*MM........BB..##","#...MM.......BBB..##","#########S##########"],"who":[{"letter":"a","kind":"goblin","looks":"w","walks":""},{"letter":"b","kind":"goblet","looks":"w","walks":""},{"letter":"c","kind":"goblet","looks":"s","walks":""}],"patches":[{"floor":"rug","x":13,"y":4,"w":4,"h":7}]}

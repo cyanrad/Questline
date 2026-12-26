@@ -18,6 +18,7 @@ Think of the player who would love it, then of the moment in a fight that it is 
   Swords: the middle of the damage.
   Armor: health together with the part of the damage that it keeps away.
   Lots of health comes with little guard, or with dashes that cost more.
+  Its stamina says how heavy it is: 90 for plate, 100 for mail, and 120 to 150 for light leather.
   Rings: more, from 1 to 7.
   When an effect is strong, take the lower end.
 - Only the warrior's swords swing in another way: heavy is slow, wide and has two slashes, thrust is long and narrow.

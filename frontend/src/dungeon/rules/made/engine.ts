@@ -1,6 +1,6 @@
 import type { AbilitySlot } from '../../data/abilities.ts';
 import type { Condition, Effect, RuleData } from '../../data/made/schema.ts';
-import { STAMINA, STEP, STUN } from '../../tuning.ts';
+import { STEP, STUN } from '../../tuning.ts';
 import { landing, vault } from '../abilities.ts';
 import { around, gather, heal, heavy, marked, recharge, strike, stun, type Hit, type Source } from '../combat.ts';
 import type { Enemy } from '../enemies.ts';
@@ -43,7 +43,7 @@ function holds(w: World, owner: string, { what, amount, name }: Condition, m: Mo
     case 'count': return (w.kept[named(owner, name)] ?? 0) >= amount;
     case 'health-below': return p.health < p.most * amount;
     case 'health-above': return p.health > p.most * amount;
-    case 'stamina-below': return p.stamina < STAMINA.most * amount;
+    case 'stamina-below': return p.stamina < w.kit.stamina * amount;
     case 'alone': return w.awake.filter((o) => o.mood === 'hunting').length <= 1;
     case 'surrounded': return around(w, p, 170).length >= amount;
     case 'sneaking': return p.sneaking;
@@ -138,7 +138,7 @@ export function happen(w: World, owner: string, f: Effect, m: Moment, source: So
     case 'count': w.kept[name] = (w.kept[name] ?? 0) + Math.max(1, f.count); break;
     case 'reset': w.kept[name] = 0; break;
     case 'heal': heal(w, f.count); break;
-    case 'stamina': p.stamina = Math.min(STAMINA.most, p.stamina + f.count); break;
+    case 'stamina': p.stamina = Math.min(w.kit.stamina, p.stamina + f.count); break;
     case 'resolve': gather(w, f.count); break;
     case 'ready-move':
       p.rest = 0;

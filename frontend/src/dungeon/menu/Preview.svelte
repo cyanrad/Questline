@@ -8,6 +8,7 @@
   import { Scene } from '../draw/scene.ts';
   import { description, lesson, type Cue, type Lesson } from '../rules/lesson.ts';
   import Lights from '../screens/Lights.svelte';
+  import { RESOLVE } from '../tuning.ts';
   import { settings } from '../settings.svelte.js';
 
   let { who }: { who: ClassId } = $props();
@@ -18,7 +19,7 @@
   const [SPEED, EXACT] = [0.62, 0.2];
   /** Seconds to look at the start and at the end, and how long it takes to fade between them. */
   const [BEFORE, AFTER, FADE] = [0.55, 0.5, 0.22];
-  const TONES = { health: '#f4f4f5', stamina: '#4ade80', resolve: '#ffb04a' };
+  const TONES = { health: '#f0454b', stamina: '#4ade80', resolve: '#ffb04a' };
 
   interface Step extends Cue { until: number }
 
@@ -108,7 +109,7 @@
         const quick = 1 - Math.exp(-passed * 16);
         aim = { x: aim.x + (to.x - aim.x) * quick, y: aim.y + (to.y - aim.y) * quick, shows: run.points };
         const p = run.w.player;
-        meters = run.meters.map((meter) => ({ meter, value: p[meter], most: meter === 'health' ? p.most : 100 }));
+        meters = run.meters.map((meter) => ({ meter, value: p[meter], most: meter === 'health' ? p.most : meter === 'stamina' ? run.w.kit.stamina : RESOLVE.most }));
         if (run.counts) hits = run.damage.filter((h) => t - h.at < 0.7).map((h) => ({ ...onScreen(h), amount: h.amount, at: h.at }));
       }
       begin();
@@ -162,7 +163,7 @@
     <canvas aria-hidden="true" class={{ dark }} bind:this={canvas}></canvas>
     {#if meters.length}
       <div class="meters">
-        {#each meters as { meter, value, most } (meter)}<Lights label={meter} {value} {most} tone={TONES[meter]} count={16} />{/each}
+        {#each meters as { meter, value, most } (meter)}<Lights label={meter} {value} {most} tone={TONES[meter]} />{/each}
       </div>
     {/if}
     {#each hits as hit (hit.at + ' ' + hit.x)}<b style:left="{hit.x}%" style:top="{hit.y}%">{hit.amount}</b>{/each}

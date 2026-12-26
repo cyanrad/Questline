@@ -66,6 +66,9 @@ export const thing = <F extends Record<string, Shape>>(fields: F, note = ''): Sh
   },
 });
 
+/** For what came later: whatever was made before doesn't have it, and still has to work. */
+export const since = <S extends Shape>(of: S): Shape<Of<S> | undefined> => ({ json: of.json, check: (value, at, say) => void (value !== undefined && of.check(value, at, say)) });
+
 export const color = (note = '', none = false): Shape<string> => ({
   json: { type: 'string', description: `${note ? `${note}. ` : ''}A hex color like #c9a45c${none ? ', or empty' : ''}` },
   check: (value, at, say) => void (!(none && value === '') && !(typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)) && say(`${at} is ${said(value)}, but has to be a color like #c9a45c`)),

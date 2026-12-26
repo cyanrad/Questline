@@ -1,7 +1,7 @@
 import { ITEMS, STARTS, statsAt, tiersAt, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
 import type { NodeId } from '../data/nodes.ts';
 import { CLASSES, type ClassData, type ClassId } from '../data/abilities.ts';
-import { COMBOS, FLASK, HOOK, type Slash } from '../tuning.ts';
+import { COMBOS, FLASK, HOOK, STAMINA, type Slash } from '../tuning.ts';
 import type { Trait } from './traits.ts';
 
 /** What somebody goes into a run with, worked out from their level, gear and skill points. */
@@ -12,6 +12,7 @@ export interface Kit {
   damage: [number, number];
   more: number;
   health: number;
+  stamina: number;
   guard: [number, number];
   /** What a dash costs more or less than usual. */
   dash: number;
@@ -31,7 +32,7 @@ export function makeKit(level = 0, worn?: Worn, rarities: Partial<Record<ItemId,
   const more = all.reduce((sum, id) => sum + (statsAt(ITEMS[id], rarity(id)).more ?? 0), 0);
   return {
     level, class: CLASSES[id], worn, more,
-    damage: stats.damage, health: stats.health, guard: stats.guard, dash: stats.dash ?? 0,
+    damage: stats.damage, health: stats.health, stamina: stats.stamina ?? STAMINA.most, guard: stats.guard, dash: stats.dash ?? 0,
     combo: CLASSES[id].combo ?? COMBOS[ITEMS[worn.sword].combo ?? 'plain'],
     hook: { reach: HOOK.reach * (1 + (stats.reach ?? 0)), hits: stats.hits ?? HOOK.hits, charges: stats.charges ?? HOOK.charges },
     flasks: flasksAt(level),

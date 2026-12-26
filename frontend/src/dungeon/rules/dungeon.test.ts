@@ -5,7 +5,7 @@ import { PRACTICE, type Room } from '../data/rooms.ts';
 import { BEAM, FIRE, FLASK, KING, SQUARE, STEP } from '../tuning.ts';
 import { angleTo, distance } from './geometry.ts';
 import { HALL } from '../data/village.ts';
-import { buildVillage } from './map.ts';
+import { buildVillage, roomAlone } from './map.ts';
 import { World, type Before, type Controls } from './world.ts';
 
 const still: Controls = { move: { x: 0, y: 0 }, aim: { x: 9999, y: 380 }, run: false, sneak: false };
@@ -146,8 +146,8 @@ test('those who walk their rounds stay together, and stop when they notice someb
 });
 
 test('getting deeper gives a flask back, once for each layer', () => {
-  const w = new World({ ...buildVillage(6, 5), enemies: [] }, 6);
-  w.player.flasks = 1;
+  const w = new World({ ...buildVillage(6), enemies: [] }, 6);
+  const { route } = w.room.chamber!;
   const take = (to: number): void => {
     const door = w.room.chamber!.doors.find((d) => d.to === to)!;
     Object.assign(w.player, { x: door.x, y: door.y });
@@ -156,25 +156,37 @@ test('getting deeper gives a flask back, once for each layer', () => {
     run(w, 0.05);
     assert.equal(w.room.chamber?.id, to);
   };
-  take(9);
+  /** Walks there, and tells through which room it came. */
+  const go = (to: (id: number) => boolean): number => {
+    const from = w.room.chamber!.id;
+    const before = new Map([[from, -1]]);
+    for (const id of before.keys()) for (const next of route[id].next) if (!before.has(next) && next !== HALL) before.set(next, id);
+    const steps = [[...before.keys()].find(to)!];
+    while (before.get(steps[0])! >= 0) steps.unshift(before.get(steps[0])!);
+    for (const id of steps.slice(1)) take(id);
+    return steps.at(-2)!;
+  };
+  w.player.flasks = 1;
+  const above = go((id) => route[id].depth === 1);
   assert.equal(w.player.flasks, 2);
-  take(5);
-  take(9);
+  const here = w.room.chamber!.id;
+  take(above);
+  take(here);
   assert.equal(w.player.flasks, 2);
-  const full = new World({ ...buildVillage(6, 13), enemies: [] }, 6);
-  const exit = full.room.chamber!.doors.find((d) => d.to === 17)!;
-  Object.assign(full.player, { x: exit.x, y: exit.y });
-  full.press('interact');
-  run(full, 0.05);
-  assert.equal(full.player.flasks, FLASK.count, 'never more than there is room for');
+  w.player.flasks = FLASK.count;
+  go((id) => route[id].depth === 2);
+  assert.equal(w.player.flasks, FLASK.count, 'never more than there is room for');
 });
 
 /** In front of the hall, with the king alone. */
 function atTheHall(seed: number, before: Before = { met: ['king'] }): World {
   const room = buildVillage(seed, HALL);
-  const { hall } = room.places;
-  return new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, undefined, before);
+  const [door] = room.chamber!.doors;
+  return new World({ ...room, start: { x: door.x - door.dx * SQUARE * 2.8, y: door.y - door.dy * SQUARE * 2.8 } }, seed, undefined, before);
 }
+
+/** The oldest of the halls, as it was drawn. */
+const throne = (seed: number): World => new World({ ...roomAlone(HALL), start: { x: SQUARE * 3.2, y: SQUARE * 11.5 } }, seed, undefined, { met: ['king'] });
 
 test('the king takes his time once, then less, and nothing hurts him before', () => {
   for (const [before, rises] of [[{}, KING.rises], [{ met: ['king'] }, KING.risesAgain]] as const) {
@@ -184,15 +196,16 @@ test('the king takes his time once, then less, and nothing hurts him before', ()
     run(w, 0.2);
     assert.equal(w.boss!.open, true);
     // And there is no way back.
-    run(w, 3, { ...still, move: { x: -1, y: 0 }, run: true });
-    assert.ok(w.player.x > w.room.places.hall.x - SQUARE * 2);
+    const [door] = w.room.chamber!.doors;
+    run(w, 3, { ...still, move: { x: door.dx, y: door.dy }, run: true });
+    assert.ok((w.player.x - door.x) * door.dx + (w.player.y - door.y) * door.dy < 0);
   }
 });
 
 test('each attack of the king hits somebody who stands there, and a dash at the right time avoids it', () => {
   for (const attack of ENEMY.king.attacks) {
     for (const dodges of [false, true]) {
-      const w = atTheHall(2);
+      const w = throne(2);
       run(w, KING.risesAgain + 0.1);
       const e = w.boss!.enemy;
       const d = attack.from ? attack.from + 60 : attack.name === 'stomp' ? 80 : 105;
@@ -265,7 +278,7 @@ test('the king can be beaten by someone who knows him, and not by clicking', () 
 });
 
 test('running into a pillar leaves him open, and after half of his health nothing stands there anymore', () => {
-  const w = atTheHall(3);
+  const w = throne(3);
   w.safe = true;
   run(w, KING.risesAgain + 0.1);
   const king = w.boss!;

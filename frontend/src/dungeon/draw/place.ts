@@ -90,7 +90,7 @@ export class Place {
       this.#patches.push({ view, area: f });
       if (f.floor === 'rug') floors.addChild(masonry.hem(f));
     }
-    if (hall) floors.addChild(this.#carpet(hall));
+    if (hall) floors.addChild(this.#carpet(hall, here?.doors[0] ?? { x: hall.x, y: hall.y + hall.h / 2, dx: -1, dy: 0 }));
     if (here) floors.addChild(masonry.litter(room, (at) => this.#light(at, 130, 0.35, 0x54c4c8)));
     const things = new Container();
     this.#links(room, things);
@@ -179,12 +179,14 @@ export class Place {
     this.over.addChild(this.#key);
   }
 
-  /** From the door to where the king sits, and it still smoulders. */
-  #carpet(hall: Rect): Graphics {
-    const [x, y, w, h] = [hall.x - SQUARE, hall.y + hall.h / 2 - 52, hall.w - SQUARE * 3, 104];
+  /** From the door to where the king should sit, and it still smoulders. */
+  #carpet(hall: Rect, door: Vec & { dx: number; dy: number }): Graphics {
+    const [x, y, w, h] = [-SQUARE / 2, -52, (door.dx ? hall.w : hall.h) - SQUARE * 3, 104];
     const g = new Graphics().rect(x, y, w, h).fill(0x5e1616).rect(x, y + 7, w, 4).rect(x, y + h - 11, w, 4).fill(0xc08a3a);
     for (let i = 0; i < 26; i++) g.circle(x + ((i * 97) % w), y + (i % 2 ? h : 0), 6 + (i % 5) * 2);
-    return g.fill(0x0b0606);
+    g.fill(0x0b0606).position.set(door.x, door.y);
+    g.rotation = Math.atan2(-door.dy, -door.dx);
+    return g;
   }
 
   #links(room: Room, things: Container): void {

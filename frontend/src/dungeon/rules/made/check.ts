@@ -196,7 +196,8 @@ function ofTiers(at: string, slot: Slot, who: ClassId, from: number, tiers: Tier
     const rarity = Math.min(4, from + i) as Rarity;
     const here = `${at}[${i}] (${RARITY[rarity]})`;
     if (slot !== 'sword' && t.damage.some((n) => n)) say(`${here}: only swords have damage`);
-    if (slot !== 'armor' && (t.health || t.guard.some((n) => n) || t.dash)) say(`${here}: only armor has health, guard and dash`);
+    if (slot !== 'armor' && (t.health || t.stamina || t.guard.some((n) => n) || t.dash)) say(`${here}: only armor has health, stamina, guard and dash`);
+    if (t.stamina && (t.stamina < 80 || t.stamina % 10)) say(`${here}: stamina is ${t.stamina}, but goes in tens from 80 for a wall of steel to 150 for the lightest leather`);
     if (slot !== 'ring' && t.more) say(`${here}: only rings have more`);
     if (t.damage[1]) damage = t.damage;
     if (t.health) health = t.health;
@@ -456,7 +457,7 @@ function ofChamber(c: Content['chamber'], say: Say): void {
   if (c.hall ? c.who.length : !c.who.length && !begins) say(c.hall ? 'who: nobody but the boss is in a hall' : 'who: a room without anybody in it asks nothing of the player');
   if (begins && c.place !== 'world') say('@ is only for the room that a world of your own begins in');
   if (c.hall && (c.place !== 'world' || c.instead)) say('a hall is only for a world of your own, so its place is world');
-  if (c.instead && (!/^\d{1,2}$/.test(c.instead) || !PLANS[Number(c.instead)] || ['0', '9', '29'].includes(c.instead))) say(`instead: ${c.instead} can't be replaced. It is the number of a room from look_around, but not 0, 9 or 29`);
+  if (c.instead && (!/^\d{1,2}$/.test(c.instead) || !PLANS[Number(c.instead)] || ['0', '9'].includes(c.instead) || PLANS[Number(c.instead)].hall)) say(`instead: ${c.instead} can't be replaced. It is the number of a room from look_around, but not 0, 9 or 29`);
   if (c.instead && PLANS[Number(c.instead)] && PLANS[Number(c.instead)].district !== c.place) say(`instead: room ${c.instead} is in the ${PLANS[Number(c.instead)].district}, so place has to be too`);
   // As much as the village asks for at once.
   const strength = c.who.reduce((sum, g) => sum + (ENEMY[g.kind as EnemyKind]?.cost ?? 0), 0);
@@ -490,7 +491,7 @@ function ofWorld(c: Content['world'], say: Say): void {
   if (new Set(all).size < all.length) say('districts: a room is in there twice');
   const begins = (id: string): boolean => plan(id).rows.some((r) => r.includes('@'));
   if (!begins(c.start) || plan(c.start).rows.some((r) => 'NSW'.split('').some((l) => r.includes(l)) || r.includes('D'))) say('start: it needs a room of its own, with @ and only the door E');
-  if (!plan(c.hall).hall || c.hall === '29') say('hall: it needs a hall of its own, a room with hall true');
+  if (!plan(c.hall).hall || !isMade(c.hall)) say('hall: it needs a hall of its own, a room with hall true');
   for (const id of all) if (plan(id).hall || begins(id) || ['0', '9'].includes(id)) say(`districts: ${id} can't be on the way`);
   if (!all.some((id) => isMade(id))) say('districts: at least one room has to be new, or it is just the village again');
   if (!ENEMY[c.boss as EnemyKind] || !isBoss(c.boss as EnemyKind)) say(`boss: there is no boss ${c.boss}`);

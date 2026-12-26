@@ -35,7 +35,7 @@ export function prepare(w: World, id: Made, rule: RuleData, e: Enemy | null): vo
       case 'flag': w.start(named(id, name), 9); break;
       case 'count': w.kept[named(id, name)] = amount; break;
       case 'health-below': p.health = Math.max(8, p.most * amount * 0.8); break;
-      case 'stamina-below': Object.assign(p, { stamina: 100 * amount * 0.8, sinceStamina: 0 }); break;
+      case 'stamina-below': Object.assign(p, { stamina: w.kit.stamina * amount * 0.8, sinceStamina: 0 }); break;
       case 'after-ability': w.start('ability', 9); break;
       case 'after-deflect': w.start('riposte', 9); break;
       case 'untouched': w.lastHurt = -999; break;

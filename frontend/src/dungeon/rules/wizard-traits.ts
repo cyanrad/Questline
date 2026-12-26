@@ -1,4 +1,4 @@
-import { ARCANE, PLAYER, PRISM, STAMINA } from '../tuning.ts';
+import { ARCANE, PLAYER, PRISM } from '../tuning.ts';
 import { isBoss } from '../data/enemies.ts';
 import { around, heavy, stun } from './combat.ts';
 import { angleTo, distance } from './geometry.ts';
@@ -95,7 +95,7 @@ export const WIZARD = hooks({
     kills(w, _e, hit) {
       const p = w.player;
       if (hit?.source !== 'ray' || !hit.finisher) return;
-      p.stamina = Math.min(STAMINA.most, p.stamina + p.paid);
+      p.stamina = Math.min(w.kit.stamina, p.stamina + p.paid);
       // One ray gives it back once, however many it kills.
       p.paid = 0;
     },

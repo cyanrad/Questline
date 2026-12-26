@@ -8,6 +8,7 @@ export function describe(tier: Omit<Tier, 'trait'>): string[] {
     tier.damage && `${range(tier.damage)} damage`,
     tier.more && `${signed(tier.more)} damage`,
     tier.health && `${tier.health} health`,
+    tier.stamina && `${tier.stamina} stamina`,
     tier.guard && `${range(tier.guard)}% less damage`,
     tier.dash && `Dash costs ${signed(tier.dash)} stamina`,
     tier.reach && `${signed(Math.round(tier.reach * 100))}% hook reach`,
@@ -18,10 +19,11 @@ export function describe(tier: Omit<Tier, 'trait'>): string[] {
 
 /** The numbers that matter most, to be shown large. The first and the last of a range are apart. */
 export interface Figure { sign?: string; range: number[]; unit: string }
-export const figures = ({ damage, more, health, guard }: Omit<Tier, 'trait'>): Figure[] => [
+export const figures = ({ damage, more, health, stamina, guard }: Omit<Tier, 'trait'>): Figure[] => [
   ...(damage ? [{ range: damage, unit: 'damage' }] : []),
   ...(more ? [{ sign: '+', range: [more], unit: 'damage' }] : []),
   ...(health ? [{ range: [health], unit: 'health' }] : []),
+  ...(stamina ? [{ range: [stamina], unit: 'stamina' }] : []),
   ...(guard?.[1] ? [{ range: guard, unit: '% less damage' }] : []),
 ];
 

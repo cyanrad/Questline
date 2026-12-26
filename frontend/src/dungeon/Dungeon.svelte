@@ -70,7 +70,7 @@
   let won = $state(false);
   /** The boss that this run was won against. */
   let beaten = $state<EnemyKind | null>(null);
-  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, belt: null, boss: null });
+  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, mostStamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, belt: null, boss: null });
   /** Who is playing. */
   let who = $state.raw<ClassData>();
   let notices = $state.raw<Notice[]>([]);
@@ -223,7 +223,7 @@
     const open = (slot: AbilitySlot, part: number): number | null => (kit.level >= kit.class.levels[slot] ? step(part) : null);
     const he = world.boss;
     const now: Shown = {
-      health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
+      health: Math.ceil(p.health), most: p.most, stamina: Math.round(p.stamina), mostStamina: kit.stamina, resolve: Math.round(p.resolve), flasks: p.flasks, allFlasks: Math.max(kit.flasks, p.flasks), level: kit.level,
       abilities: {
         defend: open('defend', world.arcane.mirror ? 0 : 1),
         move: open('move', world.on('second wind') || (world.has('return ticket') && world.on('way back')) ? 1 : 1 - p.rest / (kit.class.abilities.move === 'blink' ? BLINK.rest : VAULT.rest)),
@@ -424,7 +424,7 @@
     {#if current}
       <Minimap {...current} />
     {/if}
-    {#if who}<Hud {shown} of={who} notice={notices[0] ?? null} xp={trying ? 0 : hero!.xp / needed(hero!.level)} level={shown.level} />{/if}
+    {#if who}<Hud {shown} of={who} notice={notices[0] ?? null} xp={trying ? 0 : hero!.xp / needed(hero!.level)} />{/if}
     {#if testing && !trying}
       <dl>
         {#each help as [keys, what, on] (keys)}

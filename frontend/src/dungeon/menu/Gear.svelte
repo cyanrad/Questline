@@ -20,7 +20,7 @@
   const orb = $derived(orbFor(hero, id));
   const stats = $derived(statsAt(item, rarity ?? item.from));
   /** What is left after the large numbers. */
-  const others = $derived(describe({ ...stats, damage: undefined, more: undefined, health: undefined, guard: undefined }));
+  const others = $derived(describe({ ...stats, damage: undefined, more: undefined, health: undefined, stamina: undefined, guard: undefined }));
   /** Flashes once when it became rarer. */
   let raised = $state(0);
 

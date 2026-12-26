@@ -15,6 +15,8 @@ export interface Tier {
   /** Added to every slash. */
   more?: number;
   health?: number;
+  /** How much there is to run, slash and dash with. */
+  stamina?: number;
   /** Percent of the damage that it keeps away, rolled for every hit. */
   guard?: [number, number];
   /** What a dash costs more or less. */
@@ -86,42 +88,42 @@ const items = {
   // Armor
   chainmail: {
     name: 'Chainmail', slot: 'armor', style: 'all-round', from: 0, tiers: [
-      { health: 100, guard: [10, 12] },
+      { health: 100, stamina: 100, guard: [10, 12] },
       { health: 110, guard: [13, 15] },
-      { health: 120, guard: [16, 18], trait: { id: 'strike back', name: 'Strike back', text: 'For 2 s after being hit, your slashes win back up to 40% of what you lost.' } },
+      { health: 120, stamina: 110, guard: [16, 18], trait: { id: 'strike back', name: 'Strike back', text: 'For 2 s after being hit, your slashes win back up to 40% of what you lost.' } },
       { health: 135, guard: [21, 23] },
-      { health: 150, guard: [25, 27], trait: { id: 'get even', name: 'Get even', text: 'Abilities win health back too. Winning back all of it refills your stamina.' } },
+      { health: 150, stamina: 120, guard: [25, 27], trait: { id: 'get even', name: 'Get even', text: 'Abilities win health back too. Winning back all of it refills your stamina.' } },
     ],
   },
   plate: {
     name: 'Town Guard Plate', slot: 'armor', style: 'paladin', from: 1, feat: 'Deflect an ogre’s slam', tiers: [
-      { health: 120, guard: [17, 19], dash: 5 },
+      { health: 120, stamina: 90, guard: [17, 19], dash: 5 },
       { health: 130, guard: [20, 22], trait: { id: 'full guard', name: 'Full guard', text: 'Deflect works in every direction, and stops every attack that lands in its window.' } },
       { health: 145, guard: [26, 28] },
-      { health: 160, guard: [30, 32], trait: { id: 'iron', name: 'Wall of iron', text: 'After three deflects within 6 s, the next one stuns everything near you.' } },
+      { health: 160, stamina: 100, guard: [30, 32], trait: { id: 'iron', name: 'Wall of iron', text: 'After three deflects within 6 s, the next one stuns everything near you.' } },
     ],
   },
   leathers: {
     name: 'Runner’s Leathers', slot: 'armor', style: 'duelist', from: 0, feat: '5 perfect dodges in one run', tiers: [
-      { health: 85, guard: [4, 6], dash: -4 },
+      { health: 85, stamina: 120, guard: [4, 6], dash: -4 },
       { health: 90, guard: [6, 8] },
-      { health: 95, guard: [8, 10], trait: { id: 'left behind', name: 'Left behind', text: 'A perfect dodge leaves an afterimage that enemies attack for 1 s.' } },
-      { health: 105, guard: [11, 13] },
-      { health: 115, guard: [13, 15], trait: { id: 'second wind', name: 'Second wind', text: 'A perfect dodge makes the next Vault within 3 s free and ready.' } },
+      { health: 95, stamina: 130, guard: [8, 10], trait: { id: 'left behind', name: 'Left behind', text: 'A perfect dodge leaves an afterimage that enemies attack for 1 s.' } },
+      { health: 105, stamina: 140, guard: [11, 13] },
+      { health: 115, stamina: 150, guard: [13, 15], trait: { id: 'second wind', name: 'Second wind', text: 'A perfect dodge makes the next Vault within 3 s free and ready.' } },
     ],
   },
   straps: {
     name: 'Butcher’s Straps', slot: 'armor', style: 'berserker', from: 2, feat: 'Kill the king without drinking a flask', tiers: [
-      { health: 140, guard: [0, 0], trait: { id: 'wounds', name: 'Open wounds', text: 'Health lost in the last 5 s becomes damage on your next finisher that hits, one for one.' } },
-      { health: 155, guard: [5, 7] },
-      { health: 170, guard: [8, 10], trait: { id: 'bloodburst', name: 'Bloodburst', text: 'With 40 or more of it, that finisher hits all around you and stuns.' } },
+      { health: 140, stamina: 110, guard: [0, 0], trait: { id: 'wounds', name: 'Open wounds', text: 'Health lost in the last 5 s becomes damage on your next finisher that hits, one for one.' } },
+      { health: 155, stamina: 120, guard: [5, 7] },
+      { health: 170, stamina: 130, guard: [8, 10], trait: { id: 'bloodburst', name: 'Bloodburst', text: 'With 40 or more of it, that finisher hits all around you and stuns.' } },
     ],
   },
   apron: {
     name: 'Smith’s Apron', slot: 'armor', style: 'fire', from: 1, feat: 'Kill 5 enemies with fire', tiers: [
-      { health: 105, guard: [9, 11], trait: { id: 'fireproof', name: '', text: 'Fire hurts you half as much.' } },
+      { health: 105, stamina: 100, guard: [9, 11], trait: { id: 'fireproof', name: '', text: 'Fire hurts you half as much.' } },
       { health: 115, guard: [12, 14], trait: { id: 'quench', name: 'Quench', text: 'Crossing fire sets your sword alight for 4 s. Its finishers set enemies on fire.' } },
-      { health: 130, guard: [16, 18] },
+      { health: 130, stamina: 110, guard: [16, 18] },
       { health: 135, guard: [18, 20], trait: { id: 'forge', name: 'Forge', text: 'A Plunge leaves a burning ring for 2 s. It hurts everyone but you, and lights your sword.' } },
     ],
   },
@@ -191,19 +193,19 @@ const items = {
   },
   robe: {
     name: 'Citadel Robe', for: 'wizard', slot: 'armor', style: 'all-round', from: 0, tiers: [
-      { health: 80, guard: [4, 6] },
+      { health: 80, stamina: 100, guard: [4, 6] },
       { health: 88, guard: [7, 9] },
-      { health: 96, guard: [10, 12], trait: { id: 'composure', name: 'Composure', text: 'A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.' } },
+      { health: 96, stamina: 110, guard: [10, 12], trait: { id: 'composure', name: 'Composure', text: 'A hit from a goblet or goblin puts out two of your stars, instead of ending the ray.' } },
       { health: 108, guard: [14, 16] },
-      { health: 120, guard: [17, 19], trait: { id: 'backlash', name: 'Backlash', text: 'With all stars lit, being hit fires the ray at whoever did it.' } },
+      { health: 120, stamina: 120, guard: [17, 19], trait: { id: 'backlash', name: 'Backlash', text: 'With all stars lit, being hit fires the ray at whoever did it.' } },
     ],
   },
   mantle: {
     name: 'Mantle of Stone', for: 'wizard', slot: 'armor', style: 'riftwalker', from: 1, feat: 'Banish an ogre', tiers: [
-      { health: 100, guard: [12, 14], dash: 5 },
+      { health: 100, stamina: 90, guard: [12, 14], dash: 5 },
       { health: 110, guard: [15, 17], trait: { id: 'anchor', name: 'Anchor', text: 'Whoever you banish leaves a prism where they stood.' } },
       { health: 120, guard: [19, 21] },
-      { health: 132, guard: [23, 25], trait: { id: 'collision', name: 'Collision', text: 'Whoever you banish lands on the nearest other enemy, and both are stunned.' } },
+      { health: 132, stamina: 100, guard: [23, 25], trait: { id: 'collision', name: 'Collision', text: 'Whoever you banish lands on the nearest other enemy, and both are stunned.' } },
     ],
   },
   band: {

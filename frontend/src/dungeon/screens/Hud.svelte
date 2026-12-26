@@ -9,6 +9,7 @@
     health: number;
     most: number;
     stamina: number;
+    mostStamina: number;
     resolve: number;
     flasks: number;
     allFlasks: number;
@@ -27,48 +28,35 @@
 
 <script lang="ts">
   import PixelNumber from '../../ui/PixelNumber.svelte';
-  import { ringPoints } from '../../lib/tree.js';
   import { ABILITIES, type ClassData } from '../data/abilities.ts';
-  import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
   import { RARITY_TONES } from '../data/describe.ts';
   import { RESOURCES } from '../data/goods.ts';
-  import Glyph from '../menu/Glyph.svelte';
+  import AbilityIcon from '../menu/AbilityIcon.svelte';
   import GoodIcon from '../menu/GoodIcon.svelte';
   import ItemIcon from '../menu/ItemIcon.svelte';
   import OrbIcon from '../menu/OrbIcon.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
   import { settings } from '../settings.svelte.js';
-  import { RESOLVE, STAMINA } from '../tuning.ts';
+  import { RESOLVE } from '../tuning.ts';
+  import Level from './Level.svelte';
   import Lights from './Lights.svelte';
 
-  let { shown, of, notice, xp, level }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there. */ xp: number; level: number } = $props();
+  let { shown, of, notice, xp }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there. */ xp: number } = $props();
 
-  const LIGHTS = 12;
-  const points = ringPoints(LIGHTS, 15.6, false);
+  /** The button of a mouse that is meant. Its name would be wider than the picture above it. */
+  const BUTTONS: Record<string, string> = { Mouse0: 'M5.300 1.700V7H1.700V6A4.300 4.300 0 0 1 5.300 1.700Z', Mouse1: 'M5 3.200h2v3.600H5Z', Mouse2: 'M6.700 1.700V7h3.600V6A4.300 4.300 0 0 0 6.700 1.700Z' };
   const abilities = $derived(SLOT_ORDER.filter((slot) => shown.abilities[slot] !== null).sort((a, b) => of.levels[a] - of.levels[b]));
 </script>
 
 <div class="bars">
   <div class="mine">
-    {#if abilities.length}
-      <div class="abilities">
-        {#each abilities as slot (slot)}
-          {const id = $derived(of.abilities[slot])}
-          {const part = $derived(shown.abilities[slot]!)}
-          <span class={{ ready: part >= 1 }} role="img" aria-label="{ABILITIES[id].name}{part >= 1 ? ', ready' : ''}">
-            <svg viewBox="-18 -18 36 36">{#each points as p, i (i)}<circle class={{ on: i < part * LIGHTS }} cx={p.x} cy={p.y} r="1.5" />{/each}</svg>
-            <Glyph glyph={ABILITY_GLYPHS[id]} size={17} />
-            {#if slot === 'ranged' && shown.hooks > 1}<b>{shown.hooks}</b>{/if}
-          </span>
-        {/each}
-      </div>
-    {/if}
+    <div class="level"><Level level={shown.level} part={xp} /></div>
     <div class="rows">
-      <Lights label="Health" value={shown.health} most={shown.most} tone="#f4f4f5" />
-      <Lights label="Stamina" value={shown.stamina} most={STAMINA.most} tone="#4ade80" />
-      {#if shown.level >= of.levels.special}<Lights label="Resolve" value={shown.resolve} most={RESOLVE.most} tone="#ffb04a" />{/if}
+      <Lights label="Health" value={shown.health} most={shown.most} tone="#f0454b" size={9} />
+      <Lights label="Stamina" value={shown.stamina} most={shown.mostStamina} tone="#4ade80" size={9} />
+      {#if shown.level >= of.levels.special}<Lights label="Resolve" value={shown.resolve} most={RESOLVE.most} tone="#ffb04a" size={9} />{/if}
     </div>
     <div class="flasks" role="img" aria-label="{shown.flasks} flasks">
       {#each { length: shown.allFlasks }, i}
@@ -82,7 +70,7 @@
   {#if shown.boss}
     <div class="boss">
       <span>{shown.boss.name}</span>
-      <Lights label={shown.boss.name} value={shown.boss.health} most={shown.boss.most} tone="#ff9a3c" count={48} />
+      <Lights label={shown.boss.name} value={shown.boss.health} most={shown.boss.most} tone="#ff9a3c" size={8} />
     </div>
   {/if}
   {#key notice?.id}
@@ -92,7 +80,7 @@
           <strong>Level</strong>
           <PixelNumber value={notice.level} tone="#ffd9a8" size={5} still />
           {#if notice.ability}
-            <Glyph glyph={ABILITY_GLYPHS[notice.ability[1]]} size={30} />
+            <AbilityIcon id={notice.ability[1]} size={46} />
             <p><strong>{ABILITIES[notice.ability[1]].name}</strong><span>{keyName(settings.keys[notice.ability[0]])}</span></p>
           {/if}
         {:else if notice.type === 'item'}
@@ -109,8 +97,21 @@
     {/if}
   {/key}
 </div>
-<!-- A new level begins with a new bar, so that the old one never runs backwards. -->
-{#key level}<div class="xp"><i style:scale="{xp} 1"></i></div>{/key}
+{#if abilities.length}
+  <div class="abilities">
+    {#each abilities as slot (slot)}
+      {const id = $derived(of.abilities[slot])}
+      {const part = $derived(shown.abilities[slot]!)}
+      <div class={{ ready: part >= 1 }} role="img" aria-label="{ABILITIES[id].name}{part >= 1 ? ', ready' : ''}">
+        <span><AbilityIcon {id} size={50} ready={part} />{#if slot === 'ranged' && shown.hooks > 1}<b>{shown.hooks}</b>{/if}</span>
+        {const code = $derived(settings.keys[slot])}
+        {#if code in BUTTONS}
+          <svg class="mouse" viewBox="0 0 12 16" aria-label={keyName(code)}><rect x="1" y="1" width="10" height="14" rx="5" /><path d={BUTTONS[code]} /></svg>
+        {:else}<kbd>{keyName(code)}</kbd>{/if}
+      </div>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .bars {
@@ -149,58 +150,17 @@
     gap: 7px;
   }
 
-  .abilities,
+  .level,
   .flasks {
     position: absolute;
     top: 50%;
     translate: 0 -50%;
     display: flex;
+    align-items: center;
   }
 
-  .abilities {
-    right: calc(100% + 16px);
-    gap: 9px;
-  }
-
-  .abilities span {
-    position: relative;
-    display: grid;
-    place-items: center;
-    width: 36px;
-    height: 36px;
-    color: #6b6b76;
-    transition: color 200ms;
-  }
-
-  .abilities span > svg {
-    position: absolute;
-    inset: 0;
-  }
-
-  circle {
-    fill: #2b2b31;
-    transition: fill 120ms;
-  }
-
-  .abilities .on {
-    fill: #a1a1aa;
-  }
-
-  .abilities .ready {
-    color: #f4f4f5;
-    filter: drop-shadow(0 0 4px #f4f4f566);
-  }
-
-  .ready .on {
-    fill: #f4f4f5;
-  }
-
-  .abilities b {
-    position: absolute;
-    right: -2px;
-    bottom: -3px;
-    font-size: 12px;
-    font-weight: 700;
+  .level {
+    right: calc(100% + 14px);
   }
 
   .flasks {
@@ -299,24 +259,79 @@
     to { opacity: 0; }
   }
 
-  /* A quiet thread along the lower edge. It is always there, and only grows. */
-  .xp {
+  .abilities {
     position: absolute;
-    left: 14px;
-    right: 14px;
-    bottom: 7px;
-    height: 3px;
-    border-radius: 2px;
-    background: #ffffff14;
+    left: 0;
+    right: 0;
+    bottom: 14px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
     pointer-events: none;
   }
 
-  .xp i {
-    display: block;
-    height: 100%;
-    border-radius: inherit;
-    background: #d9683c;
-    transform-origin: 0;
-    transition: scale 500ms ease-out;
+  .abilities div {
+    display: grid;
+    grid-template: auto 20px / 50px;
+    place-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+
+  .mouse {
+    width: 13px;
+    fill: #f4f4f5;
+    opacity: 0.55;
+    filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 2px #000);
+  }
+
+  .mouse rect {
+    fill: #0606078c;
+    stroke: #a1a1aa;
+    stroke-width: 1.2;
+  }
+
+  .ready .mouse {
+    opacity: 1;
+  }
+
+  .abilities span {
+    position: relative;
+    border-radius: 12px;
+    box-shadow: 0 2px 7px #000a;
+  }
+
+  /* It is there again. */
+  .ready span {
+    animation: ready 320ms ease-out;
+  }
+
+  @keyframes ready {
+    from { filter: brightness(1.9); scale: 1.12; }
+  }
+
+  .abilities kbd {
+    font-size: 11px;
+    opacity: 0.6;
+  }
+
+  .ready kbd {
+    opacity: 1;
+  }
+
+  .abilities b {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    display: grid;
+    place-items: center;
+    width: 19px;
+    height: 19px;
+    font-size: 12px;
+    font-weight: 700;
+    color: #18181b;
+    background: #f4f4f5;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px #000a;
   }
 </style>

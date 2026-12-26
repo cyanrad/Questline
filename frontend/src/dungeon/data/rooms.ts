@@ -18,14 +18,19 @@ export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: numbe
 /** Leads from one layer (a) to one below it (b). The hole only leads down, and the grate only opens from below. */
 export interface Link { kind: 'stairs' | 'hole' | 'grate'; a: Vec; b: Vec }
 
+/** How a room lies this time: in a mirror from left to right (x), from top to bottom (y), and then on its side (across). */
+export interface Turn { x?: boolean; y?: boolean; across?: boolean }
+
 export interface Stop extends Vec {
   id: number;
   /** Which room it is this time. */
   plan: PlanId;
   depth: number;
   next: number[];
-  /** Who waits in its hall. */
+  turn?: Turn;
+  /** Who waits in its hall, and a number from 0 to 1 that says where. */
   boss?: EnemyKind;
+  seat?: number;
   /** Who stands in for some of its guards this time, by their letters. */
   others?: Record<string, EnemyKind>;
   /** What lies in it, and a number that says where. */
@@ -60,8 +65,9 @@ export interface Room {
   layers?: { id: string; area: Rect }[];
   /** Where each part of a whole dungeon is. The boss lives in the one called hall. */
   places: Record<string, Rect>;
-  /** Who that is, if it isn't the king. */
+  /** Who that is, if it isn't the king, and where he waits. */
   boss?: EnemyKind;
+  seat?: Vec;
   /** How bright the ground is without any light, if not as usual there. */
   ambient?: number;
   /** Falls shut behind whoever enters the hall. */

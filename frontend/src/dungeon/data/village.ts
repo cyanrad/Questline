@@ -3,7 +3,7 @@ import type { Made } from './made.ts';
 import type { Low } from './rooms.ts';
 
 /**
- * The thirty rooms of the Burning Village and what lies below it. One letter is one square of 60 units.
+ * The rooms of the Burning Village and what lies below it. One letter is one square of 60 units.
  *
  *   .  floor          #  what surrounds the room: houses in the streets, trees in the fields, bricks or rock below
  *   N E S W           where a door is if the route leads that way, three squares wide. Otherwise it is wall.
@@ -25,6 +25,8 @@ export interface Plan {
   district: District;
   /** Where a boss waits. It has one door, in the west. */
   hall?: boolean;
+  /** Where he may be this time, in squares. If nothing is said, across from the door. */
+  seats?: [number, number][];
   floor: Floor;
   rows: string[];
   who: Record<string, Guard>;
@@ -37,13 +39,17 @@ export const WAYS: Record<Way, number> = { e: 0, se: 45, s: 90, sw: 135, w: 180,
 const knife = (looks: Way, walks?: string): Guard => ({ kind: 'goblet', looks, walks });
 const guard = (looks: Way, walks?: string): Guard => ({ kind: 'goblin', looks, walks });
 const ogre = (looks: Way, walks?: string): Guard => ({ kind: 'ogre', looks, walks });
-const plan = (name: string, floor: Floor, who: Plan['who'], drawing: string, patches?: Plan['patches']): Omit<Plan, 'district'> =>
-  ({ name, floor, who, patches, rows: drawing.trim().split('\n').map((row) => row.trim()) });
+const plan = (name: string, floor: Floor, who: Plan['who'], drawing: string, patches?: Plan['patches'], seats?: Plan['seats']): Omit<Plan, 'district'> =>
+  ({ name, floor, who, patches, seats, rows: drawing.trim().split('\n').map((row) => row.trim()) });
 
+/** What the last room of a run is called in the route. Which of the halls it is differs. */
 export const HALL = 29;
+export const HALLS = [29, 30, 31];
 export const SHORTCUT = [0, 9];
+/** One of these comes right after the gate. */
+export const GENTLE = [1, 2, 4, 6];
 
-/** The route changes in every run, but a room never does, so each can be learned. */
+/** The way through them changes in every run, and how each of them lies. But what is in a room never does, so each can be learned. */
 export const VILLAGE: Plan[] = ([
   // THE VILLAGE
 
@@ -598,12 +604,60 @@ export const VILLAGE: Plan[] = ([
     #.........................#
     #.........................#
     #.........................#
-    ####^########^########^####`),
-] as Omit<Plan, 'district'>[]).map((p, id) => ({ ...p, hall: id === HALL, district: id < 9 ? 'village' : id < 17 ? 'cellars' : id < 25 ? 'caves' : 'depths' }));
+    ####^########^########^####`, undefined, [[21.5, 11.5], [21.5, 4.5], [21.5, 18.5], [14.5, 11.5]]),
+
+  // 30. Long and low, and he runs all of it. Every pillar stands where the last one didn't.
+  plan('Broken nave', 'hall', {}, `
+    ####^######^######^######^####
+    #............................#
+    #............................#
+    #............................#
+    #............................#
+    #......M.............M.......#
+    #............................#
+    #............................#
+    #............................#
+    W.............M..............#
+    #............................#
+    #............................#
+    #............................#
+    #........M..............M....#
+    #............................#
+    #............................#
+    #............................#
+    #............................#
+    ####^######^######^######^####`, undefined, [[24.5, 9.5], [23.5, 3.5], [20.5, 14.5]]),
+
+  // 31. Three stumps of what held the roof, close together. They are worth a lot, and soon gone.
+  plan('Old feast hall', 'hall', {}, `
+    ####^######^######^####
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.........MM..........#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    W.....................#
+    #.....................#
+    #......M..............#
+    #......M.......M......#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    #.....................#
+    ####^######^######^####`, undefined, [[17.5, 11.5], [17.5, 4.5], [17.5, 19.5], [11.5, 18.5]]),
+] as Omit<Plan, 'district'>[]).map((p, id) => ({ ...p, hall: HALLS.includes(id), district: id < 9 ? 'village' : id < 17 ? 'cellars' : id < 25 ? 'caves' : 'depths' }));
 
 /** Every room there is, by what it is called. */
 export const PLANS: Record<PlanId, Plan> = { ...VILLAGE };
-/** Which rooms of each district can be anywhere in it. A made one sometimes takes the place of one of them. */
-export const LOOSE: Record<District, number[]> = {
-  village: [2, 3, 4, 6, 7, 8], cellars: [10, 11, 12, 14, 15, 16], caves: [18, 19, 20, 22, 23, 24], depths: [26, 27],
-};
+/** Which rooms a made one sometimes takes the place of. */
+export const LOOSE: Record<District, number[]> = { village: [], cellars: [], caves: [], depths: [] };
+for (const [id, { district, hall }] of VILLAGE.entries()) if (!hall && !SHORTCUT.includes(id)) LOOSE[district].push(id);

@@ -1,9 +1,10 @@
-import { around, type Door, type Edge, type Room, type Stop, type Wall } from '../data/rooms.ts';
+import { around, type Door, type Edge, type Room, type Stop, type Turn, type Wall } from '../data/rooms.ts';
 import type { EnemyKind } from '../data/enemies.ts';
-import { HALL, LOOSE, PLANS, SHORTCUT, THINGS, WAYS, type District, type Floor, type PlanId } from '../data/village.ts';
-import { ADDED, WORLDS, type Layout, type WorldId } from '../data/worlds.ts';
+import { PLANS, SHORTCUT, THINGS, WAYS, type Floor, type Plan, type PlanId } from '../data/village.ts';
+import { WORLDS, type WorldId } from '../data/worlds.ts';
 import { SQUARE } from '../tuning.ts';
-import { dice, distance, type Rect, type Vec } from './geometry.ts';
+import { distance, type Rect, type Vec } from './geometry.ts';
+import { layOut, routeFor } from './route.ts';
 
 /** What is around a room, by its floor. */
 const AROUND: Record<Floor, Wall['looks']> = { cobbles: 'house', soil: 'trees', planks: 'bricks', slabs: 'bricks', rock: 'rock', hall: 'bricks', rug: 'bricks' };
@@ -58,155 +59,31 @@ function rims(rows: string[], looks: (letter: string) => Wall['looks'] | null): 
   return all;
 }
 
-/** A route is only a list of map positions and connections. Each room gets its own local space when entered. */
-export function routeFor(seed: number): Stop[] {
-  const random = dice(seed);
-  function shuffle<T>(items: T[]): T[] {
-    for (let i = items.length - 1; i > 0; i--) {
-      const j = Math.floor(random() * (i + 1));
-      [items[i], items[j]] = [items[j], items[i]];
-    }
-    return items;
-  }
-  const route: Stop[] = [];
-  const put = (id: number, x: number, y: number, depth: number): void => {
-    route[id] = { id, plan: id, x, y, depth, next: [] };
+/** The same room seen in a mirror, or lying on its side. Which way everybody looks turns along with it. */
+function turned({ rows, who, patches = [], seats = [] }: Plan, { x, y, across }: Turn): { rows: string[]; patches: NonNullable<Plan['patches']>; seats: [number, number][]; facing: (letter: string) => number } {
+  const [wide, high] = [rows[0].length, rows.length];
+  const swap = (all: string[][], pairs: Record<string, string>): string[][] => all.map((row) => row.map((letter) => pairs[letter] ?? letter));
+  let all = rows.map((row) => [...row]);
+  if (x) all = swap(all.map((row) => row.reverse()), { E: 'W', W: 'E' });
+  if (y) all = swap(all.reverse(), { N: 'S', S: 'N' });
+  if (across) all = swap(all[0].map((_, i) => all.map((row) => row[i])), { N: 'W', W: 'N', E: 'S', S: 'E' });
+  /** The corner that is up and to the left afterwards. */
+  const place = (px: number, py: number, w = 0, h = 0): [number, number] => {
+    const [nx, ny] = [x ? wide - px - w : px, y ? high - py - h : py];
+    return across ? [ny, nx] : [nx, ny];
   };
-  const join = (a: number, b: number): void => {
-    route[a].next.push(b);
-    route[b].next.push(a);
+  return {
+    rows: all.map((row) => row.join('')),
+    patches: patches.map(([floor, px, py, w, h]) => [floor, ...place(px, py, w, h), ...(across ? [h, w] : [w, h])] as [Floor, number, number, number, number]),
+    seats: seats.map(([px, py]) => place(px, py)),
+    facing: (letter) => {
+      let angle = WAYS[who[letter].looks];
+      if (x) angle = 180 - angle;
+      if (y) angle = -angle;
+      if (across) angle = 90 - angle;
+      return ((angle + 540) % 360) - 180;
+    },
   };
-  put(0, 0, 1, 0);
-  let previous = 0;
-  // Three districts. Leave a gap in a different row and grow branches from a guaranteed crossing.
-  for (const [depth, first, last, others] of [
-    [0, 1, 5, [2, 3, 4, 6, 7, 8]],
-    [1, 9, 13, [10, 11, 12, 14, 15, 16]],
-    [2, 17, 21, [18, 19, 20, 22, 23, 24]],
-  ] as const) {
-    const left = 1 + depth * 3;
-    const gap = Math.floor(random() * 3);
-    const row = shuffle([0, 1, 2].filter((y) => y !== gap))[0];
-    put(first, left, 1, depth);
-    put(last, left + 2, 1, depth);
-    join(previous, first);
-    previous = last;
-    const slots = shuffle([...others]);
-    const local = [first, last, ...others];
-    for (let x = 0; x < 3; x++) for (let y = 0; y < 3; y++) {
-      if (x === 1 ? y === gap : y === 1) continue;
-      put(slots.pop()!, left + x, y, depth);
-    }
-    const across = local.filter((id) => route[id].y === row).sort((a, b) => route[a].x - route[b].x);
-    const path = row === 1 ? across : [first, ...across, last];
-    for (let i = 1; i < path.length; i++) join(path[i - 1], path[i]);
-    const edges = shuffle(local.flatMap((a) => local.filter((b) => b > a && distance(route[a], route[b]) === 1 && !route[a].next.includes(b)).map((b) => [a, b])));
-    const reached = new Set(path);
-    while (reached.size < local.length) {
-      const index = edges.findIndex(([a, b]) => reached.has(a) !== reached.has(b));
-      const [a, b] = edges.splice(index, 1)[0];
-      join(a, b);
-      reached.add(a).add(b);
-    }
-    // A second way through, sometimes with an extra cross-connection.
-    for (const [a, b] of edges.slice(0, random() < 0.4 ? 2 : 1)) join(a, b);
-  }
-  const side = random() < 0.5 ? 0 : 2;
-  put(25, 10, 1, 3);
-  put(26, 10, side, 3);
-  put(27, 11, side, 3);
-  put(28, 11, 1, 3);
-  put(HALL, 12, 1, 3);
-  join(previous, 25);
-  join(25, 26);
-  join(26, 27);
-  join(27, 28);
-  join(25, 28);
-  join(28, HALL);
-  return add(route, seed);
-}
-
-/** How many made rooms one district can have in one run, and how often somebody else stands where a guard would. */
-const [MOST_ADDED, HAUNTED] = [2, 0.3];
-
-/** Lets what was made into the village. It has dice of its own, so that the village itself stays as it is for each seed. */
-function add(route: Stop[], seed: number): Stop[] {
-  const random = dice(seed * 31 + 7);
-  const pick = <T>(from: T[]): T => from.splice(Math.floor(random() * from.length), 1)[0];
-  for (const stop of route) stop.plan = ADDED.instead[stop.id] ?? stop.plan;
-  for (const district of Object.keys(LOOSE) as District[]) {
-    const [rooms, slots] = [[...ADDED.rooms[district]], LOOSE[district].filter((id) => !(id in ADDED.instead))];
-    for (let i = 0; i < MOST_ADDED && rooms.length && slots.length > 1; i++) route[pick(slots)].plan = pick(rooms);
-  }
-  const bosses: EnemyKind[] = ['king', ...ADDED.bosses];
-  route[HALL].boss = bosses[Math.floor(random() * bosses.length)];
-  return haunt(route, (stop) => PLANS[stop.plan].district, random);
-}
-
-/** Who and what else is in the rooms this time. `where` is the place that a room counts as. */
-function haunt(route: Stop[], where: (stop: Stop) => string, random: () => number): Stop[] {
-  for (const stop of route) {
-    for (const [letter, { kind }] of Object.entries(PLANS[stop.plan].who)) {
-      const others = ADDED.haunts.filter((h) => h.insteadOf === kind && h.places.includes(where(stop)));
-      if (others.length && random() < HAUNTED) (stop.others ??= {})[letter] = others[Math.floor(random() * others.length)].kind;
-    }
-  }
-  for (const { what, count, places } of ADDED.finds) {
-    const rooms = route.filter((stop) => stop.id && !PLANS[stop.plan].hall && places.includes(where(stop)));
-    for (let i = 0; i < count && rooms.length; i++) (rooms.splice(Math.floor(random() * rooms.length), 1)[0].finds ??= []).push({ what, roll: random() });
-  }
-  return route;
-}
-
-/** Lays out any other world: one district after the other, each grown room by room in three rows. */
-export function layOut({ start, hall, boss, districts }: Layout, world: WorldId, seed: number): Stop[] {
-  const random = dice(seed);
-  const one = <T>(from: T[]): T => from[Math.floor(random() * from.length)];
-  const route: Stop[] = [];
-  const put = (plan: Stop['plan'], x: number, y: number, depth: number, dark?: number): Stop => {
-    const stop: Stop = { id: route.length, plan, x, y, depth, next: [], dark };
-    route.push(stop);
-    return stop;
-  };
-  const join = (a: Stop, b: Stop): void => {
-    a.next.push(b.id);
-    b.next.push(a.id);
-  };
-  const near = (a: Stop, b: Stop): boolean => Math.abs(a.x - b.x) + Math.abs(a.y - b.y) === 1;
-  let last = put(start, 0, 1, 0, districts[0].dark);
-  districts.forEach(({ rooms, dark }, depth) => {
-    const left = last.x + 1;
-    const plans = [...rooms];
-    const next = (): Stop['plan'] => plans.splice(Math.floor(random() * plans.length), 1)[0];
-    const first = put(next(), left, last.y, depth, dark);
-    join(last, first);
-    const here = [first];
-    // It is about as wide as it takes to fill two of the three rows.
-    const wide = Math.max(1, Math.ceil(rooms.length / 2.2));
-    while (plans.length) {
-      const free = here.flatMap((from) => ([[1, 0], [0, 1], [0, -1], [-1, 0]] as const)
-        .map(([dx, dy]) => ({ from, x: from.x + dx, y: from.y + dy }))
-        .filter(({ x, y }) => x >= left && x < left + wide && y >= 0 && y <= 2 && !here.some((s) => s.x === x && s.y === y)));
-      // The last ones have to reach the other end.
-      const far = Math.max(...here.map((s) => s.x));
-      const onward = free.filter((f) => f.x > far);
-      const { from, x, y } = one(onward.length && plans.length <= left + wide - 1 - far ? onward : free);
-      const stop = put(next(), x, y, depth, dark);
-      join(from, stop);
-      here.push(stop);
-    }
-    const loops = here.flatMap((a) => here.filter((b) => b.id > a.id && near(a, b) && !a.next.includes(b.id)).map((b) => [a, b]));
-    for (let i = 0; i < 2 && loops.length; i++) {
-      const [a, b] = loops.splice(Math.floor(random() * loops.length), 1)[0];
-      join(a, b);
-    }
-    const end = Math.max(...here.map((s) => s.x));
-    last = one(here.filter((s) => s.x === end));
-  });
-  const end = put(hall, last.x + 1, last.y, districts.length - 1, districts.at(-1)!.dark);
-  end.boss = boss;
-  join(last, end);
-  return haunt(route, () => world, random);
 }
 
 /** A room of some world, as the seed lays it out. It begins in the first one. */
@@ -223,7 +100,9 @@ export function roomAlone(plan: PlanId, boss?: EnemyKind): Room {
 }
 
 export function chamber(route: Stop[], id: number, world: WorldId = 'village'): Room {
-  const { floor, rows: drawing, who, patches = [], hall: isHall, district } = PLANS[route[id].plan];
+  const stop = route[id];
+  const { floor, who, hall: isHall, district } = PLANS[stop.plan];
+  const { rows: drawing, patches, seats, facing } = turned(PLANS[stop.plan], stop.turn ?? {});
   const [cols, count] = [drawing[0].length, drawing.length];
   const [width, height] = [cols * SQUARE, count * SQUARE];
   const area = { x: 0, y: 0, w: width, h: height };
@@ -236,7 +115,6 @@ export function chamber(route: Stop[], id: number, world: WorldId = 'village'): 
   // A door is only there if the route leads that way. Then it is a gap in the wall.
   const rows = drawing.map((row) => [...row]);
   const doors: Door[] = [];
-  const stop = route[id];
   for (const [letter, dx, dy] of SIDES) {
     const at = find(letter);
     if (!at) continue;
@@ -271,20 +149,25 @@ export function chamber(route: Stop[], id: number, world: WorldId = 'village'): 
     const at = find(letter)!;
     return tile(at.x, at.y);
   };
-  const start = find('@') ?? { x: 1, y: find('W')!.y };
+  const start = find('@');
+  // Without anything else said, a boss waits across from the door.
+  const [inward] = doors;
+  const seat = seats.length ? seats[Math.floor((stop.seat ?? 0) * seats.length)]
+    : isHall ? [cols / 2 - inward.dx * (cols / 2 - 5.5), count / 2 - inward.dy * (count / 2 - 5.5)] : null;
   return {
     chamber: { world, route, doors, id, district }, width, height, walls, edges: rims(bare, wall),
     floors: [{ ...area, floor }, ...patches.map(([f, x, y, w, h]) => ({ ...rect(x, y, w, h), floor: f }))],
     fires: blocks(bare, 'F').map(({ x, y, w, h }) => ({ x, y, w, h, left: Infinity })),
     beams: blocks(bare, '=').map(({ x, y, w, h }) => ({ x, y, w, h, state: 'hangs', t: 0 })),
     torches: [...torches, ...all('*')], crystals: all('K'), links: [],
-    start: tile(start.x, start.y),
-    enemies: Object.entries(who).map(([letter, { kind, looks, walks }]) => {
+    start: start ? tile(start.x, start.y) : (doors.find((d) => d.dx < 0) ?? inward).inside,
+    enemies: Object.entries(who).map(([letter, { kind, walks }]) => {
       const at = marker(letter);
-      return { kind: stop.others?.[letter] ?? kind, ...at, facing: WAYS[looks], group: id + 1, rounds: walks ? [at, marker(walks)] : undefined };
+      return { kind: stop.others?.[letter] ?? kind, ...at, facing: facing(letter), group: id + 1, rounds: walks ? [at, marker(walks)] : undefined };
     }),
     places: isHall ? { hall } : {},
     boss: stop.boss,
+    seat: seat ? { x: seat[0] * SQUARE, y: seat[1] * SQUARE } : undefined,
     ambient: stop.dark,
     gate: isHall ? doors[0].gate : undefined,
     finds: stop.finds?.map(({ what, roll }) => ({ what, ...lies(bare, doors, roll) })),

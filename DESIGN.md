@@ -52,7 +52,7 @@ A larger window shows the same height, only sharper, so nobody sees further on a
 | Walk, run, sneak | 215, 325 and 105 units per second |
 | To full speed, to a stop | 0.08 s, 0.06 s                                                                                                 |
 | Dash | 165 units in 0.20 s, **invincible from its first to its last moment**, then 0.08 s of recovery |
-| Stamina | 100, refills 45 per second after 0.5 s without use. Walking and sneaking never slow that down. |
+| Stamina | 90 to 150 by the armor (section 4), refills 45 per second after 0.5 s without use. Walking and sneaking never slow that down. |
 | Costs | run 14 per second, dash 22, slashes 12, 12 and 18 |
 | Slash 1 and 2 | 0.09 s wind-up, 0.08 s active, 0.24 s recovery, 110 degree arc, reach 62 |
 | Finisher | 0.18 s wind-up, 0.10 s active, 0.36 s recovery, 150 degree arc, reach 72 |
@@ -230,6 +230,13 @@ The hook still recharges only with melee hits, so it can't be used from afar.
 
 Armor decides how much health you have as well as how much a hit takes from it.
 Health grows with rarity, so an upgrade is always felt.
+
+It also decides how much stamina there is, because lighter armor leaves more breath.
+From the first to the last rarity:
+
+| Chainmail | Town Guard Plate | Runner's Leathers | Butcher's Straps | Smith's Apron | Citadel Robe | Mantle of Stone |
+|---|---|---|---|---|---|---|
+| 100-120 | 90-100 | 120-150 | 110-130 | 100-110 | 100-120 | 90-100 |
 
 **1. Chainmail** (common to legendary) - the all-rounder, yours from the start
 
@@ -448,14 +455,21 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
  1-8        THE VILLAGE    cobbled streets between burning houses, and clearings in the woods
  9-16       THE CELLARS    brick and planks in torchlight, narrow, with corners to be surprised at
  17-24      THE CAVES      cold crystal light, swarms, fissures of fire and ogres
- 25-29      THE DEPTHS     a chapel, red carpets, and THE KING'S HALL
+ 25-28      THE DEPTHS     a chapel and red carpets
+ 29-31      THE HALLS      three of them, and the king waits in one
 ```
 
-- **30 rooms, each drawn by hand** as a small text picture in `data/village.ts`.
+- **Every room is drawn by hand** as a small text picture in `data/village.ts`, and 30 of them make a run.
   Every one asks something else of you, and says so in the comment above it: fight around a pillar, pull them off a bonfire one by one, cross while the patrol is turned away.
   They have different sizes, and the hard ones are meant to be hard.
 - **Every run lays the way through them anew.**
-  Each district is a small grid with a gap in it, so there are loops and dead ends, but the way always leads down to the king.
+  It grows room by room (`rules/route.ts`), leans in some direction and bends from one district to the next, so it can go anywhere and has no shape that anybody could know.
+  There are loops and dead ends, and the way on can be in any room of a district but its first ones.
+  Each room can be mirrored too, and what is in it never changes, so it can still be learned.
+- **Nobody knows where the king is.**
+  His hall is a dead end like others, somewhere deep in the caves or the depths, and the map doesn't tell it from any other door.
+  Which hall it is, from which side it is entered and where in it he sits is different each time.
+  A run takes 10 to 26 rooms to get to him, and mostly about 17.
 - **Only the room you are in is alive.**
   The bars in its doors stay up until everybody in it is dead, and then they sink and light falls through the doorway.
   Whoever comes in stands at least 200 units from every enemy.
@@ -465,9 +479,9 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
 - **The scale never changes.**
   Rooms that are larger than the screen scroll, and the camera never looks far beyond their walls.
 - **Low things** such as barrels, graves and tables block the way but not the view, like fire baskets.
-- **The shortcut** is a grate between the cart gate and the first cellar.
+- **The shortcut** is a grate between the cart gate and the coal lift, which is somewhere in the cellars.
   It only opens from below, and then stays open **in later runs too**.
-- **The map** in the corner shows the rooms you have seen, the doors that lead on from them, and the crown of the king.
+- **The map** in the corner shows the rooms you have seen and the doors that lead on from them, and grows along with what you know.
 - **Reaching a new district gives one flask back.**
 - A test goes through every room with all four of its doors, and checks that everything in it can be reached.
 - What is behind a wall lies in shade: the place still shows a little, but nobody in it does.
@@ -516,14 +530,14 @@ Slash and dash are enough for everything he does.
 
 **Entrance.**
 The doors of the hall fall shut behind you.
-He sits at the end of a long burning carpet with his back to you, eating.
+A long burning carpet leads to where he should be, but he sits wherever he likes, with his back to you, eating.
 He stops, puts on his crown, and stands up, and up.
 His name and health bar burn in across the top.
 From the second visit on it takes 2 seconds instead of 6.
 
 ### Phase 1: the hall is yours
 
-Four stone pillars carry the roof, and they are the key to the phase.
+Three to five stone pillars carry the roof, and they are the key to the phase.
 
 | Attack | Tell | Damage | The answer |
 |---|---|---|---|
@@ -572,7 +586,12 @@ The static island returns with a crown marking the completed world.
 - **ENTER** uses the dot letters of `Title.svelte` in Steel: carved sockets whose lights come on when you hover over it or press Enter.
   The letters N and R are new and follow the same 5 by 7 grid.
 - **Bars:** health, stamina and Resolve are rows of small lights at the top, in the middle, without a panel around them.
-  Abilities and flasks are next to them.
+  Each light is worth 10, so a longer row really is more.
+  Health is red, and the level is in a ring to the left that fills up with XP.
+  Flasks are to the right.
+- **Abilities** are painted pictures along the lower edge (`data/icons.ts`), in the order in which they are learned.
+  One that has to come back lies in the dark and fills up with color from below.
+  What the robot makes only has a sign, on a card like the others.
   Nothing covers the middle.
 - **The look of the game itself** is dark and analog, and light does the drawing.
   Everybody is a softly glowing circle with a few bold details: chainmail and a helmet, ears, a strap, scrap plates.

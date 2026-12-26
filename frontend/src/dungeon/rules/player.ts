@@ -96,10 +96,10 @@ export interface Player {
 /** How fast thrust fades. Something thrust at v ends up v / FADE away. */
 const FADE = 12;
 
-export function newPlayer(at: Vec, { health, flasks }: Kit): Player {
+export function newPlayer(at: Vec, { health, stamina, flasks }: Kit): Player {
   return {
     x: at.x, y: at.y, px: at.x, py: at.y, radius: PLAYER.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle: 0,
-    health, most: health, stamina: STAMINA.most, act: 'free', part: 'windup', t: 0, combo: 0, slash: COMBO[0], best: false, charging: false, glint: false, at: null, paid: 0, free: false, sneaking: false, sinceSlash: 9, sinceStamina: 9, side: 1,
+    health, most: health, stamina, act: 'free', part: 'windup', t: 0, combo: 0, slash: COMBO[0], best: false, charging: false, glint: false, at: null, paid: 0, free: false, sneaking: false, sinceSlash: 9, sinceStamina: 9, side: 1,
     struck: new Set(), dashAngle: 0, dashFar: DASH.length, next: null, hasty: false, doubled: false, sinceDash: 9, mercy: 0, tired: false, running: false, noise: 0, flasks, burns: 0,
     resolve: 0, rest: 0, vault: null, lands: 0, guarded: 0, cheap: false, costs: 0, braced: 0, light: 0, full: 0, cast: null, guards: 0, takes: null,
   };
@@ -189,7 +189,7 @@ export function stepPlayer(w: World, c: Controls): void {
   burn(w);
 
   p.sinceStamina += STEP;
-  if (p.sinceStamina >= STAMINA.delay) p.stamina = Math.min(STAMINA.most, p.stamina + STAMINA.perSecond * STEP);
+  if (p.sinceStamina >= STAMINA.delay) p.stamina = Math.min(w.kit.stamina, p.stamina + STAMINA.perSecond * STEP);
 }
 
 /** Fire doesn't care about armor. Only a dash gets through it unharmed. */

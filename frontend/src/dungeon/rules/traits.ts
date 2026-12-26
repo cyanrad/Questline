@@ -1,4 +1,4 @@
-import { BLOWS, EFFECTS, FLASK, RESOLVE, STAMINA, STEP, VAULT, type Slash } from '../tuning.ts';
+import { BLOWS, EFFECTS, FLASK, RESOLVE, STEP, VAULT, type Slash } from '../tuning.ts';
 import type { Hook } from './abilities.ts';
 import { around, gather, heal, heavy, marked, strike, stun, type Hit } from './combat.ts';
 import { provoke, type Enemy } from './enemies.ts';
@@ -74,7 +74,7 @@ function winBack(w: World, hit: Hit): void {
   kept.back -= won;
   if (kept.back > 0.01 && player.health < player.most) return;
   kept.back = 0;
-  if (w.has('get even')) player.stamina = STAMINA.most;
+  if (w.has('get even')) player.stamina = w.kit.stamina;
 }
 
 /**
@@ -101,7 +101,7 @@ const all = hooks({
   },
   committed: {
     kills(w, _e, hit) {
-      if (hit?.source === 'slash' && w.player.glint) w.player.stamina = STAMINA.most;
+      if (hit?.source === 'slash' && w.player.glint) w.player.stamina = w.kit.stamina;
     },
   },
   point: {
@@ -275,7 +275,7 @@ const all = hooks({
 
   // General nodes
   'first step': {},
-  'read the swing': { dodges: (w) => void (w.player.stamina = Math.min(STAMINA.most, w.player.stamina + w.player.paid)) },
+  'read the swing': { dodges: (w) => void (w.player.stamina = Math.min(w.kit.stamina, w.player.stamina + w.player.paid)) },
   'into the wall': {
     deals(_w, hit) {
       if (!hit.finisher) return;
@@ -322,7 +322,7 @@ const all = hooks({
     hits(w, { enemy, source }) {
       const p = w.player;
       if (source !== 'slash' || !marked(enemy, 'judged') || !p.paid) return;
-      p.stamina = Math.min(STAMINA.most, p.stamina + p.paid);
+      p.stamina = Math.min(w.kit.stamina, p.stamina + p.paid);
       p.paid = 0;
     },
     kills(w, e) {

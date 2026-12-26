@@ -1,5 +1,5 @@
 import type { AbilityId, AbilitySlot } from '../data/abilities.ts';
-import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, STAMINA, STEP, STUN, VAULT } from '../tuning.ts';
+import { BLOWS, DEATH, DEFLECT, EFFECTS, HOOK, NOISE, RAY, RECKONING, RESOLVE, STEP, STUN, VAULT } from '../tuning.ts';
 import { around, gather, heavy, recharge, resolve, strike, stun } from './combat.ts';
 import type { Enemy } from './enemies.ts';
 import { angleTo, clamp, clear, distance, rad, turnTo, type Vec } from './geometry.ts';
@@ -167,7 +167,7 @@ export const inFront = (w: World, angle: number): boolean => Math.abs(turnTo(w.p
 
 export function deflected(w: World, by: Enemy | Missile, damage: number, angle: number, strong: boolean): void {
   const p = w.player;
-  p.stamina = Math.min(STAMINA.most, p.stamina + DEFLECT.gives);
+  p.stamina = Math.min(w.kit.stamina, p.stamina + DEFLECT.gives);
   if ('speed' in by) {
     // It goes back to where it came from.
     const from = w.enemies.includes(by.from) ? by.from : null;
