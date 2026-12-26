@@ -4,6 +4,7 @@ import { ITEMS, ITEM_IDS, wearer, type ItemId } from '../data/items.ts';
 import { SQUARE } from '../tuning.ts';
 import { makeKit, type Kit } from './kit.ts';
 import { GROUPS, fight, legend, think, type Fighter } from './arena.ts';
+import { HALL } from '../data/village.ts';
 import { buildVillage } from './map.ts';
 import { World, type Action } from './world.ts';
 
@@ -21,7 +22,7 @@ const MAGIC_LATE = makeKit(14, undefined, { wand: 2, robe: 2, band: 2 }, [], 'wi
 
 /** Fights the king, and tells whether he fell. */
 function dethrone(kit: Kit, fighter: Fighter, seed: number): boolean {
-  const room = buildVillage(seed);
+  const room = buildVillage(seed, HALL);
   const { hall } = room.places;
   const w = new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, kit, { king: true });
   while (w.time < 150 && !w.won && w.player.act !== 'dead') {

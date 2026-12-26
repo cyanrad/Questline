@@ -5,9 +5,9 @@ import type { Floor } from './village.ts';
 /** The low ones block the way, but everybody looks over them. */
 export const LOW = ['basket', 'crates', 'grave', 'table', 'barrel', 'boulder', 'stump'] as const;
 export type Low = (typeof LOW)[number];
-export interface Wall extends Rect { looks: 'bricks' | 'house' | 'rock' | Low }
+export interface Wall extends Rect { looks: 'bricks' | 'house' | 'rock' | 'trees' | Low; /** A house that burns. */ alight?: boolean; /** Part of what is around a room, and not of what stands in it. */ outer?: boolean }
 export const isLow = (wall: Wall): boolean => (LOW as readonly string[]).includes(wall.looks);
-export interface Edge { x0: number; y0: number; x1: number; y1: number }
+export interface Edge { x0: number; y0: number; x1: number; y1: number; /** What the wall is made of, and which way the floor lies. Bricks if nothing is said. */ looks?: Wall['looks']; dx?: number; dy?: number }
 export interface Patch extends Rect { floor: Floor }
 /** It burns for this many more seconds. */
 export interface Fire extends Rect { left: number; /** Only smoulders for this long. */ starts?: number; /** Made by the player, whom it doesn't hurt. */ mine?: boolean }
@@ -16,7 +16,13 @@ export interface Beam extends Rect { state: 'hangs' | 'falls' | 'lies'; t: numbe
 /** Leads from one layer (a) to one below it (b). The hole only leads down, and the grate only opens from below. */
 export interface Link { kind: 'stairs' | 'hole' | 'grate'; a: Vec; b: Vec }
 
+export interface Stop extends Vec { id: number; depth: number; next: number[] }
+/** It stands in the wall itself, where the bars are until nobody is left. */
+export interface Door extends Vec { to: number; dx: number; dy: number; hatch?: boolean; /** The three squares that the bars take up. */ gate?: Rect; /** Where whoever comes through it stands. */ inside: Vec }
+export interface Chamber { route: Stop[]; id: number; doors: Door[] }
+
 export interface Room {
+  chamber?: Chamber;
   width: number;
   height: number;
   walls: Wall[];
@@ -36,6 +42,8 @@ export interface Room {
   layers?: { id: string; area: Rect }[];
   /** Where each part of a whole dungeon is. The king lives in the one called hall. */
   places: Record<string, Rect>;
+  /** How bright the ground is without any light, if not as usual there. */
+  ambient?: number;
   /** Falls shut behind whoever enters the hall. */
   gate?: Rect;
 }
@@ -45,13 +53,13 @@ const EDGE = 60;
 const bricks = (x: number, y: number, w: number, h: number): Wall => ({ x, y, w, h, looks: 'bricks' });
 
 /** Four walls around a room. They are thick, so that nothing gets through however fast it is. */
-const around = (width: number, height: number): Wall[] => [
-  bricks(-EDGE, -EDGE, width + 2 * EDGE, EDGE),
-  bricks(-EDGE, height, width + 2 * EDGE, EDGE),
-  bricks(-EDGE, 0, EDGE, height),
-  bricks(width, 0, EDGE, height),
+export const around = (width: number, height: number, thick = EDGE, looks: Wall['looks'] = 'bricks'): Wall[] => [
+  { x: -thick, y: -thick, w: width + 2 * thick, h: thick, looks, outer: true },
+  { x: -thick, y: height, w: width + 2 * thick, h: thick, looks, outer: true },
+  { x: -thick, y: 0, w: thick, h: height, looks, outer: true },
+  { x: width, y: 0, w: thick, h: height, looks, outer: true },
 ];
-const outline = ({ x, y, w, h }: Rect): Edge[] => [
+export const outline = ({ x, y, w, h }: Rect): Edge[] => [
   { x0: x, y0: y, x1: x + w, y1: y }, { x0: x + w, y0: y, x1: x + w, y1: y + h },
   { x0: x, y0: y + h, x1: x + w, y1: y + h }, { x0: x, y0: y, x1: x, y1: y + h },
 ];

@@ -15,8 +15,10 @@ let known = $state.raw(cached());
 export function rememberClasses(): void {
   const offers = game.home?.classes;
   if (!offers) return;
-  known = Object.keys(offers).filter((id) => offers[id]?.owned);
-  try { localStorage.setItem(CACHE, JSON.stringify(known)); } catch { /* Storage can be disabled. */ }
+  // This runs in an effect, which would start itself again by reading what it has just written.
+  const owned = Object.keys(offers).filter((id) => offers[id]?.owned);
+  known = owned;
+  try { localStorage.setItem(CACHE, JSON.stringify(owned)); } catch { /* Storage can be disabled. */ }
 }
 
 export const available = (id: ClassId): boolean =>

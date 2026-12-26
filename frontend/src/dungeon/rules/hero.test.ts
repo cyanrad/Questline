@@ -6,7 +6,7 @@ import { ENEMIES, ORBS } from '../tuning.ts';
 import { PRACTICE } from '../data/rooms.ts';
 import { CLASS_IDS } from '../data/abilities.ts';
 import { canOpen, close, closing, collect, find, forget, gainXP, kitOf, needed, newHero, open, orbFor, pointsLeft, raise, readHero, readyHero, turnInto, wear, xpOf } from './hero.ts';
-import { buildVillage } from './map.ts';
+import { VILLAGE } from '../data/village.ts';
 import { World } from './world.ts';
 
 test('XP counts once for each id, whatever it is from', () => {
@@ -34,7 +34,7 @@ test('a lot of XP gives several levels at once, and the last one is 100', () => 
 });
 
 test('the first levels take as long as they should', () => {
-  const run = buildVillage(1).enemies.reduce((sum, e) => sum + xpOf(e.kind), ENEMIES.king.xp);
+  const run = VILLAGE.flatMap((r) => Object.values(r.who)).reduce((sum, { kind }) => sum + xpOf(kind), ENEMIES.king.xp);
   const total = (level: number): number => Array.from({ length: level }, (_, i) => needed(i)).reduce((a, b) => a + b, 0);
   console.log(`a full clear gives ${run} XP: level 5 after ${(total(5) / run).toFixed(1)} of them, level 10 after ${(total(10) / run).toFixed(1)}, level 20 after ${(total(20) / run).toFixed(1)}`);
   // A full clear is long, and the first levels come quickly.
@@ -44,7 +44,7 @@ test('the first levels take as long as they should', () => {
 
 test('orbs drop about as often as they should, and never by luck', () => {
   const h = newHero('a');
-  const kinds = [...buildVillage(1).enemies.map((e) => e.kind), 'king' as const];
+  const kinds = [...VILLAGE.flatMap((r) => Object.values(r.who).map(({ kind }) => kind)), 'king' as const];
   const dropped = Array.from({ length: 10 }, () => kinds.flatMap((kind) => collect(h, kind)));
   const count = (orb: number): number => dropped.flat().filter((o) => o === orb).length;
   console.log(`ten full runs drop ${count(1)} uncommon, ${count(2)} rare and ${count(3)} epic orbs`);

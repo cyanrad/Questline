@@ -8,7 +8,7 @@ import type { Happening, World } from '../rules/world.ts';
 import { RARITY_TONES } from '../data/describe.ts';
 import type { Orb } from '../rules/hero.ts';
 import { BEAM, BLOWS, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
-import { Foe, Warrior, allTextures, forgetTextures, once } from './actors.ts';
+import { Foe, Warrior, allTextures, forgetTextures, once, useTextures } from './actors.ts';
 import { bench, crown } from './ground.ts';
 import { Arcane, PALE, VIOLET } from './arcane.ts';
 import { Particles } from './particles.ts';
@@ -37,7 +37,7 @@ export class Scene {
   #app = new Application();
   #lit = RenderTexture.create({ width: 8, height: 8, resolution: 0.5, dynamic: true });
   /** Shadows overlap, so they are drawn into one picture first, and only that is see-through. */
-  #hidden = RenderTexture.create({ width: 8, height: 8, antialias: true, dynamic: true });
+  #hidden = RenderTexture.create({ width: 8, height: 8, dynamic: true });
   #stains: Sprite[] = [];
   /** Goes from 1 to 0 after the stairs. */
   #blink = 0;
@@ -69,6 +69,7 @@ export class Scene {
   #camera: Vec = { x: 0, y: 0 };
   #scale = 1;
   #world: World | null = null;
+  #displayed: World['room'] | null = null;
   /** Where the last one died. */
   #fell: Vec = { x: 0, y: 0 };
   #sinceGhost = 0;
@@ -76,10 +77,14 @@ export class Scene {
   shake = 1;
   #ready = false;
 
-  async open(canvas: HTMLCanvasElement): Promise<void> {
+  /** Shows exactly this much and stays there, for the previews. */
+  frame: { center: Vec; width: number } | null = null;
+
+  async open(canvas: HTMLCanvasElement, most = 1.25): Promise<void> {
+    useTextures();
     await this.#app.init({
-      canvas, preference: 'webgl', antialias: true, autoStart: false, sharedTicker: false, background: BLACK,
-      resolution: Math.min(devicePixelRatio, 2), autoDensity: true, width: canvas.clientWidth || 800, height: canvas.clientHeight || 600,
+      canvas, preference: 'webgl', powerPreference: 'high-performance', antialias: false, autoStart: false, sharedTicker: false, background: BLACK,
+      resolution: most > 1.25 ? most : Math.min(devicePixelRatio, most), autoDensity: true, width: canvas.clientWidth || 800, height: canvas.clientHeight || 600,
     });
     this.#warrior = new Warrior();
     this.#app.stage.addChild(this.#place.ground, new Sprite({ texture: this.#hidden, tint: 0x000000, alpha: SHADE }), this.#place.tops, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room, this.#dark);
@@ -119,6 +124,8 @@ export class Scene {
   /** Begins with another world. */
   show(world: World): void {
     this.#world = world;
+    this.#displayed = world.room;
+    this.#particles.clear();
     for (const v of this.#views.values()) v.destroy();
     this.#views.clear();
     for (const m of this.#marks) m.sprite.destroy();
@@ -166,7 +173,11 @@ export class Scene {
   draw(dt: number, part: number, aim: Vec): void {
     const w = this.#world;
     if (!w || !this.#ready) return;
-    for (const h of w.happenings) this.#react(w, h);
+    if (w.room !== this.#displayed) this.show(w);
+    // Rewards are already credited. Leave any last sparks and blood on the other side.
+    let arrival = 0;
+    for (let i = 0; i < w.happenings.length; i++) if (w.happenings[i].type === 'travel') arrival = i;
+    for (let i = arrival; i < w.happenings.length; i++) this.#react(w, w.happenings[i]);
     w.happenings = [];
 
     const at = (thing: { x: number; y: number; px: number; py: number }): Vec => ({ x: thing.px + (thing.x - thing.px) * part, y: thing.py + (thing.y - thing.py) * part });
@@ -211,11 +222,15 @@ export class Scene {
       size + before + 40 < half * 2 ? (size + 40 - before) / 2 : clamp(v, half - before, size + 40 - half);
     let [x, y] = [player.x + (aim.x / this.#scale) * 0.13, player.y + (aim.y / this.#scale) * 0.13];
     let slow = 9;
-    if (!w.room.places.hall) [x, y] = [within(x, halfW, w.room.width), within(y, halfH, w.room.height, BARS / this.#scale)];
-    else if (w.king && (w.king.stage === 'rises' || w.king.stage === 'turns')) {
+    if (w.king && (w.king.stage === 'rises' || w.king.stage === 'turns')) {
       // Everybody looks at the king.
       const { enemy } = w.king;
       [x, y, slow] = [player.x + (enemy.x - player.x) * 0.5, player.y + (enemy.y - player.y) * 0.5, 2.5];
+    }
+    [x, y] = [within(x, halfW, w.room.width), within(y, halfH, w.room.height, BARS / this.#scale)];
+    if (this.frame) {
+      this.#scale = width / this.frame.width;
+      [x, y, slow] = [this.frame.center.x, this.frame.center.y, Infinity];
     }
     const quick = this.#placed ? 1 - Math.exp(-dt * slow) : 1;
     this.#placed = true;
@@ -612,7 +627,9 @@ export class Scene {
       this.#shaker.kick(8);
       this.#sparks(h.x + h.w / 2, h.y + h.h / 2, 30, 0, Math.PI, 420, 5, 0.8, [EMBER, GOLD, 0x5c4030]);
     } else if (h.type === 'splinter') this.#sparks(h.x, h.y, 16, h.angle + Math.PI, 1.3, 330, 5, 0.6, [0x8a5a35, 0xb9834f]);
-    else if (h.type === 'shut' || h.type === 'grate') {
+    else if (h.type === 'open') {
+      for (const d of w.room.chamber?.doors ?? []) if (d.gate) this.#sparks(d.x, d.y, 14, Math.atan2(-d.dy, -d.dx), 1.2, 200, 3, 0.5, [0xb8b8c4, GOLD]);
+    } else if (h.type === 'shut' || h.type === 'grate') {
       this.#shaker.kick(6);
       this.#sparks(h.x, h.y, 18, 0, Math.PI, 240, 3.4, 0.5, [0xb8b8c4, GOLD]);
     } else if (h.type === 'turn') this.#wave(h.x, h.y, 70, 9, EMBER, 0.8, 1);

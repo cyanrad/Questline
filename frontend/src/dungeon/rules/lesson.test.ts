@@ -20,7 +20,7 @@ test('every node, attack and control has a playable demonstration with its keys 
         assert.ok(run.advance(t).label);
         const { x, y } = run.w.player;
         assert.ok(Math.abs(x - run.center.x) + 14 < run.width / 2, id + ' horizontal');
-        assert.ok(Math.abs(y - run.center.y) + 14 < run.width * 180/680, id + ' vertical');
+        assert.ok(Math.abs(y - run.center.y) + 14 < (run.width * 230) / 840, id + ' vertical');
       }
     }
   }

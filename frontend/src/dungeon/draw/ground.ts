@@ -71,6 +71,26 @@ function stones(seed: number, rows: number, across: number, round: number, light
   });
 }
 
+/** Worn cloth. Its hem is drawn where it ends. */
+const rug = (): Texture => texture(120, 120, 2, (g) => {
+  const next = dice(61);
+  g.fillStyle = '#6b1f20';
+  g.fillRect(0, 0, 120, 120);
+  for (let y = 0; y < 120; y += 3) {
+    g.fillStyle = `rgb(${96 + next() * 22} ${26 + next() * 8} ${28 + next() * 8})`;
+    g.fillRect(0, y, 120, 2.2);
+  }
+  g.fillStyle = '#a5723380';
+  for (const [x, y] of [[30, 30], [90, 90]]) {
+    g.beginPath();
+    g.moveTo(x, y - 12);
+    g.lineTo(x + 9, y);
+    g.lineTo(x, y + 12);
+    g.lineTo(x - 9, y);
+    g.fill();
+  }
+});
+
 /** Boards with their grain, and some nails. */
 const planks = (): Texture => texture(TILE, TILE, 2, (g) => {
   const next = dice(31);
@@ -105,27 +125,229 @@ const planks = (): Texture => texture(TILE, TILE, 2, (g) => {
   }
 });
 
-/** Shingles, some of which have burned away. */
+/** Shingles in rows, which overlap downhill. Their color comes from the roof that they are on. */
 export const roof = (): Texture => texture(240, 240, 2, (g) => {
   const next = dice(77);
-  g.fillStyle = '#0c0807';
+  g.fillStyle = '#4a4a4a';
   g.fillRect(0, 0, 240, 240);
-  for (let row = 0; row < 12; row++) {
+  for (let row = 0; row < 16; row++) {
     for (let i = 0; i < 10; i++) {
-      const v = 62 + next() * 26;
-      const burned = next() < 0.12;
+      const v = 168 + next() * 60;
       const x = i * 24 + (row % 2) * 12;
       for (const at of [x, x - 240]) {
-        g.fillStyle = burned ? '#2e1c15' : `rgb(${v + 26} ${v * 0.78} ${v * 0.66})`;
+        g.fillStyle = `rgb(${v} ${v} ${v})`;
         g.beginPath();
-        g.roundRect(at + 0.7, row * 20 - 2, 22.6, 21, [0, 0, 6, 6]);
+        g.roundRect(at + 0.6, row * 15 - 2, 22.8, 15.8, [0, 0, 5, 5]);
         g.fill();
-        g.fillStyle = '#ffffff12';
-        g.fillRect(at + 2, row * 20 + 14, 19, 1.5);
+        g.fillStyle = '#ffffff30';
+        g.fillRect(at + 2, row * 15 + 10.4, 19, 1.2);
       }
     }
   }
 });
+
+/** The tops of firs, so close that nobody gets between them. It has no seam. */
+export const trees = (): Texture => texture(TILE, TILE, 2, (g) => {
+  const next = dice(23);
+  g.fillStyle = '#0a1210';
+  g.fillRect(0, 0, TILE, TILE);
+  const all = Array.from({ length: 118 }, () => [next() * TILE, next() * TILE, 34 + next() * 20, next()] as const).sort((p, q) => p[2] - q[2]);
+  for (const [x, y, r, tone] of all) for (const dx of [0, TILE, -TILE]) for (const dy of [0, TILE, -TILE]) {
+    if (x + dx < -60 || x + dx > TILE + 60 || y + dy < -60 || y + dy > TILE + 60) continue;
+    fir(g, x + dx, y + dy, r, tone);
+  }
+});
+
+/** One fir from above: three rings of branches, each smaller and closer to the light. */
+function fir(g: CanvasRenderingContext2D, x: number, y: number, r: number, tone: number): void {
+  const burned = tone > 0.86;
+  for (const [size, light] of [[1, 0.42], [0.74, 0.7], [0.44, 1]] as const) {
+    g.beginPath();
+    for (let i = 0; i < 22; i++) {
+      const a = (i / 22) * TAU + tone * 6 + size;
+      const far = r * size * (i % 2 ? 0.74 : 1);
+      g.lineTo(x + Math.cos(a) * far, y + Math.sin(a) * far);
+    }
+    g.closePath();
+    const [cr, cg, cb] = burned ? [112, 74, 50] : [58 + tone * 26, 104 + tone * 20, 76];
+    g.fillStyle = `rgb(${cr * light} ${cg * light} ${cb * light})`;
+    g.fill();
+  }
+}
+/** The same, alone, for the edge of a wood. */
+export const tree = (kind: number): Texture => texture(112, 112, 2, (g) => fir(g, 56, 56, 52, [0.1, 0.35, 0.6, 0.93][kind]));
+
+/** The side of a wall that faces the room. It repeats from left to right. */
+export const face = (what: 'bricks' | 'rock' | 'house'): Texture => texture(240, FACE[what], 3, (g) => {
+  const next = dice(91);
+  const high = FACE[what];
+  if (what === 'bricks') {
+    g.fillStyle = '#121216';
+    g.fillRect(0, 0, 240, high);
+    for (let row = 0; row < 3; row++) for (let i = 0; i < 8; i++) for (const at of [0, -240]) {
+      const v = 76 + next() * 22 - row * 9;
+      g.fillStyle = grey(v, 4);
+      g.beginPath();
+      g.roundRect(at + i * 30 + (row % 2) * 15 + 0.8, 3 + row * 8.6, 28.4, 7.4, 1.4);
+      g.fill();
+    }
+    g.fillStyle = '#c9c2ba';
+    g.fillRect(0, 0, 240, 2.6);
+  } else if (what === 'rock') {
+    const down = g.createLinearGradient(0, 0, 0, high);
+    down.addColorStop(0, '#8296a0');
+    down.addColorStop(0.3, '#4c5b64');
+    down.addColorStop(1, '#1c2429');
+    g.fillStyle = down;
+    g.fillRect(0, 0, 240, high);
+    g.strokeStyle = '#12181c';
+    g.lineWidth = 1.6;
+    for (let i = 0; i < 15; i++) {
+      const x = i * 16 + next() * 10;
+      g.beginPath();
+      g.moveTo(x, 3 + next() * 6);
+      g.lineTo(x + next() * 8 - 4, high * 0.6);
+      g.lineTo(x + next() * 10 - 5, high);
+      g.stroke();
+    }
+  } else {
+    // Plaster between timber, like the houses of the island.
+    g.fillStyle = '#b98a5c';
+    g.fillRect(0, 0, 240, high);
+    g.fillStyle = '#8f6540';
+    g.fillRect(0, high - 9, 240, 9);
+    g.fillStyle = '#3f2a24';
+    g.fillRect(0, 0, 240, 5);
+    g.fillRect(0, high - 3.4, 240, 3.4);
+    for (let i = 0; i < 4; i++) {
+      g.fillRect(i * 60 - 3, 0, 6, high);
+      g.fillRect(i * 60 + 237, 0, 6, high);
+    }
+    g.strokeStyle = '#3f2a24';
+    g.lineWidth = 3.4;
+    for (const x of [60, 180]) {
+      g.beginPath();
+      g.moveTo(x + 5, high - 4);
+      g.lineTo(x + 55, 5);
+      g.stroke();
+    }
+    g.fillStyle = '#00000038';
+    g.fillRect(0, 5, 240, 5);
+  }
+});
+/** How high each of them is on the screen. All of it lies on the wall and none on the floor. */
+export const FACE = { bricks: 28, rock: 24, house: 30 };
+
+/** A window with somebody's light still on. */
+export const lattice = (): Texture => texture(20, 17, 4, (g) => {
+  g.fillStyle = '#2f201c';
+  g.fillRect(0, 0, 20, 17);
+  g.fillStyle = '#ffb545';
+  g.fillRect(2.4, 2.4, 15.2, 12.2);
+  g.fillStyle = '#ffe08a';
+  g.fillRect(2.4, 2.4, 6.6, 5.2);
+  g.fillStyle = '#2f201c';
+  g.fillRect(9.2, 2, 1.7, 13);
+  g.fillRect(2, 7.7, 16, 1.7);
+});
+
+export const chimney = (): Texture => texture(34, 34, 3, (g) => {
+  g.fillStyle = '#00000066';
+  g.fillRect(3, 6, 31, 28);
+  g.fillStyle = '#5a4a46';
+  g.fillRect(0, 0, 30, 30);
+  g.fillStyle = '#96817a';
+  g.fillRect(0, 0, 30, 3);
+  g.fillStyle = '#7a6862';
+  g.fillRect(3, 3, 24, 24);
+  g.fillStyle = '#0b0808';
+  g.fillRect(8, 8, 14, 14);
+});
+
+/** Small things that lie around and mean nothing. They show that somebody lived here. */
+const LITTER: Record<string, (g: Pen, next: () => number) => void> = {
+  rubble(g, next) {
+    for (let i = 0; i < 9; i++) {
+      const [x, y, r] = [10 + next() * 40, 12 + next() * 36, 2 + next() * 5];
+      disc(g, x + 0.8, y + 1.6, r, '#00000090');
+      g.fillStyle = grey(84 + next() * 40, 3);
+      g.beginPath();
+      for (let k = 0; k < 6; k++) g.lineTo(x + Math.cos(k * 1.05) * r * (0.7 + next() * 0.4), y + Math.sin(k * 1.05) * r * (0.7 + next() * 0.4));
+      g.fill();
+    }
+  },
+  bones(g) {
+    g.lineCap = 'round';
+    for (const [x, y, turn] of [[24, 34, 0.5], [34, 38, -0.7], [38, 26, 1.9]]) {
+      g.save();
+      g.translate(x, y);
+      g.rotate(turn);
+      g.strokeStyle = '#a49c8a';
+      g.lineWidth = 2.6;
+      g.beginPath();
+      g.moveTo(-9, 0);
+      g.lineTo(9, 0);
+      g.stroke();
+      for (const [dx, dy] of [[-9, -1.6], [-9, 1.6], [9, -1.6], [9, 1.6]]) disc(g, dx, dy, 2, '#a49c8a');
+      g.restore();
+    }
+    disc(g, 22, 22, 6.4, '#b8b09d');
+    slab(g, 18.6, 25, 7, 5, 1.6, '#b8b09d');
+    disc(g, 19.6, 22.4, 1.7, '#1b1815');
+    disc(g, 24.4, 22.4, 1.7, '#1b1815');
+  },
+  straw(g, next) {
+    g.lineWidth = 1.5;
+    for (let i = 0; i < 44; i++) {
+      const [x, y, turn, long] = [30 + (next() - 0.5) * 38, 30 + (next() - 0.5) * 34, next() * 3, 5 + next() * 7];
+      g.strokeStyle = ['#a8873f', '#8a6c30', '#c7a656'][i % 3];
+      g.beginPath();
+      g.moveTo(x - Math.cos(turn) * long, y - Math.sin(turn) * long);
+      g.lineTo(x + Math.cos(turn) * long, y + Math.sin(turn) * long);
+      g.stroke();
+    }
+  },
+  ash(g, next) {
+    for (let i = 0; i < 16; i++) disc(g, 30 + (next() - 0.5) * 36, 30 + (next() - 0.5) * 30, 4 + next() * 9, '#0b0908' + '38');
+    for (let i = 0; i < 12; i++) disc(g, 30 + (next() - 0.5) * 38, 30 + (next() - 0.5) * 32, 0.8 + next() * 1.3, i % 3 ? '#4a403a' : '#d2551f');
+  },
+  grass(g, next) {
+    g.lineCap = 'round';
+    for (let i = 0; i < 26; i++) {
+      const [x, y, lean] = [30 + (next() - 0.5) * 36, 38 + (next() - 0.5) * 24, (next() - 0.5) * 11];
+      g.strokeStyle = ['#5f7a3c', '#7d9148', '#46602f'][i % 3];
+      g.lineWidth = 1.7;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.quadraticCurveTo(x + lean * 0.2, y - 7, x + lean, y - 9 - next() * 6);
+      g.stroke();
+    }
+  },
+  mushrooms(g) {
+    for (const [x, y, r] of [[22, 34, 6], [34, 28, 8], [40, 40, 5]]) {
+      disc(g, x + 1, y + 2, r, '#00000080');
+      disc(g, x, y, r, '#3f8f93');
+      disc(g, x - r * 0.2, y - r * 0.25, r * 0.66, '#79d4d1');
+      disc(g, x + r * 0.35, y - r * 0.1, r * 0.17, '#d9fffb');
+      disc(g, x - r * 0.4, y + r * 0.1, r * 0.14, '#d9fffb');
+    }
+  },
+  puddle(g, next) {
+    for (const [size, color] of [[1, '#0c1114'], [0.86, '#26343c'], [0.6, '#33464f']] as const) {
+      const roll = dice(14);
+      g.beginPath();
+      for (let i = 0; i < 14; i++) {
+        const far = (0.72 + roll() * 0.3) * size;
+        g.lineTo(30 + Math.cos((i / 14) * TAU) * 27 * far, 30 + Math.sin((i / 14) * TAU) * 19 * far);
+      }
+      g.fillStyle = color;
+      g.fill();
+    }
+    g.fillStyle = '#ffffff40';
+    g.fillRect(18 + next(), 22, 9, 1.4);
+  },
+};
+export const litter = (what: string, kind: number): Texture => texture(60, 60, 3, (g) => LITTER[what](g, dice(kind * 31 + 7)));
 
 /** Ground without any stones laid on it: trodden flat, with pebbles and what else lies around. It has no seam. */
 function dirt(seed: number, color: (v: number) => string, light: number, pebbles: number, marks: (g: CanvasRenderingContext2D, next: () => number) => void): Texture {
@@ -243,7 +465,7 @@ const slab = (g: Pen, x: number, y: number, w: number, h: number, round: number,
 };
 
 /** What stands around and can be looked over. Each fills its square, for that is what it blocks. */
-const THINGS: Record<Exclude<Low, 'basket'>, (g: Pen) => void> = {
+const THINGS: Record<Exclude<Low, 'basket' | 'table'>, (g: Pen) => void> = {
   crates(g) {
     slab(g, 2, 2, 56, 56, 3, '#5a4029');
     for (let i = 0; i < 4; i++) slab(g, 5, 5 + i * 12.8, 50, 11.4, 1, i % 2 ? '#8a6440' : '#7d5a39');
@@ -275,13 +497,6 @@ const THINGS: Record<Exclude<Low, 'basket'>, (g: Pen) => void> = {
     g.fillRect(27.5, 15, 5, 27);
     g.fillRect(20, 22, 20, 5);
   },
-  table(g) {
-    slab(g, 1, 8, 58, 44, 3, '#3d291a');
-    for (let i = 0; i < 4; i++) slab(g, 2.5, 9.5 + i * 10.4, 55, 9.4, 1, i % 2 ? '#855c39' : '#926741');
-    disc(g, 20, 24, 6, '#b9bac4');
-    disc(g, 20, 24, 4, '#6d6d78');
-    disc(g, 42, 36, 3.6, '#d0a25c');
-  },
   boulder(g) {
     const next = dice(3);
     const shape = (size: number, dy: number, color: string): void => {
@@ -312,7 +527,34 @@ const THINGS: Record<Exclude<Low, 'basket'>, (g: Pen) => void> = {
     }
   },
 };
-export const thing = (what: Exclude<Low, 'basket'>): Texture => texture(60, 60, 3, THINGS[what]);
+export const thing = (what: keyof typeof THINGS): Texture => texture(60, 60, 3, THINGS[what]);
+
+/** One table, however long it is, with what was left on it. */
+export const table = (w: number, h: number): Texture => texture(w, h, 3, (g) => {
+  const next = dice(w * 7 + h);
+  slab(g, 1, 3, w - 2, h - 4, 4, '#2c1c12');
+  const long = w >= h;
+  const count = Math.max(4, Math.round((long ? h : w) / 14));
+  for (let i = 0; i < count; i++) {
+    const v = 1 + (next() - 0.5) * 0.16;
+    const color = `rgb(${146 * v} ${103 * v} ${65 * v})`;
+    if (long) slab(g, 2.5, 3.5 + (i * (h - 7)) / count, w - 5, (h - 7) / count - 1, 1, color);
+    else slab(g, 2.5 + (i * (w - 5)) / count, 3.5, (w - 5) / count - 1, h - 7, 1, color);
+  }
+  g.fillStyle = '#5a3c26';
+  for (const at of [9, (long ? w : h) - 15]) long ? g.fillRect(at, 3.5, 6, h - 7) : g.fillRect(2.5, at, w - 5, 6);
+  // Plates, mugs, a candle and some bread. It was a good evening.
+  for (let at = 38; at < (long ? w : h) - 26; at += 34 + next() * 22) {
+    const side = (long ? h : w) * (0.3 + next() * 0.4);
+    const [x, y] = long ? [at, side] : [side, at];
+    const what = Math.floor(next() * 4);
+    disc(g, x + 1, y + 2, 7, '#00000050');
+    if (what === 0) { disc(g, x, y, 7.4, '#b9bac4'); disc(g, x, y, 5, '#8b8c97'); disc(g, x + 1, y, 2.6, '#8a5a35'); }
+    else if (what === 1) { disc(g, x, y, 5, '#6a4a2e'); disc(g, x, y, 3.5, '#e0ac52'); slab(g, x + 4, y - 1.4, 4, 2.8, 1, '#6a4a2e'); }
+    else if (what === 2) { slab(g, x - 8, y - 4.5, 16, 9, 4.5, '#b57c3f'); g.fillStyle = '#e0b173'; for (const dx of [-4, 0, 4]) g.fillRect(x + dx - 0.7, y - 3, 1.5, 6); }
+    else { disc(g, x, y, 5, '#8f7a4a'); disc(g, x, y, 3.2, '#efe6cf'); disc(g, x, y, 1.7, '#ffb545'); }
+  }
+});
 
 /** A few shards that glow by themselves. */
 export const crystal = (): Texture => texture(44, 40, 4, (g) => {
@@ -337,7 +579,7 @@ export const FLOORS: Record<Floor, () => Texture> = {
   cobbles: () => stones(11, 16, 13, 8, 50, 5, 0.03),
   slabs: () => stones(7, 8, 6, 5, 48, 0, 0.3),
   hall: () => stones(19, 6, 5, 3, 66, 3, 0.12),
-  planks, soil, rock,
+  planks, soil, rock, rug,
 };
 
 /** What glows under a fire: mostly burned black, with some of it still red. */

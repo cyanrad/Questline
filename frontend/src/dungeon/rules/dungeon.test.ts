@@ -4,6 +4,7 @@ import { ENEMY } from '../data/enemies.ts';
 import { PRACTICE, type Room } from '../data/rooms.ts';
 import { BEAM, FIRE, FLASK, KING, SQUARE, STEP } from '../tuning.ts';
 import { angleTo, distance } from './geometry.ts';
+import { HALL } from '../data/village.ts';
 import { buildVillage } from './map.ts';
 import { World, type Before, type Controls } from './world.ts';
 
@@ -82,24 +83,23 @@ test('a flask heals bit by bit, and what a hit interrupts is lost', () => {
 });
 
 test('the grate only opens from below, and then stays open', () => {
-  const link = (w: World) => w.room.links.find((l) => l.kind === 'grate')!;
-  const w = new World(buildVillage(3), 3);
-  Object.assign(w.player, { ...link(w).a });
-  w.press('interact');
-  run(w, 0.1);
-  near(w.player.y, link(w).a.y, 30);
-  Object.assign(w.player, { ...link(w).b });
-  w.press('interact');
-  run(w, 0.05);
-  assert.ok(w.shortcut);
-  w.press('interact');
-  run(w, 0.05);
-  near(w.player.y, link(w).a.y, 30);
-  const later = new World(buildVillage(4), 4, undefined, { shortcut: true });
-  Object.assign(later.player, { ...link(later).a });
-  later.press('interact');
-  run(later, 0.05);
-  near(later.player.y, link(later).b.y, 30);
+  const use = (w: World): void => {
+    Object.assign(w.player, w.room.chamber!.doors.find((d) => d.hatch)!);
+    w.press('interact');
+    run(w, 0.05);
+  };
+  const w = new World({ ...buildVillage(3), enemies: [] }, 3);
+  use(w);
+  assert.equal(w.room.chamber?.id, 0);
+  assert.equal(w.shortcut, false);
+  const below = new World({ ...buildVillage(3, 9), enemies: [] }, 3);
+  use(below);
+  assert.ok(below.shortcut);
+  use(below);
+  assert.equal(below.room.chamber?.id, 0);
+  const later = new World({ ...buildVillage(4), enemies: [] }, 4, undefined, { shortcut: true });
+  use(later);
+  assert.equal(later.room.chamber?.id, 9);
 });
 
 /** Two rooms with a passage between them. */
@@ -146,27 +146,32 @@ test('those who walk their rounds stay together, and stop when they notice someb
 });
 
 test('getting deeper gives a flask back, once for each layer', () => {
-  const w = new World({ ...buildVillage(6), enemies: [] }, 6);
-  const [first, second] = w.room.links.filter((l) => l.kind === 'stairs');
+  const w = new World({ ...buildVillage(6, 5), enemies: [] }, 6);
   w.player.flasks = 1;
-  const take = (at: { x: number; y: number }): void => {
-    Object.assign(w.player, at);
+  const take = (to: number): void => {
+    const door = w.room.chamber!.doors.find((d) => d.to === to)!;
+    Object.assign(w.player, { x: door.x, y: door.y });
+    w.enemies = [];
     w.press('interact');
     run(w, 0.05);
+    assert.equal(w.room.chamber?.id, to);
   };
-  take(first.a);
+  take(9);
   assert.equal(w.player.flasks, 2);
-  take(first.b);
-  take(first.a);
+  take(5);
+  take(9);
   assert.equal(w.player.flasks, 2);
-  w.player.flasks = FLASK.count;
-  take(second.a);
-  assert.equal(w.player.flasks, FLASK.count, 'never more than there is room for');
+  const full = new World({ ...buildVillage(6, 13), enemies: [] }, 6);
+  const exit = full.room.chamber!.doors.find((d) => d.to === 17)!;
+  Object.assign(full.player, { x: exit.x, y: exit.y });
+  full.press('interact');
+  run(full, 0.05);
+  assert.equal(full.player.flasks, FLASK.count, 'never more than there is room for');
 });
 
 /** In front of the hall, with the king alone. */
 function atTheHall(seed: number, before: Before = { king: true }): World {
-  const room = buildVillage(seed);
+  const room = buildVillage(seed, HALL);
   const { hall } = room.places;
   return new World({ ...room, enemies: [], start: { x: hall.x + SQUARE * 2.2, y: hall.y + hall.h / 2 } }, seed, undefined, before);
 }

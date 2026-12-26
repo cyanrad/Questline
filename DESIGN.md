@@ -444,45 +444,33 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
 ### How it is put together now
 
 ```
- VILLAGE    8-10 rooms and the outskirts, where you begin     burning, wide, mostly goblets
-    │ stairs behind a guard, or a hole in the floor of a house
- CELLARS    6-8 rooms, with at least one maze                 dark and narrow, ambushes and goblins in line
-    │ stairs behind a guard, or another hole
- CAVES      5-7 rooms, dug by chance                          cold light, swarms and ogres
-    │ stairs behind a guard
- DEPTHS     a crypt, one or two rooms, and THE KING'S HALL
+ 0          CART GATE, where you begin
+ 1-8        THE VILLAGE    cobbled streets between burning houses, and clearings in the woods
+ 9-16       THE CELLARS    brick and planks in torchlight, narrow, with corners to be surprised at
+ 17-24      THE CAVES      cold crystal light, swarms, fissures of fire and ogres
+ 25-29      THE DEPTHS     a chapel, red carpets, and THE KING'S HALL
 ```
 
-- **Nothing has a fixed place.**
-  Each layer starts with one room and grows: the next one is put on a random side of one that is there, mostly the newest.
-  Then a few more ways are dug between rooms that face each other, so there are circles and not only dead ends.
-  The stairs down are in the room that is furthest from where you arrive.
-- **The rooms** are about 40 drawings, which are turned, mirrored and never used twice in a run.
-  Parts of a drawing are open: the same block is a house in one run, crates, fire or nothing in the next.
-  Caves and mazes have no drawing and are dug anew each time.
+- **30 rooms, each drawn by hand** as a small text picture in `data/village.ts`.
+  Every one asks something else of you, and says so in the comment above it: fight around a pillar, pull them off a bonfire one by one, cross while the patrol is turned away.
+  They have different sizes, and the hard ones are meant to be hard.
+- **Every run lays the way through them anew.**
+  Each district is a small grid with a gap in it, so there are loops and dead ends, but the way always leads down to the king.
+- **Only the room you are in is alive.**
+  The bars in its doors stay up until everybody in it is dead, and then they sink and light falls through the doorway.
+  Whoever comes in stands at least 200 units from every enemy.
+- **The surroundings are solid.**
+  A street is a gap between roofs, a cellar is cut out of masonry, a cave out of rock, and a clearing out of trees.
+  Nothing ends in a black void, and no wall is just a box.
+- **The scale never changes.**
+  Rooms that are larger than the screen scroll, and the camera never looks far beyond their walls.
 - **Low things** such as barrels, graves and tables block the way but not the view, like fire baskets.
-- **The shortcut** is a grate between the outskirts and the caves.
+- **The shortcut** is a grate between the cart gate and the first cellar.
   It only opens from below, and then stays open **in later runs too**.
-- **Reaching a new layer gives one flask back**, because the way is about twice as long as it was.
-- A test builds 400 maps, walks through all of them, and checks that no two are alike.
-- What is behind a wall or a closed door lies in shade: the place still shows a little, but nobody in it does.
-
-### Bands
-
-Enemies come in 14 kinds of bands, from two goblets to three goblins with three goblets, or an ogre with two goblins.
-Each layer has its own mix, and a band stands in one of the ways that suit it:
-
-| | |
-|---|---|
-| Ring | Close together, and one keeps watch |
-| Camp | Around a fire that they have made |
-| Spread | Each somewhere else in the room, so they can be taken one by one |
-| Flank | On both sides of a door, for whoever comes in without looking |
-| Line | In ranks that face the way in, goblins before goblets |
-| Rounds | Walks from place to place, also into the next room |
-
-One room of each larger layer is empty.
-Nobody stands where you arrive.
+- **The map** in the corner shows the rooms you have seen, the doors that lead on from them, and the crown of the king.
+- **Reaching a new district gives one flask back.**
+- A test goes through every room with all four of its doors, and checks that everything in it can be reached.
+- What is behind a wall lies in shade: the place still shows a little, but nobody in it does.
 
 **Fire** deals 6 per second and keeps burning for 2 s after you leave it.
 Enemies walk around it, but burn just the same when they are pushed, thrown or lured in.
@@ -508,8 +496,8 @@ The village doesn't grow with you, so getting stronger is felt, and harder fight
 
 ### XP
 
-A full clear has about 87 goblets, 31 goblins, 4 ogres and the king, which is about 630 XP.
-That should take about 40 minutes, so it is still about 15 per minute.
+A full clear has 74 goblets, 32 goblins, 8 ogres and the king, which is 744 XP.
+If that takes 40 minutes, it is about 19 per minute, which nobody has measured with these rooms yet.
 In turn, the king gives an epic orb every 6 times instead of every 10.
 That gives level 5 after 45 minutes and level 20 after 12 hours.
 
@@ -590,6 +578,12 @@ The static island returns with a crown marking the completed world.
   Torches flicker on brick walls whose edges are rows of small lamps.
   Whoever falls leaves a stain, and fast movement leaves some light behind.
   Menus, the island and other screens have their own look.
+- **XP** is a thin line at the very bottom that is always there.
+  It grows when you gain some, and does nothing else.
+- **Previews:** whoever points at a skill, an ability or a key sees it played by the real game, with the same rules and the same drawing.
+  It runs slower than the game, and slower still around the moment that counts.
+  The keys light up when they are pressed, and one short line says what to do.
+  Health, stamina, Resolve and damage only show where they are the point.
 - **Inventory:** the item you look at is as large as there is room for, on an ink splat in the color of its playstyle.
   Paladin, berserker and duelist items have the colors and splats of the skill tree, and fire, the hook, timing and Reckoning have their own.
   Its rarities are sockets on a lit rail, like the nodes of the tree, and an orb is put into the next one.
@@ -710,7 +704,7 @@ The app never installs an update while a run is going on.
 | Finishers always roll the highest damage | With 1-5 damage, luck would matter more than skill. This way finishing a combo is what counts. |
 | Only the shortcut lasts between runs | It makes the second run shorter without making it easier. |
 | Points and gear can be changed freely outside a run | With 20 different nodes, trying things out is the fun. |
-| No checkpoints within a run | A run is one sitting, and flasks lose their meaning if they all refill. A new layer gives back just one. |
+| No checkpoints within a run | A run is one sitting, and flasks lose their meaning if they all refill. A new district gives back just one. |
 | Monsters don't come back within a run | Otherwise the best way to level would be to stay at one door. |
 | Leaving counts like dying | You keep everything, so there is nothing to abuse. |
 | The game isn't on the phone | It needs a mouse and a keyboard. The icon is hidden there. |

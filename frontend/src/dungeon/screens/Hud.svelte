@@ -38,7 +38,7 @@
   import { ENEMIES, RESOLVE, STAMINA } from '../tuning.ts';
   import Lights from './Lights.svelte';
 
-  let { shown, of, notice, xp }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there, right after it became more. */ xp: number | null } = $props();
+  let { shown, of, notice, xp, level }: { shown: Shown; /** Who is playing. */ of: ClassData; notice: Notice | null; /** How much of the level is there. */ xp: number; level: number } = $props();
 
   const LIGHTS = 12;
   const points = ringPoints(LIGHTS, 15.6, false);
@@ -98,7 +98,8 @@
     {/if}
   {/key}
 </div>
-<div class={['xp', { shows: xp !== null }]}><i style:scale="{xp ?? 0} 1"></i></div>
+<!-- A new level begins with a new bar, so that the old one never runs backwards. -->
+{#key level}<div class="xp"><i style:scale="{xp} 1"></i></div>{/key}
 
 <style>
   .bars {
@@ -269,32 +270,24 @@
     to { opacity: 0; }
   }
 
-  /* A thread of light along the lower edge, only when it grows. */
+  /* A quiet thread along the lower edge. It is always there, and only grows. */
   .xp {
     position: absolute;
     left: 14px;
     right: 14px;
     bottom: 7px;
-    height: 2px;
-    border-radius: 1px;
-    background: #ffffff12;
-    opacity: 0;
-    transition: opacity 700ms;
+    height: 3px;
+    border-radius: 2px;
+    background: #ffffff14;
     pointer-events: none;
-  }
-
-  .shows {
-    opacity: 1;
-    transition-duration: 120ms;
   }
 
   .xp i {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: #ff7a45;
-    box-shadow: 0 0 6px #ff7a45;
+    background: #d9683c;
     transform-origin: 0;
-    transition: scale 400ms ease-out;
+    transition: scale 500ms ease-out;
   }
 </style>

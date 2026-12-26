@@ -5,54 +5,114 @@
   import { keyName } from '../data/keys.ts';
   import { NODES, type NodeId } from '../data/nodes.ts';
   import { DIVISIONS } from '../data/divisions.ts';
-  import { description, lesson, type Lesson } from '../rules/lesson.ts';
-  import { paintLesson } from '../draw/lesson.ts';
+  import { Scene } from '../draw/scene.ts';
+  import { description, lesson, type Cue, type Lesson } from '../rules/lesson.ts';
+  import Lights from '../screens/Lights.svelte';
   import { settings } from '../settings.svelte.js';
 
   let { who }: { who: ClassId } = $props();
+
+  /** The screen of a preview, which is always the same picture, only larger or smaller. */
+  const [WIDE, HIGH] = [420, 230];
+  /** How fast it plays, and how fast where everything depends on the moment. */
+  const [SPEED, EXACT] = [0.62, 0.2];
+  /** Seconds to look at the start and at the end, and how long it takes to fade between them. */
+  const [BEFORE, AFTER, FADE] = [0.55, 0.5, 0.22];
+  const TONES = { health: '#f4f4f5', stamina: '#4ade80', resolve: '#ffb04a' };
+
+  interface Step extends Cue { until: number }
+
   let box: HTMLElement;
   let canvas: HTMLCanvasElement;
   let id = $state<Lesson | null>(null);
-  let cue = $state.raw<ReturnType<typeof lesson>['cues'][number]>();
-  let active = $state(false);
+  let steps = $state.raw<Step[]>([]);
+  let time = $state(0);
+  let label = $state('');
+  let dark = $state(true);
+  let aim = $state.raw({ x: 0, y: 0, shows: false });
+  let meters = $state.raw<{ meter: keyof typeof TONES; value: number; most: number }[]>([]);
+  let hits = $state.raw<{ x: number; y: number; amount: number; at: number }[]>([]);
   const info = $derived(id && description(id));
   const school = $derived(id && id in NODES ? DIVISIONS[NODES[id as NodeId].division] : null);
+  const clicked = $derived(steps.some((s) => /click|mouse/i.test(keyName(settings.keys[s.key!])) && time >= s.at && time < s.until));
+
+  /** Every press is one key in the row. Letting go belongs to the press before. */
+  function rowOf(cues: Cue[]): Step[] {
+    const row: Step[] = [];
+    for (const cue of cues) {
+      if (!cue.key) continue;
+      const open = cue.ends && row.findLast((s) => s.key === cue.key);
+      if (open) open.until = cue.at;
+      else row.push({ ...cue, until: cue.at + 0.16 });
+    }
+    return row;
+  }
 
   onMount(() => {
     const menu = box.parentElement!;
+    const scene = new Scene();
+    let opened: Promise<void> | null = null;
+    let closed = false;
     let anchor: Element | null = null;
     let frame = 0;
     let timer: ReturnType<typeof setTimeout>;
     const target = (el: EventTarget | null) => el instanceof Element ? el.closest('[data-lesson]') : null;
+
     function hide() {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       anchor = id = null;
-      cue = undefined;
+      box.style.visibility = 'hidden';
     }
+
     function play(el: Element) {
       if (!el.isConnected || settings.asking) return hide();
       const key = el.getAttribute('data-lesson') as Lesson;
       id = key;
-      let run = lesson(key, who);
-      let start = performance.now();
-      const g = canvas.getContext('2d')!;
-      function draw(now: number) {
-        if (!el.isConnected || settings.asking || !menu.contains(el) || el.getAttribute('data-lesson') !== key) return hide();
-        const t = Math.max(0, (now - start - 380) / 1750);
-        if (t > run.duration) {
-          if (prefersReducedMotion.current) return;
-          run = lesson(key, who);
-          start = now;
-          frame = requestAnimationFrame(draw);
-          return;
-        }
-        cue = run.advance(t);
-        active = t >= cue.at && (t - cue.at < 0.21 || !!run.c.hold);
-        paintLesson(g, run, t);
-        frame = requestAnimationFrame(draw);
+      let run: ReturnType<typeof lesson>;
+      let t = 0;
+      let waits = BEFORE;
+      let left = AFTER;
+      let last = performance.now();
+      function begin() {
+        run = lesson(key, who);
+        [t, waits, left] = [0, BEFORE, AFTER];
+        steps = rowOf(run.cues);
+        label = run.cues[0].label;
+        hits = [];
+        scene.frame = { center: run.center, width: run.width };
+        scene.show(run.w);
+        aim = { ...onScreen(run.c.aim), shows: run.points };
       }
-      draw(start);
+      const onScreen = (p: { x: number; y: number }) => ({ x: ((p.x - run.center.x) / run.width + 0.5) * 100, y: (((p.y - run.center.y) / run.width) * WIDE / HIGH + 0.5) * 100 });
+      function draw(now: number) {
+        frame = requestAnimationFrame(draw);
+        if (!el.isConnected || settings.asking || !menu.contains(el) || el.getAttribute('data-lesson') !== key) return hide();
+        const passed = Math.min(0.05, (now - last) / 1000);
+        last = now;
+        let dt = passed;
+        if (waits > 0) waits -= passed;
+        else if (t < run.duration) {
+          const slow = run.cues.some((c) => c.exact && t > c.at - 0.16 && t < c.at + 0.1);
+          dt *= slow ? EXACT : SPEED;
+          t += dt;
+        } else {
+          left -= passed;
+          if (left < -FADE && !prefersReducedMotion.current) begin();
+        }
+        dark = !prefersReducedMotion.current && (waits > BEFORE - 0.05 || left < 0);
+        if (t) label = run.advance(t).label;
+        time = t || -1;
+        scene.draw(dt, run.part, { x: 0, y: 0 });
+        const to = onScreen(run.c.aim);
+        const quick = 1 - Math.exp(-passed * 16);
+        aim = { x: aim.x + (to.x - aim.x) * quick, y: aim.y + (to.y - aim.y) * quick, shows: run.points };
+        const p = run.w.player;
+        meters = run.meters.map((meter) => ({ meter, value: p[meter], most: meter === 'health' ? p.most : 100 }));
+        if (run.counts) hits = run.damage.filter((h) => t - h.at < 0.7).map((h) => ({ ...onScreen(h), amount: h.amount, at: h.at }));
+      }
+      begin();
+      frame = requestAnimationFrame(draw);
       requestAnimationFrame(() => {
         if (el !== anchor) return;
         const area = menu.getBoundingClientRect(), rect = el.getBoundingClientRect();
@@ -65,13 +125,16 @@
         box.style.visibility = 'visible';
       });
     }
+
     function over(e: Event) {
       const next = target(e.target);
       if (!next || next === anchor) return;
       hide();
-      box.style.visibility = 'hidden';
       anchor = next;
-      timer = setTimeout(() => play(next), 130);
+      // The first one gets the screen ready, and the others find it so.
+      opened ??= scene.open(canvas, 2).then(() => scene.resize(WIDE, HIGH));
+      const ready = opened;
+      timer = setTimeout(() => void ready.then(() => !closed && anchor === next && play(next), () => {}), 130);
     }
     function leave(e: PointerEvent | FocusEvent) {
       if (anchor === target(e.target) && target(e.relatedTarget) !== anchor) hide();
@@ -84,14 +147,35 @@
     menu.addEventListener('focusout', leave, { signal });
     menu.addEventListener('scroll', hide, { signal, capture: true });
     window.addEventListener('resize', hide, { signal });
-    return () => { stop.abort(); hide(); };
+    return () => {
+      closed = true;
+      stop.abort();
+      hide();
+      void opened?.then(() => scene.close(), () => {});
+    };
   });
 </script>
 
-<section role="tooltip" hidden={!id} bind:this={box}>
+<section role="tooltip" class={{ off: !id }} bind:this={box}>
   <header>{info?.name}{#if school?.name}<small style:color={'var(' + school.tone + ')'}>{school.name}</small>{/if}</header>
-  <canvas aria-hidden="true" width="680" height="360" bind:this={canvas}></canvas>
-  <div>{#if cue?.key}<kbd class={{ active }}>{keyName(settings.keys[cue.key])}</kbd>{/if}{cue?.label}</div>
+  <div class="screen" style:aspect-ratio="{WIDE} / {HIGH}">
+    <canvas aria-hidden="true" class={{ dark }} bind:this={canvas}></canvas>
+    {#if meters.length}
+      <div class="meters">
+        {#each meters as { meter, value, most } (meter)}<Lights label={meter} {value} {most} tone={TONES[meter]} count={16} />{/each}
+      </div>
+    {/if}
+    {#each hits as hit (hit.at + ' ' + hit.x)}<b style:left="{hit.x}%" style:top="{hit.y}%">{hit.amount}</b>{/each}
+    {#if aim.shows && !dark}
+      <svg class={['pointer', { clicked }]} viewBox="-12 -12 24 24" style:left="{aim.x}%" style:top="{aim.y}%"><circle r="9" /><path d="M0 -9V-4M0 4V9M-9 0H-4M4 0H9" /></svg>
+    {/if}
+  </div>
+  <div class="keys">
+    {#each steps as step, i (i)}
+      <kbd class={{ now: time >= step.at && time < step.until, done: time >= step.until }}>{keyName(settings.keys[step.key!])}</kbd>
+    {/each}
+  </div>
+  <strong>{label}</strong>
   <p>{info?.text}</p>
 </section>
 
@@ -100,7 +184,7 @@
     visibility: hidden;
     position: absolute;
     z-index: 5;
-    width: min(366px, 48vw);
+    width: min(420px, 48vw);
     padding: 12px;
     pointer-events: none;
     border: 1px solid var(--line-strong);
@@ -109,13 +193,142 @@
     color: var(--text);
     box-shadow: 0 10px 42px #0009;
   }
-  header, div { display: flex; align-items: center; gap: 10px; }
-  header { justify-content: space-between; padding: 0 2px 10px; font-size: 16px; font-weight: 600; }
-  small { font-weight: 500; }
-  canvas { display: block; width: 100%; max-height: 28vh; object-fit: contain; background: #111115; border-radius: 6px 6px 0 0; }
-  div { justify-content: center; min-height: 36px; border-radius: 0 0 6px 6px; background: #111115; color: #f4f4f5; font-size: 13px; }
-  kbd { font: inherit; font-weight: 600; padding: 2px 7px; border-radius: 4px; background: #3b3b42; }
-  kbd.active { background: #ffad74; color: #18181b; }
-  p { margin: 10px 2px 0; color: var(--text-soft); font-size: 14px; line-height: 1.4; }
-  @media(max-height: 440px) { section { padding: 7px; } canvas { max-height: 23vh; } p { font-size: 13px; } }
+
+  /* Its canvas has to stay, or the graphics would be set up again for every one of them. */
+  .off {
+    left: 0;
+    top: 0;
+  }
+
+  header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    padding: 0 2px 10px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  small {
+    font-weight: 500;
+  }
+
+  .screen {
+    position: relative;
+    max-height: 34vh;
+    margin: auto;
+    overflow: hidden;
+    border-radius: 6px;
+    background: #060607;
+    box-shadow: inset 0 0 0 1px #ffffff10;
+  }
+
+  canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    transition: opacity 200ms;
+  }
+
+  .dark {
+    opacity: 0;
+  }
+
+  .meters {
+    position: absolute;
+    top: 10px;
+    left: 0;
+    right: 0;
+    display: grid;
+    justify-content: center;
+    gap: 5px;
+  }
+
+  .screen b {
+    position: absolute;
+    translate: -50% -190%;
+    font-size: 17px;
+    font-weight: 700;
+    color: #ffd9a8;
+    text-shadow: 0 0 3px #000, 0 1px 3px #000;
+    animation: rise 700ms ease-out;
+  }
+
+  @keyframes rise {
+    from { translate: -50% -90%; }
+  }
+
+  .pointer {
+    position: absolute;
+    width: 24px;
+    height: 24px;
+    translate: -50% -50%;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    filter: drop-shadow(0 0 2px #000) drop-shadow(0 0 1px #000);
+  }
+
+  .pointer circle {
+    opacity: 0;
+    transform: scale(0.4);
+    stroke: #ff9a5c;
+    transition: opacity 160ms, transform 160ms;
+  }
+
+  .clicked circle {
+    opacity: 1;
+    transform: none;
+  }
+
+  .keys {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px;
+    margin-top: 12px;
+  }
+
+  kbd {
+    padding: 3px 9px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    border-radius: 5px;
+    background: var(--led-off);
+    color: var(--text-soft);
+    transition: background 90ms, color 90ms, translate 90ms;
+  }
+
+  .now {
+    translate: 0 1px;
+    background: #ff7a45;
+    color: #18181b;
+  }
+
+  .done {
+    opacity: 0.5;
+  }
+
+  strong {
+    display: block;
+    margin-top: 8px;
+    text-align: center;
+    font-size: 14px;
+    font-weight: 600;
+  }
+
+  p {
+    margin: 10px 2px 0;
+    color: var(--text-soft);
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  @media (max-height: 440px) {
+    section { padding: 7px; }
+    .screen { max-height: 30vh; }
+    p { font-size: 13px; }
+  }
 </style>

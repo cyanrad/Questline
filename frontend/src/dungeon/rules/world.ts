@@ -1,7 +1,7 @@
 import type { AbilityId } from '../data/abilities.ts';
 import type { ItemId } from '../data/items.ts';
 import { ENEMY, type EnemyKind } from '../data/enemies.ts';
-import { isLow, type Beam, type Fire, type Link, type Room, type Wall } from '../data/rooms.ts';
+import { isLow, type Beam, type Door, type Fire, type Link, type Room, type Wall } from '../data/rooms.ts';
 import { AWAKE, BEAM, BUFFER, EFFECTS, FLASK, HIT_STOP, REACH, STEP } from '../tuning.ts';
 import { calmDown, stepHook, type Hook } from './abilities.ts';
 import { heavy, marked, stun } from './combat.ts';
@@ -10,6 +10,7 @@ import { angleTo, clamp, dice, distance, pushOut, rad, type Circle, type Rect, t
 import { FEATS } from './feats.ts';
 import { King, stepMissiles, type Missile } from './king.ts';
 import { makeKit, type Kit } from './kit.ts';
+import { chamber } from './map.ts';
 import { Paths } from './paths.ts';
 import { hurtPlayer, newPlayer, stepPlayer, uninterruptible, type Player } from './player.ts';
 import { newArcane, stepArcane, type Arcane } from './wizard.ts';
@@ -31,7 +32,7 @@ export interface Controls {
 /** Whatever can be seen. The rules only tell what happened, and don't know how it looks. */
 export type Happening =
   | { type: 'swing'; combo: number; x: number; y: number }
-  | { type: 'guard' | 'throw' | 'caught' | 'vault' | 'charge' | 'ready' | 'beat' | 'dash' | 'dodge' | 'dead' | 'drink' | 'turn' | 'collapse' | 'won' | 'shut' | 'grate' | 'travel'; x: number; y: number }
+  | { type: 'guard' | 'throw' | 'caught' | 'vault' | 'charge' | 'ready' | 'beat' | 'dash' | 'dodge' | 'dead' | 'drink' | 'turn' | 'collapse' | 'won' | 'shut' | 'grate' | 'open' | 'travel'; x: number; y: number }
   | { type: 'hit' | 'die'; id: number; kind: EnemyKind; x: number; y: number; angle: number; finisher: boolean; behind: boolean }
   | { type: 'hurt'; x: number; y: number; angle: number; damage: number }
   | { type: 'tell' | 'strike'; kind: EnemyKind; attack: string; time: number; x: number; y: number }
@@ -70,7 +71,11 @@ const NEAR = AWAKE + 200;
  * give the same fight.
  */
 export class World {
-  readonly room: Room;
+  room: Room;
+  readonly visited = new Set<number>();
+  // Only spent beams persist in a cleared room. No actors or simulation are kept alive.
+  #fallen = new Map<number, number[]>();
+  #metKing: boolean;
   kit: Kit;
   readonly random: () => number;
   player: Player;
@@ -78,8 +83,8 @@ export class World {
   /** Those who are close enough to do anything. */
   awake: Enemy[] = [];
   king: King | null = null;
-  fires: Fire[];
-  beams: Beam[];
+  fires: Fire[] = [];
+  beams: Beam[] = [];
   missiles: Missile[] = [];
   /** The walls around here, and together with the fires whatever nobody wants to walk through. */
   walls: Wall[] = [];
@@ -120,7 +125,9 @@ export class World {
   #hooks: Hooks[] = [];
   /** For testing: nothing hurts. */
   safe = false;
-  #all: Wall[];
+  #all: Wall[] = [];
+  /** The bars in the doors of this room. */
+  #bars: Wall[] = [];
   #around: Vec = { x: Infinity, y: 0 };
   #paths = new Paths();
   #pathsAt = -1;
@@ -129,18 +136,40 @@ export class World {
 
   constructor(room: Room, seed = 1, kit: Kit = makeKit(), before: Before = {}) {
     this.room = room;
+    this.#metKing = !!before.king;
     this.kit = kit;
     this.hook = { charges: kit.hook.charges, hits: 0, needs: kit.hook.hits, out: null };
     this.burnt = before.burnt ?? 0;
     this.learn(kit);
     this.random = dice(seed);
     this.shortcut = !!before.shortcut;
+    this.player = newPlayer(room.start, kit);
+    this.#populate(room);
+  }
+
+  #populate(room: Room): void {
+    this.room = room;
+    const id = room.chamber?.id;
     this.#all = [...room.walls];
     this.fires = room.fires.map((f) => ({ ...f }));
     this.beams = room.beams.map((b) => ({ ...b }));
-    this.player = newPlayer(room.start, kit);
-    for (const e of room.enemies) Object.assign(this.add(e.kind, e.x, e.y, rad(e.facing)), { group: e.group ?? 0, rounds: e.rounds ?? null });
-    if (room.places.hall) this.king = new King(this, room.places.hall, !!before.king);
+    this.enemies = [];
+    this.king = null;
+    if (id !== undefined && this.visited.has(id)) {
+      for (const i of this.#fallen.get(id) ?? []) {
+        const b = this.beams[i];
+        b.state = 'lies';
+        this.fires.push({ x: b.x, y: b.y, w: b.w, h: b.h, left: Infinity });
+      }
+    } else {
+      if (id !== undefined) this.visited.add(id);
+      for (const e of room.enemies) Object.assign(this.add(e.kind, e.x, e.y, rad(e.facing)), { group: e.group ?? 0, rounds: e.rounds ?? null });
+      if (room.places.hall) this.king = new King(this, room.places.hall, this.#metKing);
+    }
+    // Nobody leaves before the fight is over.
+    this.#bars = this.open ? [] : (room.chamber?.doors ?? []).flatMap((d) => (d.gate ? [{ ...d.gate, looks: 'bricks' as const }] : []));
+    this.#all.push(...this.#bars);
+    this.#pathsAt = -1;
     this.#gather(true);
   }
 
@@ -252,6 +281,8 @@ export class World {
 
   /** Which layer the player is in, counted from the top. */
   get layer(): number {
+    const here = this.room.chamber;
+    if (here) return here.route[here.id].depth;
     return Math.max(0, this.room.layers?.findIndex(({ area }) => this.player.y >= area.y && this.player.y <= area.y + area.h) ?? 0);
   }
 
@@ -289,7 +320,16 @@ export class World {
     stepPlayer(this, controls);
     this.each('step');
     calmDown(this);
-    if (this.wants('interact') && this.player.act === 'free') this.#use();
+    if (this.player.act === 'free') {
+      if (this.room.chamber) {
+        if (this.#cross(controls.move)) return;
+      } else if (this.wants('interact')) this.#use();
+    }
+    if (this.#bars.length && this.open) {
+      this.remove(this.#bars);
+      this.#bars = [];
+      this.tell({ type: 'open', x: this.player.x, y: this.player.y });
+    }
     this.#stepFires();
     stepEnemies(this);
     if (this.king) {
@@ -319,6 +359,53 @@ export class World {
     this.tell({ type: 'won', x: this.player.x, y: this.player.y });
   }
 
+  get open(): boolean {
+    return !this.won && !this.enemies.length && !this.king;
+  }
+
+  get door(): Door | undefined {
+    if (!this.open) return;
+    const here = this.room.chamber;
+    return here?.doors.find((d) => (!d.hatch || this.shortcut || here.id !== 0) && distance(this.player, d) <= 72);
+  }
+
+  #cross(move: Vec): boolean {
+    const door = this.door;
+    const use = this.take('interact');
+    if (!door) return false;
+    const p = this.player;
+    // Walking into the threshold or pressing the interact key opens a door. Grates always need the key.
+    if (!use && (door.hatch || move.x * door.dx + move.y * door.dy <= 0 ||
+      (p.x - door.x) * door.dx + (p.y - door.y) * door.dy < 10)) return false;
+    if (door.hatch && !this.shortcut) {
+      this.shortcut = true;
+      this.tell({ type: 'grate', x: p.x, y: p.y });
+      return false;
+    }
+
+    const { route, id } = this.room.chamber!;
+    this.#fallen.set(id, this.beams.flatMap((b, i) => b.state === 'lies' ? [i] : []));
+    const next = chamber(route, door.to);
+    const entry = next.chamber!.doors.find((d) => d.to === id)!;
+    this.#pressed.clear();
+    this.hook.out = null;
+    this.arcane = newArcane();
+    this.end('way back');
+    this.end('kept');
+    this.decoy = this.grudge = this.heel = p.at = null;
+    this.missiles = [];
+    p.burns = p.light = 0;
+    p.angle = Math.atan2(door.dy, door.dx);
+    [p.x, p.y] = [p.px, p.py] = [entry.inside.x, entry.inside.y];
+    p.velocity = { x: 0, y: 0 };
+    p.thrust = { x: 0, y: 0 };
+    p.mercy = 0.8;
+    this.#populate(next);
+    this.tell({ type: 'travel', x: p.x, y: p.y });
+    this.#descend();
+    return true;
+  }
+
   #use(): void {
     this.take('interact');
     const { link } = this;
@@ -335,6 +422,11 @@ export class World {
     p.mercy = 0.8;
     this.#gather(true);
     this.tell({ type: 'travel', x: p.x, y: p.y });
+    this.#descend();
+  }
+
+  #descend(): void {
+    const p = this.player;
     const layer = this.layer;
     if (layer <= this.depth) return;
     // Getting deeper than ever before is worth something to drink.

@@ -44,6 +44,14 @@ export class Particles {
     this.#live.push({ vx, vy, drag: 0, streak: 0, alpha: 1, grow: 0, spin: 0, glows: false, ...b, texture, sprite, age: 0, base: 1 / texture.width });
   }
 
+  clear(): void {
+    for (const { sprite } of this.#live) {
+      sprite.visible = false;
+      this.#free.push(sprite);
+    }
+    this.#live.length = 0;
+  }
+
   step(dt: number): void {
     let kept = 0;
     for (const p of this.#live) {

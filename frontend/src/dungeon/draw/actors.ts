@@ -35,7 +35,13 @@ export function allTextures(): Texture[] {
   ];
 }
 
+/** The game and the previews in its menu draw with the same pictures, so the last one out puts them away. */
+let users = 0;
+export function useTextures(): void {
+  users++;
+}
 export function forgetTextures(): void {
+  if (--users > 0) return;
   for (const t of cache.values()) t.destroy(true);
   cache.clear();
 }

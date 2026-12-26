@@ -21,6 +21,9 @@
   import Menu from './menu/Menu.svelte';
   import { needs } from './rules/abilities.ts';
   import { ORB_KINDS, forget, gainXP, kitOf, needed } from './rules/hero.ts';
+  import { HALL } from './data/village.ts';
+  import type { Chamber } from './data/rooms.ts';
+  import Minimap from './screens/Minimap.svelte';
   import { buildVillage } from './rules/map.ts';
   import { reap, type Harvest } from './rules/reap.ts';
   import { World, type Action, type Controls } from './rules/world.ts';
@@ -31,7 +34,7 @@
   import Hints from './screens/Hints.svelte';
   import Hud, { type Notice, type Shown } from './screens/Hud.svelte';
   import Selector from './screens/Selector.svelte';
-  import { BLINK, SLOTS, SQUARE, STAMINA, STEP, VAULT } from './tuning.ts';
+  import { BLINK, SLOTS, STAMINA, STEP, VAULT } from './tuning.ts';
 
   /** After a longer break than this, the time in between is dropped instead of made up for. */
   const LONGEST = 0.1;
@@ -59,12 +62,17 @@
   let won = $state(false);
   let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, king: null });
   let notices = $state.raw<Notice[]>([]);
-  let xp = $state<number | null>(null);
   let trouble = $state('');
   let slow = $state(false);
   let shapes = $state(false);
   let safe = $state(false);
   let frames = $state(0);
+  let current = $state.raw<{ here: Chamber; visited: Set<number> }>();
+
+  function updateMap(): void {
+    const here = world.room.chamber;
+    if (here !== current?.here) current = here ? { here, visited: new Set(world.visited) } : undefined;
+  }
   /** Which place to start in. The practice room and the hall are for testing. */
   let place = $state<'village' | 'king' | 'practice'>('village');
 
@@ -75,7 +83,6 @@
   let closed = false;
   let counted = 0;
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
-  let xpTimer: ReturnType<typeof setTimeout> | undefined;
   /** Notices come one after the other. */
   function tell(notice: { [K in Notice['type']]: Omit<Extract<Notice, { type: K }>, 'id'> }[Notice['type']]): void {
     notices = [...notices, { ...notice, id: ++counted } as Notice];
@@ -90,6 +97,7 @@
 
   function show(next: World): void {
     world = next;
+    updateMap();
     world.safe = safe;
     // Only in test builds, to look at things that take long to get to.
     if (testing) Object.assign(window, { dungeon: world, hero: progress });
@@ -105,10 +113,7 @@
     // Older development saves may have the wizard selected without a purchase.
     if (!available(h.class)) { menu = true; return; }
     const seed = Date.now();
-    const room = place === 'practice' ? PRACTICE : buildVillage(seed);
-    const { hall } = room.places;
-    // Right in front of the door of the hall, for testing.
-    if (place === 'king') room.start = { x: hall.x - SQUARE * 3.5, y: hall.y + hall.h / 2 };
+    const room = place === 'practice' ? PRACTICE : buildVillage(seed, place === 'king' ? HALL : 0);
     session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, king: h.king, burnt: h.burnt }), id: `run ${crypto.randomUUID()}` };
     h.lastPlayed = Date.now();
     progress.running = running = true;
@@ -156,11 +161,6 @@
   function gained(got: Harvest): void {
     const h = progress.hero!;
     if (got.changed) progress.changed();
-    if (got.xp) {
-      xp = got.levels ? 1 : h.xp / needed(h.level);
-      clearTimeout(xpTimer);
-      xpTimer = setTimeout(() => (xp = null), 1600);
-    }
     for (let i = got.levels - 1; i >= 0; i--) {
       const level = h.level - i;
       const slot = (Object.keys(SLOTS) as AbilitySlot[]).find((s) => CLASSES[h.class].levels[s] === level);
@@ -297,6 +297,7 @@
       }
       // Before the scene forgets what has happened.
       if (world.happenings.length || world.won) gained(reap(world, progress.hero!, session.id));
+      updateMap();
       scene.shake = settings.shake;
       scene.key = keyName(settings.keys.interact);
       scene.draw(dt, owed / STEP, { x: input.pointer.x - box.clientWidth / 2, y: input.pointer.y - box.clientHeight / 2 });
@@ -311,7 +312,7 @@
     window.addEventListener('blur', away);
     const resizes = new ResizeObserver(() => scene.resize(box.clientWidth, box.clientHeight));
     const syncs = setInterval(() => running && void progress.sync(), SYNC_EVERY);
-    offs.push(() => window.removeEventListener('blur', away), () => resizes.disconnect(), () => clearInterval(syncs), () => clearTimeout(noticeTimer), () => clearTimeout(xpTimer));
+    offs.push(() => window.removeEventListener('blur', away), () => resizes.disconnect(), () => clearInterval(syncs), () => clearTimeout(noticeTimer));
 
     void progress.load().then(() => progress.sync());
     void scene.open(canvas).then(
@@ -360,7 +361,10 @@
 
   {#if running && !menu}
     <i class="curtain"></i>
-    <Hud {shown} of={CLASSES[hero!.class]} notice={notices[0] ?? null} {xp} />
+    {#if current}
+      <Minimap {...current} />
+    {/if}
+    <Hud {shown} of={CLASSES[hero!.class]} notice={notices[0] ?? null} xp={hero!.xp / needed(hero!.level)} level={hero!.level} />
     {#if testing}
       <dl>
         {#each help as [keys, what, on] (keys)}

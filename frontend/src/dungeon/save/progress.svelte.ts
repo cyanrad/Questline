@@ -26,9 +26,18 @@ class Progress {
   running = false;
   #keeper: Keeper | null = null;
   #timer: ReturnType<typeof setTimeout> | undefined;
+  #loading: Promise<void> = Promise.resolve();
 
-  /** Reads the save. Reading it again would only lose what isn't written down yet. */
-  async load(slot: Slot = this.slot): Promise<void> {
+  /**
+   * Reads the save, one time after the other. Two keepers of the same save would not know what the other one has sent,
+   * and take it for the save of another device.
+   */
+  load(slot?: Slot): Promise<void> {
+    return (this.#loading = this.#loading.then(() => this.#load(slot ?? this.slot)));
+  }
+
+  /** Reading it again would only lose what isn't written down yet. */
+  async #load(slot: Slot): Promise<void> {
     if (this.#keeper && slot === this.slot) return;
     await this.flush();
     try {
