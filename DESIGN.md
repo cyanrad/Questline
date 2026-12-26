@@ -474,7 +474,10 @@ One piece of it is worth keeping: in B, a few fixed beams fall when you pass and
 
 **Fire** deals 6 per second and keeps burning for 2 s after you leave it.
 Enemies walk around it, but burn just the same when they are pushed, thrown or lured in.
-Its edge on the ground is exactly where it starts to hurt.
+A thin glowing line on the ground shows where it starts to hurt, ragged by a few units but never by more than the player is wide.
+Ground that is about to burn glows without flames.
+Fire that hurts is always deep orange on burned ground, and in the caves it is molten rock.
+Fire baskets and torches only give light, so theirs is pale and low and stays inside its iron.
 
 ### Enemies
 

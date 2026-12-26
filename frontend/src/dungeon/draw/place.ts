@@ -4,6 +4,7 @@ import { clamp, clear, distance, type Rect, type Vec } from '../rules/geometry.t
 import type { World } from '../rules/world.ts';
 import { BEAM, SQUARE } from '../tuning.ts';
 import { once } from './actors.ts';
+import { Fires, strength, type Flame } from './fire.ts';
 import * as ground from './ground.ts';
 import * as masonry from './masonry.ts';
 import type { Particles } from './particles.ts';
@@ -15,7 +16,6 @@ const DARK: Record<string, number> = { village: 0x5e4c48, cellars: 0x4b4b5a, cav
 const random = (from: number, to: number): number => from + Math.random() * (to - from);
 
 interface Light { at: Vec; size: number; strong: number; sprite: Sprite; turn: number }
-interface Burning { view: Container; tongues: { sprite: Sprite; turn: number; high: number }[]; lights: Light[]; bed: TilingSprite }
 
 /** Everything that doesn't fight: ground, walls, fire, light and shadow. */
 export class Place {
@@ -31,15 +31,13 @@ export class Place {
   /** Stains lie on the ground, under the fire. */
   readonly stains = new Container();
   #glows = new Container();
-  #fires = new Map<Fire, Burning>();
-  #fireLayer = new Container();
-  #edge = new Graphics();
-  /** The fires that it goes around. */
-  #edged: Fire[] = [];
+  #fire = new Fires();
+  /** The light that each fire gives. */
+  #fires = new Map<Fire, (Light & { most: number })[]>();
   #walls = new Map<Wall, Container>();
   #patches: { view: Container; area: Rect }[] = [];
   #lights: Light[] = [];
-  #flames: { at: Vec; sprites: Sprite[]; turn: number; size: number }[] = [];
+  #flames: { at: Vec; glow: Sprite; turn: number; size: number; roof: boolean }[] = [];
   #beams = new Map<Beam, Sprite>();
   #doors: { bars: Sprite; light: Light; /** How much of the bars is still there. */ left: number }[] = [];
   #gate = new Sprite({ texture: Texture.EMPTY, anchor: 0.5, visible: false });
@@ -69,9 +67,11 @@ export class Place {
 
   build(room: Room): void {
     this.#room = room;
-    for (const layer of [this.#glows, this.#fireLayer, this.stains, this.over]) layer.removeChildren().forEach((c) => c.destroy({ children: true }));
+    this.#fire.build(room.width, room.height);
+    const kept: Container[] = [this.#fire.bed, this.#fire.flames];
+    for (const layer of [this.#glows, this.stains, this.over]) layer.removeChildren().forEach((c) => c.destroy({ children: true }));
     this.ground.removeChildren().forEach((c) => c !== this.stains && c.destroy({ children: true }));
-    this.tops.removeChildren().forEach((c) => c !== this.#fireLayer && c.destroy({ children: true }));
+    this.tops.removeChildren().forEach((c) => !kept.includes(c) && c.destroy({ children: true }));
     this.lights.addChild(this.#glows);
     this.#fires.clear();
     this.#walls.clear();
@@ -143,22 +143,31 @@ export class Place {
     if (here) rims.addChild(masonry.veil(room));
     const [flames, high] = [new Container(), new Container()];
     const inBasket = (at: Vec): boolean => room.walls.some((b) => b.looks === 'basket' && at.x > b.x && at.x < b.x + b.w && at.y > b.y && at.y < b.y + b.h);
-    for (const at of room.torches) this.#torch(at, inBasket(at) ? flames : high);
+    const [inside, burning]: Flame[][] = [[], []];
+    for (const [i, at] of room.torches.entries()) {
+      const basket = inBasket(at);
+      this.#torch(at, basket ? flames : high);
+      const own = (i * 0.618) % 1;
+      // In a basket the flame stays low, within its iron.
+      if (basket) inside.push({ at: { x: at.x, y: at.y + 13 }, wide: 40, high: 32, kind: 'lamp', own });
+      else burning.push({ at: { x: at.x, y: at.y + 10 }, wide: 24, high: 34, kind: 'lamp', own });
+    }
     for (const at of room.crystals ?? []) {
       this.#light(at, 720, 0.6, 0x54c4c8);
       high.addChild(new Sprite({ texture: once('crystal', ground.crystal), anchor: 0.5, scale: 1.1, position: { x: at.x, y: at.y } }));
     }
     onRoofs.forEach(({ at, size }, i) => {
-      this.#torch(at, high, size);
+      this.#torch(at, high, size, true);
+      burning.push({ at: { x: at.x, y: at.y + 14 * size }, wide: 58 * size, high: 76 * size, kind: 'roof', own: (i * 0.618) % 1 });
       if (i % 3 === 1) this.#light({ x: at.x, y: at.y + 50 }, 820, 0.42, 0xff8038);
     });
+    flames.addChild(this.#fire.blazes(inside), ...room.torches.filter(inBasket).map((at) => new Sprite({ texture: once('cage', ground.cage), anchor: 0.5, position: { x: at.x, y: at.y } })));
+    high.addChild(this.#fire.blazes(burning));
     this.#gate = new Sprite({ texture: once('bars', ground.bars), anchor: 0.5, visible: false });
     if (room.gate && !here) this.#gate.position.set(room.gate.x + room.gate.w / 2, room.gate.y + room.gate.h / 2);
-    this.#edge = new Graphics();
-    this.#edged = [];
     this.ground.addChild(floors, things, this.stains, seams, low, flames);
     // Fire is bright enough to show even where nobody can see the ground.
-    this.tops.addChild(this.#fireLayer, this.#edge, tops, rims, this.#gate, high);
+    this.tops.addChild(this.#fire.bed, tops, rims, this.#gate, this.#fire.flames, high);
 
     for (const b of room.beams) {
       const view = new Sprite({ texture: once('timber', ground.timber), anchor: 0.5, position: { x: b.x + b.w / 2, y: b.y + b.h / 2 } });
@@ -204,12 +213,13 @@ export class Place {
   }
 
   /** On a roof it is larger, and gets its light from the whole of it. */
-  #torch(at: Vec, flames: Container, size = 1): void {
-    if (size === 1) this.#light(at, this.#room?.chamber ? 640 : 480, 0.62, 0xff9a4a);
-    const glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: 0xff8a3c, blendMode: 'add', position: { x: at.x, y: at.y } });
-    const tongues = [-6, 5, 0].map((x) => new Sprite({ texture: once('flame', ground.flame), anchor: { x: 0.5, y: 0.95 }, blendMode: 'add', position: { x: at.x + x, y: at.y + 9 } }));
-    flames.addChild(glow, ...tongues);
-    this.#flames.push({ at, sprites: [glow, ...tongues], turn: Math.random() * 9, size });
+  #torch(at: Vec, flames: Container, size = 1, roof = false): void {
+    // Next to a fire it hardly counts, and both together would wash out the colour of the light.
+    const outshone = this.#room?.fires.some((f) => at.x > f.x - 90 && at.x < f.x + f.w + 90 && at.y > f.y - 90 && at.y < f.y + f.h + 90);
+    if (!roof) this.#light(at, this.#room?.chamber ? 640 : 480, outshone ? 0.15 : 0.62, 0xffb873);
+    const glow = new Sprite({ texture: once('glow', paint.glow), anchor: 0.5, tint: roof ? 0xff8a3c : 0xffc27a, blendMode: 'add', alpha: roof ? 1 : 0.6, position: { x: at.x, y: at.y } });
+    flames.addChild(glow);
+    this.#flames.push({ at, glow, turn: Math.random() * 9, size, roof });
   }
 
   /** Whether a pillar still stands, or a fire still burns, is only for the world to say. */
@@ -231,15 +241,11 @@ export class Place {
     }
     for (const f of this.#flames) {
       const shows = near(f.at.x, f.at.y, 60);
-      f.sprites.forEach((s, i) => {
-        s.visible = shows;
-        const high = wave(f.turn + i * 1.7);
-        if (i === 0) s.setSize(74 * high * f.size);
-        else s.scale.set((0.42 + 0.1 * (high - 1)) * f.size, 0.4 * high ** 2.5 * f.size);
-      });
-      if (shows && Math.random() < dt * 2) this.#ember(w, player, f.at.x + random(-5, 5), f.at.y);
+      f.glow.visible = shows;
+      f.glow.setSize(74 * wave(f.turn) * f.size);
+      if (shows && f.roof && Math.random() < dt * 2) this.#ember(w, player, f.at.x + random(-5, 5), f.at.y);
     }
-    this.#burn(w, dt, player, near, wave);
+    this.#burn(w, dt, player, near);
     this.#drawBeams(w);
     this.#drawLink(w, now, dt);
     this.#gate.visible = !w.room.chamber && !!w.king && w.king.stage !== 'sits';
@@ -253,77 +259,39 @@ export class Place {
     this.particles.add({ x, y, vx: random(-10, 14), vy: random(-52, -20), size: random(1.6, 3), texture: once('dot', paint.dot), color: EMBER, life: random(0.9, 2), glows: true });
   }
 
-  #burn(w: World, dt: number, player: Vec, near: (x: number, y: number, more: number) => boolean, wave: (turn: number) => number): void {
+  #burn(w: World, dt: number, player: Vec, near: (x: number, y: number, more: number) => boolean): void {
+    const molten = !!w.room.chamber && w.layer === 2;
+    this.#fire.draw(w.fires, molten, dt);
     const still = new Set<Fire>();
     for (const f of w.fires) {
       if (!near(f.x + f.w / 2, f.y + f.h / 2, Math.max(f.w, f.h) / 2 + 160)) continue;
       still.add(f);
-      let b = this.#fires.get(f);
-      if (!b) this.#fires.set(f, (b = this.#kindle(f)));
-      // Before it burns it glows, and that grows until it does.
-      const lit = f.starts ? 0.35 * (1 - clamp(f.starts / 1.1, 0, 1)) + 0.08 : Math.min(1, f.left * 1.5);
-      b.bed.alpha = lit * (0.75 + 0.25 * wave(f.x));
-      for (const t of b.tongues) {
-        t.sprite.visible = !f.starts;
-        const high = wave(t.turn);
-        t.sprite.scale.set((0.85 + 0.25 * Math.sin((this.#time + t.turn) * 2.3)) * t.high * lit, high ** 3 * t.high * lit);
-        t.sprite.skew.x = 0.16 * Math.sin((this.#time + t.turn) * 3.1);
-      }
-      for (const l of b.lights) l.strong = 0.5 * lit;
-      if (!f.starts && Math.random() < dt * 0.35 * (f.w * f.h) / SQUARE ** 2) this.#ember(w, player, f.x + random(0, f.w), f.y + random(0, f.h));
+      let lights = this.#fires.get(f);
+      if (!lights) this.#fires.set(f, (lights = this.#kindle(f, molten)));
+      for (const l of lights) l.strong = l.most * strength(f);
+      if (!f.starts && Math.random() < dt * 0.6 * (f.w * f.h) / SQUARE ** 2) this.#ember(w, player, f.x + random(0, f.w), f.y + random(0, f.h));
     }
-    this.#outline(still);
-    for (const [f, b] of this.#fires) {
+    for (const [f, lights] of this.#fires) {
       if (still.has(f)) continue;
-      b.view.destroy({ children: true });
-      for (const l of b.lights) l.sprite.destroy();
-      this.#lights = this.#lights.filter((l) => !b.lights.includes(l));
+      for (const l of lights) l.sprite.destroy();
+      this.#lights = this.#lights.filter((l) => !(lights as Light[]).includes(l));
       this.#fires.delete(f);
     }
   }
 
-  /** This line is exactly where it starts to hurt. Fires that touch burn as one, and embers on the way have none. */
-  #outline(fires: Set<Fire>): void {
-    const squares = [...fires].filter((f) => !f.starts && f.w >= SQUARE);
-    if (squares.length === this.#edged.length && squares.every((f, i) => f === this.#edged[i])) return;
-    this.#edged = squares;
-    const g = this.#edge.clear();
-    const hot = new Set<string>();
-    const each = (f: Fire, visit: (x: number, y: number) => void): void => {
-      for (let y = f.y; y < f.y + f.h; y += SQUARE) for (let x = f.x; x < f.x + f.w; x += SQUARE) visit(x, y);
-    };
-    for (const f of squares) each(f, (x, y) => hot.add(`${x} ${y}`));
-    for (const f of squares) each(f, (x, y) => {
-      const [r, b] = [x + SQUARE, y + SQUARE];
-      if (!hot.has(`${x} ${y - SQUARE}`)) g.moveTo(x, y).lineTo(r, y);
-      if (!hot.has(`${x} ${b}`)) g.moveTo(x, b).lineTo(r, b);
-      if (!hot.has(`${x - SQUARE} ${y}`)) g.moveTo(x, y).lineTo(x, b);
-      if (!hot.has(`${r} ${y}`)) g.moveTo(r, y).lineTo(r, b);
-    });
-    if (squares.length) g.stroke({ color: 0xff8a3c, width: 1.8, alpha: 0.75 });
-  }
-
-  #kindle(f: Fire): Burning {
-    const view = new Container();
-    const bed = new TilingSprite({ texture: once('coals', ground.coals), width: f.w, height: f.h, position: { x: f.x, y: f.y } });
-    bed.tilePosition.set(-f.x, -f.y);
-    view.addChild(bed);
-    const tongues: Burning['tongues'] = [];
-    const lights: Light[] = [];
-    const small = f.w < SQUARE;
-    for (let y = f.y; y < f.y + f.h; y += SQUARE) {
-      for (let x = f.x; x < f.x + f.w; x += SQUARE) {
-        for (const [dx, dy, high] of small ? [[20, 34, 0.55]] : [[16, 24, 0.8], [46, 30, 1], [14, 52, 1.05], [44, 57, 0.85]]) {
-          const sprite = new Sprite({ texture: once('flame', ground.flame), anchor: { x: 0.5, y: 0.95 }, blendMode: 'add', alpha: 0.85, position: { x: x + dx + random(-8, 8), y: y + dy + random(-5, 3) } });
-          view.addChild(sprite);
-          tongues.push({ sprite, turn: Math.random() * 9, high: high * random(0.75, 1.15) });
-        }
+  /** The floor all around has to be lit by it, or it would look like it isn't there. Molten rock only lights what is close. */
+  #kindle(f: Fire, molten: boolean): (Light & { most: number })[] {
+    const lights: (Light & { most: number })[] = [];
+    const shine = (at: Vec, size: number, most: number): number => lights.push(Object.assign(this.#light(at, size, most, 0xff5a20), { most }));
+    const middle = { x: f.x + f.w / 2, y: f.y + f.h / 2 };
+    if (f.w < SQUARE) shine(middle, 190, 0.5);
+    else if (molten || f.w * f.h <= SQUARE ** 2 * 1.5) {
+      for (let y = f.y; y < f.y + f.h; y += SQUARE) for (let x = f.x; x < f.x + f.w; x += SQUARE) {
         // Every other square is enough, or a large fire would bleach everything around it.
-        if (small || ((x + y) / SQUARE) % 2 === 0 || f.w * f.h > SQUARE ** 2 * 1.5) lights.push(this.#light({ x: x + Math.min(f.w, SQUARE) / 2, y: y + Math.min(f.h, SQUARE) / 2 }, small ? 170 : 300, 0.6, 0xff6426));
+        if ((Math.floor(x / SQUARE) + Math.floor(y / SQUARE)) % 2 === 0) shine({ x: x + SQUARE / 2, y: y + SQUARE / 2 }, molten ? 340 : 460, 0.6);
       }
-    }
-    this.#fireLayer.addChild(view);
-    return { view, tongues, lights, bed };
+    } else shine(middle, 760 + 1.5 * (f.w + f.h), 1);
+    return lights;
   }
 
   #drawBeams(w: World): void {

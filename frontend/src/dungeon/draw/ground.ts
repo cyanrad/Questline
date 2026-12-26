@@ -582,40 +582,39 @@ export const FLOORS: Record<Floor, () => Texture> = {
   planks, soil, rock, rug,
 };
 
-/** What glows under a fire: mostly burned black, with some of it still red. */
-export const coals = (): Texture => texture(120, 120, 2, (g) => {
-  const next = dice(5);
-  g.fillStyle = '#b8380f';
-  g.fillRect(0, 0, 120, 120);
-  for (let i = 0; i < 150; i++) {
-    const [x, y, r, turn] = [next() * 120, next() * 120, 5 + next() * 8, next() * 3];
-    g.fillStyle = next() < 0.86 ? grey(15 + next() * 14, 6) : '#5e1d0b';
-    for (const dx of [0, 120, -120]) for (const dy of [0, 120, -120]) {
-      g.beginPath();
-      g.ellipse(x + dx, y + dy, r, r * 0.62, turn, 0, TAU);
-      g.fill();
-    }
-  }
-});
-
-/** One tongue of fire, with its foot at the bottom. It fades out where it is thin. */
-export const flame = (): Texture => texture(48, 84, 2, (g) => {
-  const tongue = (wide: number, high: number, foot: string, tip: string, blur: number): void => {
-    const light = g.createLinearGradient(0, 80, 0, 80 - high);
-    light.addColorStop(0, foot);
-    light.addColorStop(0.35, foot);
-    light.addColorStop(1, tip);
-    g.filter = `blur(${blur}px)`;
-    g.fillStyle = light;
+/** Wood that has burned for a long time. */
+export const charred = (): Texture => texture(132, 26, 3, (g) => {
+  const next = dice(17);
+  const ragged = (from: number, to: number, y: number): [number, number][] => Array.from({ length: 12 }, (_, i) => [from + ((to - from) * i) / 11, y + (next() - 0.5) * 3]);
+  const shape = [...ragged(5, 127, 5), [131, 10], [124, 14], [129, 19], ...ragged(125, 7, 22), [2, 17], [9, 12], [3, 8]] as [number, number][];
+  g.beginPath();
+  shape.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+  g.closePath();
+  const round = g.createLinearGradient(0, 3, 0, 24);
+  round.addColorStop(0, '#4b3a31');
+  round.addColorStop(0.3, '#271c17');
+  round.addColorStop(1, '#0c0807');
+  g.fillStyle = round;
+  g.fill();
+  g.clip();
+  // It splits across the grain, and only a few of the cracks still glow.
+  for (let i = 0; i < 17; i++) {
+    const x = 8 + i * 7.3 + next() * 3;
+    const glows = next() < 0.35;
+    g.strokeStyle = glows ? '#d9541c' : '#060403';
+    g.lineWidth = glows ? 1.3 : 1.7;
     g.beginPath();
-    g.moveTo(24, 80);
-    g.bezierCurveTo(24 - wide * 1.4, 80, 24 - wide * 0.9, 80 - high * 0.45, 24 - wide * 0.15, 80 - high);
-    g.bezierCurveTo(24 + wide * 0.35, 80 - high * 0.6, 24 + wide * 1.45, 78, 24, 80);
-    g.fill();
-  };
-  tongue(17, 74, '#e0480ccc', '#c02a0600', 5);
-  tongue(11, 56, '#ff8a26d0', '#ff6a1000', 3);
-  tongue(5, 26, '#ffd98ab0', '#ffb84a00', 2.5);
+    g.moveTo(x, 4 + next() * 5);
+    g.lineTo(x + next() * 4 - 2, 12 + next() * 3);
+    g.lineTo(x + next() * 5 - 2, 18 + next() * 5);
+    g.stroke();
+  }
+  g.strokeStyle = '#8f7c7038';
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(8, 7);
+  g.lineTo(122, 7.5);
+  g.stroke();
 });
 
 /** Steps that go down into the dark, or up out of it. */
@@ -669,7 +668,7 @@ export const grate = (): Texture => texture(88, 88, 3, (g) => {
   g.strokeRect(2.5, 2.5, 83, 83);
 });
 
-/** An iron bowl on a stone. */
+/** An iron bowl on a stone, with a low light in it. It is round and pale, so that nobody takes it for a fire on the ground. */
 export const basket = (): Texture => texture(60, 60, 3, (g) => {
   g.fillStyle = '#4a4a54';
   g.beginPath();
@@ -677,28 +676,36 @@ export const basket = (): Texture => texture(60, 60, 3, (g) => {
   g.fill();
   g.fillStyle = '#ffffff22';
   g.fillRect(4, 1, 52, 2);
-  // Coals up to the brim, brightest in the middle.
-  const heat = g.createRadialGradient(30, 30, 2, 30, 30, 36);
-  heat.addColorStop(0, '#ffb347');
-  heat.addColorStop(0.5, '#e8551c');
-  heat.addColorStop(1, '#6e1c08');
-  g.fillStyle = heat;
-  g.fillRect(6, 6, 48, 48);
-  const next = dice(11);
-  g.save();
+  g.fillStyle = '#00000050';
   g.beginPath();
-  g.rect(6, 6, 48, 48);
-  g.clip();
-  for (let i = 0; i < 26; i++) {
-    g.fillStyle = grey(16 + next() * 16, 6);
+  g.arc(30, 32, 27, 0, TAU);
+  g.fill();
+  const heat = g.createRadialGradient(30, 32, 2, 30, 30, 24);
+  heat.addColorStop(0, '#e8b878');
+  heat.addColorStop(0.45, '#7a5230');
+  heat.addColorStop(1, '#1b1512');
+  g.fillStyle = heat;
+  g.beginPath();
+  g.arc(30, 30, 24, 0, TAU);
+  g.fill();
+});
+
+/** The iron around that light, in front of its flame. */
+export const cage = (): Texture => texture(60, 60, 3, (g) => {
+  const iron = (width: number, color: string): void => {
+    g.strokeStyle = color;
+    g.lineWidth = width;
     g.beginPath();
-    g.ellipse(6 + next() * 48, 6 + next() * 48, 3.5 + next() * 3.5, 2.5 + next() * 2.5, next() * 3, 0, TAU);
-    g.fill();
-  }
-  g.restore();
-  g.strokeStyle = '#17120f';
-  g.lineWidth = 2;
-  g.strokeRect(6, 6, 48, 48);
+    g.arc(30, 30, 24, 0, TAU);
+    for (const turn of [0.25, 0.75]) {
+      const [x, y] = [Math.cos(turn * Math.PI) * 24, Math.sin(turn * Math.PI) * 24];
+      g.moveTo(30 - x, 30 - y);
+      g.lineTo(30 + x, 30 + y);
+    }
+    g.stroke();
+  };
+  iron(4.5, '#15151a');
+  iron(1.6, '#77777f');
 });
 
 /** A beam of a roof, burned black with fire in its cracks. */
