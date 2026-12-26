@@ -12,7 +12,7 @@ export const BASICS = {
   up: ['Up', 'Hold to walk north.'], down: ['Down', 'Hold to walk south.'],
   left: ['Left', 'Hold to walk west.'], right: ['Right', 'Hold to walk east.'],
   run: ['Run', 'Hold while moving to sprint. Watch your stamina.'],
-  sneak: ['Sneak', 'Hold while moving to approach quietly from behind.'],
+  sneak: ['Sneak', 'Walk quietly, and see what the others can see. Stay out of their light, and come from behind.'],
   dash: ['Dash', 'Dash toward your pointer or in your movement direction to dodge a swing.'],
   heal: ['Drink', 'Use one flask while injured. Stay clear until the drink finishes.'],
   interact: ['Open a grate', 'Doors open by themselves once a room is clear. A grate only opens from below, and then stays open.'],
@@ -92,7 +92,11 @@ export function lesson(id: Lesson, who: ClassId) {
       const y = id === 'up' ? -1 : id === 'down' ? 1 : 0;
       frame(x * 82, 310);
       center.y += y * 33;
-      if (id === 'sneak') target(160).angle = 0;
+      // Somebody who looks the other way, and hasn't noticed anything.
+      if (id === 'sneak') {
+        frame(175, 520);
+        Object.assign(w.add('goblin', X + 160, Y, -0.35), { rest: 9 });
+      }
       cue(0, id === 'run' || id === 'sneak' ? 'Hold while moving' : 'Hold', id, () => {
         walk(x, y); c.run = id === 'run'; c.sneak = id === 'sneak';
       });

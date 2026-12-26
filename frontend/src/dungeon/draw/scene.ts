@@ -11,6 +11,7 @@ import { BEAM, BLOWS, KING, PLAYER, SENSES, VIEW, WIDEST } from '../tuning.ts';
 import { Foe, Warrior, allTextures, forgetTextures, once, useTextures } from './actors.ts';
 import { bench, crown } from './ground.ts';
 import { Arcane, PALE, VIOLET } from './arcane.ts';
+import { Gazes } from './gaze.ts';
 import { Particles } from './particles.ts';
 import { Place } from './place.ts';
 import { chain, glints, marks, stance } from './signs.ts';
@@ -27,6 +28,10 @@ const BLACK = 0x060607;
 const MOST_STAINS = 40;
 /** How dark it gets where the player can't see. The place still shows a little, but nobody in it does. */
 const SHADE = 0.6;
+/** How much of the light goes away while the player sneaks, so that what others see stands out. */
+const DIMS = 0.42;
+const dimmed = (color: number, part: number): number =>
+  [16, 8, 0].reduce((all, shift) => all | (Math.round(((color >> shift) & 255) * part) << shift), 0);
 /** The upper wall stays this many pixels below the edge, or it would run through the bars. */
 const BARS = 60;
 
@@ -60,6 +65,7 @@ export class Scene {
   #particles = new Particles();
   #place = new Place(this.#particles);
   #arcane = new Arcane();
+  #gazes = new Gazes();
   #shaker = new Shaker();
   #warrior!: Warrior;
   #views = new Map<number, Foe>();
@@ -80,7 +86,8 @@ export class Scene {
   /** Shows exactly this much and stays there, for the previews. */
   frame: { center: Vec; width: number } | null = null;
 
-  async open(canvas: HTMLCanvasElement, most = 1.25): Promise<void> {
+  /** `whole` gets every picture ready, so that a fight never has to wait for one. */
+  async open(canvas: HTMLCanvasElement, most = 1.25, whole = true): Promise<void> {
     useTextures();
     await this.#app.init({
       canvas, preference: 'webgl', powerPreference: 'high-performance', antialias: false, autoStart: false, sharedTicker: false, background: BLACK,
@@ -89,7 +96,7 @@ export class Scene {
     this.#warrior = new Warrior();
     this.#app.stage.addChild(this.#place.ground, new Sprite({ texture: this.#hidden, tint: 0x000000, alpha: SHADE }), this.#place.tops, new Sprite({ texture: this.#lit, blendMode: 'multiply' }), this.#room, this.#dark);
     this.resize(canvas.clientWidth, canvas.clientHeight, true);
-    for (const t of allTextures()) this.#app.renderer.texture.initSource(t.source);
+    if (whole) for (const t of allTextures()) this.#app.renderer.texture.initSource(t.source);
     this.#ready = true;
   }
 
@@ -126,6 +133,7 @@ export class Scene {
     this.#world = world;
     this.#displayed = world.room;
     this.#particles.clear();
+    this.#gazes.clear();
     for (const v of this.#views.values()) v.destroy();
     this.#views.clear();
     for (const m of this.#marks) m.sprite.destroy();
@@ -142,7 +150,7 @@ export class Scene {
     this.#decoy ??= new Sprite({ anchor: 0.5, blendMode: 'add', tint: 0xbcd2ff });
     this.#decoy.texture = once(world.kit.worn.armor, () => paint.warrior(PLAYER.radius, world.kit.worn.armor));
     this.#place.build(world.room);
-    this.#room.addChild(this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
+    this.#room.addChild(this.#gazes.air, this.#arcane.under, this.#tells, this.#foes, this.#missiles, this.#decoy, this.#chain, this.#trail, this.#warrior.view, this.#arcane.over, this.#place.over, this.#particles.view, this.#bars, this.#debug);
     this.#camera = { x: world.player.x, y: world.player.y };
     this.#placed = false;
     this.#place.lights.addChildAt(this.#warrior.light, 1);
@@ -162,7 +170,7 @@ export class Scene {
       layer.scale.copyFrom(this.#room.scale);
       layer.position.copyFrom(this.#room.position);
     }
-    this.#app.renderer.render({ container: this.#place.lights, target: this.#lit, clear: true, clearColor: this.#place.dark(w) });
+    this.#app.renderer.render({ container: this.#place.lights, target: this.#lit, clear: true, clearColor: dimmed(this.#place.dark(w), 1 - DIMS * this.#gazes.focus) });
     this.#app.renderer.render({ container: this.#place.shade, target: this.#hidden, clear: true, clearColor: [0, 0, 0, 0] });
   }
 
@@ -186,6 +194,7 @@ export class Scene {
     this.#tells.clear();
     this.#bars.clear();
     this.#drawFoes(w, at, dt);
+    this.#gazes.draw(w, this.#place.lights, at, dt);
     this.#warrior.update(w.player, player.x, player.y, dt);
     if (w.player.burns && Math.random() < dt * 40) this.#particles.add({ x: player.x + random(-10, 10), y: player.y + random(-10, 10), vy: random(-80, -35), size: random(2, 5), texture: DOT(), color: EMBER, life: 0.5, glows: true });
     if (w.player.act === 'drink' && Math.random() < dt * 34) this.#particles.add({ x: player.x + random(-16, 16), y: player.y + 12, vy: random(-60, -30), size: random(1.8, 3.4), texture: DOT(), color: 0xffffff, life: 0.6, glows: true });

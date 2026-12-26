@@ -578,6 +578,13 @@ The static island returns with a crown marking the completed world.
   Torches flicker on brick walls whose edges are rows of small lamps.
   Whoever falls leaves a stain, and fast movement leaves some light behind.
   Menus, the island and other screens have their own look.
+- **Sneaking** shows what every enemy can see that hasn't noticed the player, as light that falls from their eyes onto the ground.
+  It ends at walls and comes around corners, and the rest of the room gets darker.
+  The more suspicious somebody is, the closer a warmer light creeps to the player, and when it arrives they know.
+  A test compares it with what the rules say they see.
+- **Choosing a class** opens their cells, side by side, with everybody in what they wear.
+  They look at the pointer, and whoever is pointed at fights through all of their abilities.
+  A class that isn't unlocked stands in the dark behind bars, which go up once it is paid for.
 - **XP** is a thin line at the very bottom that is always there.
   It grows when you gain some, and does nothing else.
 - **Previews:** whoever points at a skill, an ability or a key sees it played by the real game, with the same rules and the same drawing.

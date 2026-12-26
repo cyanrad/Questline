@@ -55,6 +55,8 @@ export interface Player {
   hasty: boolean;
   doubled: boolean;
   sinceDash: number;
+  /** Holds the key for it, even without moving. */
+  sneaking: boolean;
   /** Nothing hurts for this long. */
   mercy: number;
   /** Ran dry with the key still held. */
@@ -89,7 +91,7 @@ const FADE = 12;
 export function newPlayer(at: Vec, { health, flasks }: Kit): Player {
   return {
     x: at.x, y: at.y, px: at.x, py: at.y, radius: PLAYER.radius, velocity: { x: 0, y: 0 }, thrust: { x: 0, y: 0 }, angle: 0,
-    health, most: health, stamina: STAMINA.most, act: 'free', part: 'windup', t: 0, combo: 0, slash: COMBO[0], best: false, charging: false, glint: false, at: null, paid: 0, free: false, sinceSlash: 9, sinceStamina: 9, side: 1,
+    health, most: health, stamina: STAMINA.most, act: 'free', part: 'windup', t: 0, combo: 0, slash: COMBO[0], best: false, charging: false, glint: false, at: null, paid: 0, free: false, sneaking: false, sinceSlash: 9, sinceStamina: 9, side: 1,
     struck: new Set(), dashAngle: 0, dashFar: DASH.length, next: null, hasty: false, doubled: false, sinceDash: 9, mercy: 0, tired: false, running: false, noise: 0, flasks, burns: 0,
     resolve: 0, rest: 0, vault: null, lands: 0, guarded: 0, cheap: false, costs: 0, braced: 0, light: 0, full: 0,
   };
@@ -121,6 +123,7 @@ export function stepPlayer(w: World, c: Controls): void {
   if (!(p.act === 'dash' && w.has('unbroken'))) p.sinceSlash += STEP;
   if (p.act !== 'dash') p.sinceDash += STEP;
   p.mercy = Math.max(0, p.mercy - STEP);
+  p.sneaking = c.sneak && p.act !== 'dead';
   fadeThrust(p);
   // A loud moment is still heard a little later.
   p.noise = Math.max(0, p.noise - NOISE.fades * STEP);
