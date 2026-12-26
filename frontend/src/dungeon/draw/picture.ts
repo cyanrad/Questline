@@ -34,7 +34,7 @@ const [X, Y] = [520, 400];
 let studio: Promise<Scene> | null = null;
 let closing: ReturnType<typeof setTimeout> | undefined;
 let turn: Promise<unknown> = Promise.resolve();
-const canvas = document.createElement('canvas');
+let canvas: HTMLCanvasElement;
 
 /** One picture after the other, on a stage that is put away once nobody needs it. */
 function staged<T>(work: (scene: Scene) => Promise<T>): Promise<T> {
@@ -42,6 +42,8 @@ function staged<T>(work: (scene: Scene) => Promise<T>): Promise<T> {
     clearTimeout(closing);
     studio ??= (async () => {
       const scene = new Scene();
+      // A canvas can't be drawn on again once its stage was put away. Pixi would try forever.
+      canvas = document.createElement('canvas');
       await scene.open(canvas, 2, false);
       return scene;
     })();
