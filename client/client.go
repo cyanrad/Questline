@@ -405,6 +405,10 @@ func (c *Client) listen(ctx context.Context, server *url.URL, connected func()) 
 
 // Call asks the server to do something.
 func (c *Client) Call(ctx context.Context, method string, args ...any) error {
+	return c.call(ctx, nil, method, args...)
+}
+
+func (c *Client) call(ctx context.Context, result any, method string, args ...any) error {
 	body, err := json.Marshal(map[string]any{"method": method, "args": args})
 	if err != nil {
 		return err
@@ -425,7 +429,10 @@ func (c *Client) Call(ctx context.Context, method string, args ...any) error {
 		return fmt.Errorf("%w: %w", errOffline, err)
 	}
 	defer res.Body.Close()
-	return refused(res)
+	if err := refused(res); err != nil || result == nil {
+		return err
+	}
+	return json.NewDecoder(res.Body).Decode(result)
 }
 
 // passed are the headers that matter to the server, and to the screen.

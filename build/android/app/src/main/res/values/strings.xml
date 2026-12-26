@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="restrictors">Questline Restrictors</string>
+    <string name="restrictor_description">Checks the foreground app and supported browser address bars on this device. Returns to Home when a restricted app or site has no time left. Only the matching rule number is sent to your Questline server.</string>
     <string name="app_name">Questline</string>
 </resources>

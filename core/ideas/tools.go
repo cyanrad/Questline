@@ -58,6 +58,10 @@ func (s *Service) Tools(conversation string, made func(ids []int64)) []agent.Too
 			"ribbon": note(text, "Its main color"), "stripe": note(text, "Its second color"), "emblem": note(text, "The d attribute of one path on a square of 512"), "replaces": replaces,
 		}, s.makeMedal),
 		tool(s, made, conversation, "theme", "make_theme", "Makes a new look for the whole app and shows it to the user as an idea, which they can try on.", themeShape(), s.makeTheme),
+		tool(s, made, conversation, "restrictor", "suggest_restrictor", "Propose a restrictor for apps and websites on all devices.", object{
+			"name": text, "sites": object{"type": "array", "items": text}, "windows": object{"type": "array", "items": text}, "android": object{"type": "array", "items": text},
+			"rewardId": note(integer, "Existing time reward ID or 0 to attach later"), "replaces": replaces,
+		}, s.suggestRestrictor),
 		tool(s, made, conversation, "rewards", "suggest_rewards", "Suggests rewards for the market, as ideas for the user.", object{
 			"currency": oneOf([]rewards.Currency{rewards.Coin, rewards.Gem}),
 			"ideas":    object{"type": "array", "minItems": 1, "maxItems": 5, "items": shape(object{"title": text, "icon": oneOf(rewards.Icons), "minutes": integer, "price": integer})},
@@ -528,6 +532,27 @@ func (s *Service) makeTheme(_ context.Context, in themeInput) ([]draft, int64, e
 		d.art = map[string]string{mainPart: tile}
 	}
 	return []draft{d}, in.Replaces, nil
+}
+
+type restrictorInput struct {
+	rewards.RestrictorInput
+	Replaces int64 `json:"replaces"`
+}
+
+func (s *Service) suggestRestrictor(ctx context.Context, in restrictorInput) ([]draft, int64, error) {
+	if err := in.Check(); err != nil {
+		return nil, 0, err
+	}
+	if in.RewardID != 0 {
+		market, err := rewards.Market(ctx, s.db)
+		if err != nil {
+			return nil, 0, err
+		}
+		if !slices.ContainsFunc(market, func(r rewards.Reward) bool { return r.ID == in.RewardID && r.Minutes != nil }) {
+			return nil, 0, errors.New("choose a time reward from look_around or 0")
+		}
+	}
+	return []draft{{kind: Restrictor, content: in.RestrictorInput}}, in.Replaces, nil
 }
 
 type rewardsInput struct {

@@ -210,8 +210,8 @@ func Hand(ctx context.Context, tx *sql.Tx, origin Origin, rewardID *int64, in In
 		amount = *in.Minutes
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO stock (reward_id, type, amount) VALUES (?, ?, ?)
-		ON CONFLICT DO UPDATE SET amount = amount + excluded.amount`, *rewardID, kind, amount); err != nil {
+		INSERT INTO stock (reward_id, type, amount) SELECT ?, ?, ? WHERE NOT EXISTS (SELECT 1 FROM restrictors WHERE reward_id=?)
+		ON CONFLICT DO UPDATE SET amount = amount + excluded.amount`, *rewardID, kind, amount, *rewardID); err != nil {
 		return p, fmt.Errorf("add to what is left: %w", err)
 	}
 	return p, nil
@@ -223,7 +223,7 @@ func (s *Service) Adjust(ctx context.Context, id, left int64) error {
 		return ErrLeft
 	}
 	res, err := s.db.ExecContext(ctx, `
-		INSERT INTO stock (reward_id, type, amount) SELECT id, type, ? FROM rewards WHERE id = ?
+		INSERT INTO stock (reward_id, type, amount) SELECT id, type, ? FROM rewards WHERE id = ? AND NOT EXISTS (SELECT 1 FROM restrictors WHERE reward_id=rewards.id)
 		ON CONFLICT DO UPDATE SET amount = excluded.amount`, left, id)
 	if err != nil {
 		return fmt.Errorf("set what is left: %w", err)

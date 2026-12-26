@@ -2,6 +2,8 @@
   import { game, type Reward } from '../game.svelte.js';
   import { formatDuration, parseDuration } from '../lib/duration.js';
   import IconButton from '../ui/IconButton.svelte';
+  import Icon from '../ui/Icon.svelte';
+  import { access, clock } from './access.svelte.js';
 
   /** `arriving` is how much was just bought and is still flying here. */
   let { reward, arriving = 0 }: { reward: Reward; arriving?: number } = $props();
@@ -9,6 +11,7 @@
   const MOST = 1_000_000;
 
   const timed = $derived(reward.minutes !== null);
+  const rule = $derived(access.rules.find((r) => r.rewardId === reward.id));
   const left = $derived(Math.max(reward.left - arriving, 0));
   const show = (amount: number): string => (timed ? formatDuration(amount) : String(amount));
 
@@ -44,6 +47,12 @@
   };
 </script>
 
+{#if rule}
+  <div class={['left well metered', { empty: !rule.leftMs && !access.emergency }]} data-left={reward.id} title={rule.name}>
+    <Icon name={access.emergency ? 'rescue' : rule.leftMs ? 'shield' : 'lock'} size={13} />
+    {clock(rule.leftMs)}
+  </div>
+{:else}
 <div class={['left well', { none: left === 0 }]} role="group" aria-label="{reward.title} left" data-left={reward.id}>
   <IconButton icon="less" label={timed ? '5 minutes less' : 'One less'} disabled={reward.left === 0} onclick={() => step(-1)} />
   {#if editing}
@@ -69,8 +78,11 @@
   {/if}
   <IconButton icon="add" label={timed ? '5 minutes more' : 'One more'} onclick={() => step(1)} />
 </div>
+{/if}
 
 <style>
+  .left.metered { justify-content: center; gap: 8px; font-size: 13.5px; font-variant-numeric: tabular-nums; font-weight: 600; }
+  .left.empty { color: var(--text-soft); }
   .left {
     display: flex;
     align-items: center;

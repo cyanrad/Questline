@@ -9,6 +9,8 @@
   import { pay, sparks, toss } from './flights.js';
   import GrandPurchase from './GrandPurchase.svelte';
   import History from './History.svelte';
+  import Restrictors from './Restrictors.svelte';
+  import { access } from './access.svelte.js';
   import { lockedFor } from './lock.js';
   import PictureDialog from './PictureDialog.svelte';
   import RewardCard from './RewardCard.svelte';
@@ -44,6 +46,7 @@
       const strip = () => market?.querySelector(`[data-left="${reward.id}"]`);
       try {
         const purchase = await game.buy(reward);
+        void access.refresh();
         arriving = { id: reward.id, amount: purchase.minutes ?? 1 };
         await pay(reward.currency, reward.price, socket);
         sparks(socket.getBoundingClientRect(), color);
@@ -68,6 +71,7 @@
   }
 </script>
 
+<Restrictors />
 <main bind:this={market} onpointermove={(e) => effects?.move(e)} onpointerleave={() => effects?.release()}>
   {#each shelves as shelf (shelf.kind)}
     <section aria-label={shelf.name === 'coin' ? 'Coin rewards' : 'Gem rewards'}>

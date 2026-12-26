@@ -33,6 +33,7 @@ var skillList = []skill{
 	{name: string(Medal)},
 	{name: string(Theme)},
 	{name: "rewards"},
+	{name: "restrictor"},
 	{name: string(Class), shared: []string{"dungeon", "effects", "node", "item"}, examples: []string{"class"}},
 	{name: string(Item), shared: []string{"dungeon", "effects"}, examples: []string{"item"}},
 	{name: string(Node), shared: []string{"dungeon", "effects"}, examples: []string{"node"}},

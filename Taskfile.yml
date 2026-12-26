@@ -87,6 +87,7 @@ tasks:
       - go test ./...
       - npm --prefix frontend run check
       - npm --prefix frontend test
+      - node --test browser/sites.test.mjs browser/guard.test.mjs
 
   install:frontend:
     internal: true

@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Questline Restrictors",
+  "version": "1.0.0",
+  "description": "Pause restricted sites until you buy time in Questline.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA3U4g08bWcReY+febicniig2RpvjMwHCSP9XDHTas5s0E09wBTgUO4QgZ5HGb1hyfR+G9fxJ7F74RMWa+W8u6jFqEhzHpqppH+V52ZKGFZgriw2pILjLzqOKMbpaPvWcWKAA8avvsLv1/jFwRwS6tNoQ3YL3m3mANupbGeJ1tMS/3C6BItzgEMm8mmTYTys2LPExphXvFeRFC6Dm9qQ3kgDD9yrkQ4GIAkKHRPjhhibXScZKKvvAjwQQvnIhSF5wRhj3I6DdTGm16//2jAIn1a3s6vBaYdBgMXDW2EkB6OrYyYke8ZVJ0ikFXYxz7MiwqBAXLh4qHg0aUj1trEMn6rQIDAQAB",
+  "permissions": ["tabs", "storage", "alarms", "declarativeNetRequest"],
+  "host_permissions": ["http://127.0.0.1:39481/*"],
+  "background": { "service_worker": "guard.mjs", "type": "module" }
+}

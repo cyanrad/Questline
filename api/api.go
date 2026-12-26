@@ -115,6 +115,22 @@ func (s *Tags) Delete(ctx context.Context, id int64, moves []tags.Move) error {
 
 type Rewards struct{ core *core.Core }
 
+func (s *Rewards) Access(ctx context.Context, active []int64) (rewards.Policy, error) {
+	return s.core.Rewards.Access(ctx, active)
+}
+
+func (s *Rewards) Emergency(ctx context.Context) error {
+	return s.core.Rewards.Emergency(ctx)
+}
+
+func (s *Rewards) Attach(ctx context.Context, id, rewardID int64) error {
+	return s.core.Rewards.Attach(ctx, id, rewardID)
+}
+
+func (s *Rewards) RemoveRestrictor(ctx context.Context, id int64) error {
+	return s.core.Rewards.RemoveRestrictor(ctx, id)
+}
+
 func (s *Rewards) List(ctx context.Context) ([]rewards.Reward, error) {
 	return s.core.Rewards.List(ctx)
 }

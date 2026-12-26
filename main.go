@@ -25,6 +25,13 @@ var trayIcon []byte
 const hiddenFlag = "--hidden"
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--restrictors" {
+		if err := runRestrictors(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		platform.ShowFatal(appName, err.Error())
 		os.Exit(1)
@@ -69,6 +76,7 @@ func run() error {
 		Services: []application.Service{
 			application.NewService(client.NewConnection(server, openBrowser(func(url string) error { return app.Browser.OpenURL(url) }))),
 			application.NewService(saves),
+			application.NewService(&LocalRules{}),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
 			UniqueID:               instanceID,

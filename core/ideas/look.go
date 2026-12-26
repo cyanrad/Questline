@@ -115,6 +115,7 @@ func (s *Service) lookAround(ctx context.Context, _ json.RawMessage) agent.Resul
 		title := fmt.Sprintf("%s: %d %ss", r.Title, r.Price, r.Currency)
 		if r.Minutes != nil {
 			title += fmt.Sprintf(" for %d minutes", *r.Minutes)
+			title += fmt.Sprintf(" (rewardId %d)", r.ID)
 		}
 		notes.Rewards = append(notes.Rewards, title)
 	}

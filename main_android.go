@@ -33,7 +33,7 @@ func main() {
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: server.Middleware},
+		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: client.NewGuard(server, folder).Middleware},
 		Services:    []application.Service{application.NewService(connection)},
 	})
 	if broken != nil {

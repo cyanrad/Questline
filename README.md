@@ -27,6 +27,11 @@ It needs Claude Code or Codex, installed and logged in, or an API key for one of
 It gets to see skill names, recent task and project titles, rewards, balances and what is in the house.
 Conversations and attached pictures stay in the data folder.
 
+## Restrictors
+
+Install the updated server first. The [setup guide](docs/restrictors.md) covers Windows, Chromium browsers and Android.
+In Rewards, open the shield to enable this device, link time rewards and start a ten-minute emergency break.
+
 ## Data
 
 Everything lives in `%APPDATA%\Questline\questline.db`, and pictures attached to messages next to it in `attachments`.

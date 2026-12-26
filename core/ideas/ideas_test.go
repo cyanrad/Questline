@@ -320,6 +320,34 @@ func TestWhatIsRefused(t *testing.T) {
 	}
 }
 
+func TestRestrictorApproval(t *testing.T) {
+	f := setup(t)
+	ctx := t.Context()
+	for _, input := range []string{
+		`{"name":"System","windows":["explorer.exe"]}`,
+		`{"name":"Bad","sites":["*.com"]}`,
+		`{"name":"Bad","windows":["game.exe /run"]}`,
+		`{"name":"Bad","android":["com.android.settings"]}`,
+		`{"name":"Bad","sites":["youtube.com"],"rewardId":99}`,
+	} {
+		if !f.use("suggest_restrictor", input).Failed {
+			t.Fatal(input)
+		}
+	}
+	f.must("suggest_restrictor", `{"name":"YouTube","sites":["YouTube.com","youtu.be"],"windows":[],"android":["com.google.android.youtube"],"rewardId":0,"replaces":0}`)
+	if p, err := f.rewards.Access(ctx, nil); err != nil || len(p.Rules) != 0 {
+		t.Fatalf("unapproved %+v %v", p, err)
+	}
+	list, err := f.Approve(ctx, f.made[0])
+	if err != nil || len(list) != 1 || list[0].Restrictor == nil || list[0].Name != "YouTube" {
+		t.Fatalf("idea %+v %v", list, err)
+	}
+	p, err := f.rewards.Access(ctx, nil)
+	if err != nil || len(p.Rules) != 1 || p.Rules[0].Sites[0] != "youtube.com" || p.Rules[0].RewardID != 0 {
+		t.Fatalf("approved %+v %v", p, err)
+	}
+}
+
 func TestRewards(t *testing.T) {
 	t.Parallel()
 	f := setup(t)

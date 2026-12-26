@@ -252,6 +252,16 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> page.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
         }
 
+        @JavascriptInterface
+        public void restrictors() {
+            runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        }
+
+        @JavascriptInterface
+        public boolean restricting() {
+            return RestrictorService.enabled;
+        }
+
         /** Installs the newer version that was downloaded. */
         @JavascriptInterface
         public void install() {
