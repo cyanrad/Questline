@@ -22,7 +22,7 @@ Turn that off from the tray menu.
 
 ## The robot
 
-A small robot left of the first room makes new furniture, rooms, medals, themes and rewards when it is asked to.
+A small robot on a page of his own makes new furniture, rooms, medals, themes and rewards when it is asked to.
 It needs Claude Code or Codex, installed and logged in, or an API key for one of them.
 It gets to see skill names, recent task and project titles, rewards, balances and what is in the house.
 Conversations and attached pictures stay in the data folder.

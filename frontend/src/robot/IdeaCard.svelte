@@ -66,7 +66,7 @@
           <span class="kept" title="Approved"><Icon name="check" size={14} /></span>
         {:else}
           {#if viewable}
-            <IconButton icon="eye" label={idea.theme ? 'Try it on' : idea.room ? 'Step inside' : 'See it in the room'} onclick={() => onlook(idea)} />
+            <IconButton icon="eye" label={idea.theme ? 'Try it on' : idea.room ? 'Step inside' : 'See it in the room'} lit={!!idea.theme && game.trying === idea.theme.key} onclick={() => onlook(idea)} />
           {/if}
           <IconButton icon="check" label={YES[idea.kind]} tone="var(--status-done)" disabled={deciding} onclick={() => decide(game.approve)} />
           <IconButton icon="close" label="No, thanks" tone="var(--danger)" disabled={deciding} onclick={() => decide(game.dismiss)} />

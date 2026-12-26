@@ -15,8 +15,6 @@ class Robot {
   choice = $state.raw<Choice | null>(null);
   /** Whether the user is with it right now. */
   visited = $state(false);
-  /** Whether it finished something that nobody has seen. */
-  waiting = $state(false);
   /** What is being written. It stays when the user looks at something else in between. */
   draft = $state('');
   images = $state.raw<string[]>([]);
@@ -27,8 +25,7 @@ class Robot {
       if (data.endedAt !== null) {
         if (this.busy === data.chatId) this.busy = 0;
         if (!this.visited) {
-          this.waiting = true;
-          if (game.page !== 'home') game.fresh.add('home');
+          game.fresh.add('robot');
         }
       }
       if (data.chatId !== this.id) return;

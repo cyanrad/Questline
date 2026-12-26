@@ -6,6 +6,7 @@
   import { attend, matchBars } from './shell/phone.js';
   import { preload } from './home/art.js';
   import { paintForRobot } from './robot/paint.js';
+  import Robot from './robot/Robot.svelte';
   import { robot } from './robot/robot.svelte.js';
   import { hangUp } from './themes/custom.js';
   import Home from './home/Home.svelte';
@@ -31,6 +32,7 @@
     ['l', 'skills'],
     ['r', 'rewards'],
     ['h', 'home'],
+    ['o', 'robot'],
     ['g', 'dungeon'],
   ];
 
@@ -103,6 +105,8 @@
       <Rewards />
     {:else if game.page === 'home'}
       <Home />
+    {:else if game.page === 'robot'}
+      <Robot />
     {:else if game.openProject}
       {#key game.openProject.id}<ProjectBoard project={game.openProject} />{/key}
     {:else}

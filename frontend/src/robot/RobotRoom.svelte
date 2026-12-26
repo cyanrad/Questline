@@ -12,16 +12,12 @@
   import Face from './Face.svelte';
   import { robot } from './robot.svelte.js';
 
-  // Where the robot lives, left of the first room.
   let {
     pointer,
-    below,
     onlook,
   }: {
     /** Where the visitor points, from -1 to 1 both ways. */
     pointer: { x: number; y: number };
-    /** How much of the bottom is covered, in pixels. */
-    below: number;
     onlook: (idea: Idea) => void;
   } = $props();
 
@@ -43,7 +39,6 @@
 
   onMount(() => {
     robot.visited = true;
-    robot.waiting = false;
     attempt(() => robot.load());
     return () => (robot.visited = false);
   });
@@ -74,9 +69,7 @@
   }
 </script>
 
-<!-- The wheel reads here, and doesn't walk on. -->
-<!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="room limelight" style:--below="{below}px" style:--wall="url({urlOf('workshop-wall')})" onwheel={(e) => e.stopPropagation()}>
+<div class="room limelight" style:--wall="url({urlOf('workshop-wall')})">
   {#if robot.messages.length}
     <div
       class="feed"
@@ -147,7 +140,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding-bottom: calc(var(--below) + 26px);
+    padding-bottom: 24px;
     background: radial-gradient(ellipse at 50% 34%, #1d1622c4, #0f0b13f5 82%), var(--wall) center / cover;
     user-select: text;
   }
@@ -286,11 +279,6 @@
   }
 
   @media (hover: none) {
-    /* To the side it walks on. */
-    .feed {
-      touch-action: pan-y;
-    }
-
     li > button {
       padding: 11px 9px;
     }
@@ -302,7 +290,7 @@
 
   @media (max-width: 640px) {
     .room {
-      padding-bottom: calc(var(--below) + 20px);
+      padding-bottom: 12px;
     }
 
     .talk {

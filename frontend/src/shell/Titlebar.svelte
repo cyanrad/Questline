@@ -16,6 +16,7 @@
     { page: 'skills', label: 'Skills (Ctrl+L)' },
     { page: 'rewards', label: 'Rewards (Ctrl+R)' },
     { page: 'home', label: 'Home (Ctrl+H)' },
+    { page: 'robot', label: 'Robot (Ctrl+O)' },
     // It needs a mouse and a keyboard.
     ...(touch ? [] : [{ page: 'dungeon' as const, label: 'Dungeon (Ctrl+G)' }]),
   ];

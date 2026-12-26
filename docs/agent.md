@@ -1,6 +1,6 @@
 # The robot
 
-It lives left of the first room in the Home, and makes furniture, rooms, medals, themes and rewards on request.
+It lives on a page of its own, and makes furniture, rooms, medals, themes and rewards on request.
 Everything it makes is an idea until the user approves it.
 
 ## How it works

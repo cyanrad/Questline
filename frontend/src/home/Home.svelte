@@ -1,7 +1,6 @@
 <script module lang="ts">
   // Coming back finds the visitor where they left. The first visit starts in the first room.
   let lastRoom = 0;
-  const ROBOT = -1;
 </script>
 
 <script lang="ts">
@@ -9,15 +8,12 @@
   import { cubicInOut, cubicOut } from 'svelte/easing';
   import { Tween, prefersReducedMotion } from 'svelte/motion';
   import type { Furniture, Medal, PursuitKind, Room, State, Theme } from '../../bindings/questline/core/home/models.js';
-  import type { Idea } from '../../bindings/questline/core/ideas/models.js';
   import type { Offer } from '../../bindings/questline/core/offers/models.js';
   import { SLIP, touch } from '../lib/phone.js';
   import { UnlockKind, game, type Mastery, type Prize, type Vertical } from '../game.svelte.js';
   import RewardIcon from '../rewards/RewardIcon.svelte';
   import { pay, sparks, toss } from '../rewards/flights.js';
   import Face from '../robot/Face.svelte';
-  import { robot } from '../robot/robot.svelte.js';
-  import RobotRoom from '../robot/RobotRoom.svelte';
   import { dress } from '../themes/dress.js';
   import Currency from '../ui/Currency.svelte';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
@@ -69,8 +65,6 @@
   let shownMastery = $state.raw(game.mastery);
   let shownChest = $state.raw(game.chest);
   let won = $state.raw<{ prize: Prize; land: (from: DOMRect) => void } | null>(null);
-  /** The idea that is being tried: a piece standing in its room, a room to look around in, or a theme to wear. */
-  let looking = $state<number | null>(null);
   /** The room whose lights are being switched on for the first time. */
   let opening = $state<string | null>(null);
   let view = $state<ReturnType<typeof RoomView>>();
@@ -84,16 +78,18 @@
 
   onMount(() => {
     const timer = setInterval(() => (light = now()), 60_000);
+    if (tried) index = tried.room ? rooms.length - 1 : Math.max(rooms.findIndex((r) => r.key === tried.furniture?.room), 0);
     return () => {
       clearInterval(timer);
       label.current = null;
+      game.looking = null;
     };
   });
 
-  const tried = $derived(game.ideas.find((i) => i.id === looking && !i.decided) ?? null);
+  /** The idea of the robot that is being tried: a piece standing in its room, or a room to look around in. */
+  const tried = $derived(game.ideas.find((i) => i.id === game.looking && !i.decided) ?? null);
   // A room that is only imagined is at the end of the house.
   const rooms = $derived([...(shown.rooms ?? []), ...(tried?.room ? [tried.room] : [])]);
-  /** Left of the first room lives the robot, where there is no room to speak of. */
   const room = $derived<Room | undefined>(rooms[index]);
   const standing = $derived.by(() => {
     if (!room) return [];
@@ -105,16 +101,9 @@
   $effect(() => {
     for (const next of [rooms[index - 1], rooms[index + 1]]) if (next) preload(next.key, shown.furniture ?? []);
   });
-  // Trying on a theme ends with the visit.
-  $effect(() => {
-    const key = tried?.theme?.key;
-    if (!key) return;
-    game.trying = key;
-    return () => (game.trying = null);
-  });
   // An imagined room is gone once it is turned down.
   $effect(() => {
-    if (index >= rooms.length) walkTo(ROBOT);
+    if (index >= rooms.length) walkTo(rooms.length - 1);
   });
 
   const stageWidth = $derived(Math.max(width, height * NARROWEST));
@@ -122,11 +111,11 @@
   const push = new Tween(0, { easing: cubicOut });
   const reach = $derived(room ? (stageWidth - width) / 2 : 0);
   /** The room moves up a little for a shelf, so that what stands in it stays in sight. */
-  const lift = $derived(shelf || (tried && index !== ROBOT) ? Math.max(dock - 60, 0) * 0.72 : 0);
+  const lift = $derived(shelf || tried ? Math.max(dock - 60, 0) * 0.72 : 0);
 
   function go(to: number): void {
-    if (busy || to === index || to < ROBOT || to >= rooms.length) return;
-    if (!tried?.theme) looking = null;
+    if (busy || to === index || to < 0 || to >= rooms.length) return;
+    game.looking = null;
     walkTo(to);
   }
 
@@ -134,23 +123,9 @@
     way = Math.sign(to - index);
     index = to;
     void push.set(0, { duration: prefersReducedMotion.current ? 0 : 620, easing: cubicInOut });
-    // Neither the robot nor a room that doesn't exist yet is a place to start from.
-    lastRoom = to >= 0 && to < (shown.rooms ?? []).length ? to : lastRoom;
+    // A room that doesn't exist yet is no place to start from.
+    if (to < (shown.rooms ?? []).length) lastRoom = to;
     label.current = null;
-    if (to === ROBOT) shelf = null;
-  }
-
-  /** Shows an idea where it would be. */
-  function look(idea: Idea): void {
-    if (busy) return;
-    shelf = null;
-    if (idea.theme) {
-      const box = main.getBoundingClientRect();
-      void dress({ x: box.width / 2, y: box.height / 2 }, () => (looking = looking === idea.id ? null : idea.id));
-      return;
-    }
-    looking = idea.id;
-    walkTo(idea.room ? (shown.rooms ?? []).length : rooms.findIndex((r) => r.key === idea.furniture?.room));
   }
 
   /** Takes a decision on what is being tried. The robot hears about it. */
@@ -158,8 +133,8 @@
     const idea = tried!;
     void game.attempt(() => (yes ? game.approve(idea.id) : game.dismiss(idea.id))).then(() => {
       if (game.error) return;
-      looking = null;
-      if (!yes) walkTo(ROBOT);
+      game.looking = null;
+      if (!yes) game.go('robot');
     });
   }
 
@@ -168,9 +143,7 @@
       shelf = null;
       return;
     }
-    looking = null;
-    // Shelves belong to the rooms. The robot has none.
-    if (index === ROBOT) walkTo(0);
+    game.looking = null;
     shelf = s;
   }
 
@@ -233,7 +206,7 @@
     if (!moving) return;
     const next = index - Math.sign(beyond);
     // A flick against the wall is as good as a long pull.
-    if (e.type === 'pointerup' && beyond && Math.abs(beyond) + Math.abs(speed) * 130 > 90 && next >= ROBOT && next < rooms.length) {
+    if (e.type === 'pointerup' && beyond && Math.abs(beyond) + Math.abs(speed) * 130 > 90 && next >= 0 && next < rooms.length) {
       go(next);
       return;
     }
@@ -451,18 +424,14 @@
             </div>
           {/if}
         </div>
-        {:else}
-          <div class="visit robot" style:translate="{push.current}px" in:walk={{ from: way }} out:walk={{ from: -way }}>
-            <RobotRoom {pointer} below={dock} onlook={look} />
-          </div>
         {/if}
       {/key}
     {/if}
     <i class={['foot', { raised: lift }]}></i>
   </div>
 
-  {#if index >= 0}
-    <span class="way left"><IconButton icon="left" label={rooms[index - 1]?.name ?? 'Robot'} onclick={() => go(index - 1)} /></span>
+  {#if index > 0}
+    <span class="way left"><IconButton icon="left" label={rooms[index - 1].name} onclick={() => go(index - 1)} /></span>
   {/if}
   {#if index < rooms.length - 1}
     <span class="way right"><IconButton icon="right" label={rooms[index + 1].name} onclick={() => go(index + 1)} /></span>
@@ -471,9 +440,9 @@
   <div class={['dock', { busy }]} bind:clientHeight={dock}>
     {#if tried}
       <div class="trial">
-        {#if index !== ROBOT}<button type="button" class="back" title="Back to the robot" aria-label="Back to the robot" onclick={() => go(ROBOT)}><Face size={19} /></button>{/if}
+        <button type="button" class="back" title="Back to the robot" aria-label="Back to the robot" onclick={() => game.go('robot')}><Face size={19} /></button>
         <b>{tried.name}</b>
-        <span class="cost"><Currency kind="pearl" size={12} />{(tried.furniture ?? tried.room ?? tried.theme)?.price}</span>
+        <span class="cost"><Currency kind="pearl" size={12} />{(tried.furniture ?? tried.room)?.price}</span>
         <IconButton icon="check" label="Yes" tone="var(--status-done)" onclick={() => decide(true)} />
         <IconButton icon="close" label="No, thanks" tone="var(--danger)" onclick={() => decide(false)} />
       </div>
@@ -505,14 +474,6 @@
       {/each}
       <!-- The front of the house: a window for each room, lit where somebody lives. -->
       <span class="windows">
-        <button
-          type="button"
-          class={['robot-door', { here: index === ROBOT, waiting: robot.waiting }]}
-          aria-label="Robot"
-          aria-current={index === ROBOT ? 'location' : undefined}
-          onclick={() => go(ROBOT)}
-          {@attach label.on(() => ({ text: 'Robot', note: robot.busy ? 'working' : robot.waiting ? 'done' : undefined }))}
-        ><Face size={16} busy={robot.busy !== 0} /></button>
         {#each rooms as r, i (r.key)}
           <button
             type="button"
@@ -575,11 +536,6 @@
     position: absolute;
     top: 0;
     bottom: 0;
-  }
-
-  .visit.robot {
-    left: 0;
-    right: 0;
   }
 
   /* Hides the front edge of the floor when the room moves up. */
@@ -738,45 +694,6 @@
     box-shadow: 0 0 6px #e2ac5c80;
   }
 
-  .windows .robot-door::before {
-    display: none;
-  }
-
-  .robot-door {
-    --shell: var(--groove);
-    --eyes: var(--text-faint);
-    --lamp: var(--groove);
-    position: relative;
-    margin-right: 5px;
-    transition: transform var(--quick);
-  }
-
-  .robot-door:is(:hover, :focus-visible, .here, .waiting) {
-    --shell: var(--text-soft);
-    --eyes: #8fe3dc;
-    --lamp: #e2ac5c;
-  }
-
-  .robot-door:hover {
-    transform: translateY(-1px);
-  }
-
-  .robot-door.here {
-    --shell: var(--text);
-  }
-
-  .robot-door.waiting::after {
-    content: '';
-    position: absolute;
-    top: 2px;
-    right: 4px;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--ember);
-    box-shadow: 0 0 6px var(--ember);
-  }
-
   .trial {
     display: flex;
     align-items: center;
@@ -905,11 +822,6 @@
     .windows button {
       flex: none;
       padding: 14px 3px;
-    }
-
-    .windows .robot-door {
-      margin-right: 1px;
-      padding: 9px 5px;
     }
 
     .label {
