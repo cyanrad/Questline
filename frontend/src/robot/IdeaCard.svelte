@@ -5,22 +5,38 @@
   import { now } from '../home/daylight.js';
   import Swatch from '../home/Swatch.svelte';
   import { formatDuration } from '../lib/duration.js';
+  import ConfirmButton from '../ui/ConfirmButton.svelte';
   import RewardIcon from '../rewards/RewardIcon.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
+
+  import { aboutOf, type MadeContent } from './about.js';
 
   // Something the robot made. Until the user says yes, its edge is only sketched.
   let { idea, onlook }: { idea: Idea; onlook: (idea: Idea) => void } = $props();
 
   const thing = $derived(idea.furniture ?? idea.medal ?? idea.room ?? idea.theme);
   const needs = $derived((idea.furniture ?? idea.medal)?.needs);
-  const price = $derived(idea.reward?.price ?? idea.mastery?.pearls ?? thing?.price ?? 0);
+  /** What is for the dungeon is found there. Only classes have a price. */
+  const made = $derived(idea.dungeon && aboutOf(idea.kind, idea.dungeon.content as unknown as MadeContent));
+  const price = $derived(idea.reward?.price ?? idea.mastery?.pearls ?? thing?.price ?? (idea.kind === 'class' ? game.home?.classes?.wizard?.price : 0) ?? 0);
   const currency = $derived((idea.reward?.currency || 'pearl') as 'coin' | 'gem' | 'pearl');
-  const viewable = $derived(idea.furniture || idea.room || idea.theme);
+  const viewable = $derived(idea.furniture || idea.room || idea.theme || (idea.dungeon && idea.kind !== 'resource'));
+  /** What would come along with it. */
+  const along = $derived(idea.decided ? [] : (idea.dungeon?.needs ?? []).flatMap((key) => {
+    const versions = game.ideas.filter((i) => i.dungeon?.key === key);
+    return versions.some((i) => i.approved) ? [] : versions.filter((i) => !i.decided).slice(-1).map((i) => i.name);
+  }));
+  /** Whether a newer version of it was approved since. */
+  const old = $derived(!!idea.dungeon && game.ideas.some((i) => i.id > idea.id && i.approved && i.dungeon?.key === idea.dungeon!.key));
+
+  const card = (one: Idea) => (node: HTMLImageElement): void => {
+    void import('./dungeon.js').then(({ cardOf }) => cardOf(one)).then((url) => (node.src = url), () => {});
+  };
   const YES = {
     furniture: 'Put it in the shop', room: 'Add it to the house', medal: 'Put it in the book', theme: 'Put it in the shop',
-    reward: 'Put it on the market, locked for 7 days', mastery: 'Keep it, locked for 7 days',
+    reward: 'Put it on the market, locked for 7 days', mastery: 'Keep it, locked for 7 days', class: 'Let it into the dungeon', node: 'Add it to the skill tree', world: 'Open the way there',
   } as Record<string, string>;
   let deciding = $state(false);
 
@@ -34,8 +50,14 @@
 {#if idea.decided && !idea.approved}
   <p class="gone"><Icon name="close" size={11} />{idea.name}</p>
 {:else}
-  <article class={[idea.kind, { approved: idea.approved }]}>
-    {#if idea.furniture}
+  <article class={[idea.kind, { dungeon: idea.dungeon, approved: idea.approved }]}>
+    {#if idea.dungeon}
+      {#if viewable}
+        <button type="button" class="view" aria-label="Try it out" onclick={() => onlook(idea)}><img alt="" draggable="false" {@attach card(idea)} /></button>
+      {:else}
+        <span class="view"><img alt="" draggable="false" {@attach card(idea)} /></span>
+      {/if}
+    {:else if idea.furniture}
       <button type="button" class="view" aria-label="See it in the room" onclick={() => onlook(idea)}><img alt="" draggable="false" {@attach depict(idea.furniture.art)} /></button>
     {:else if idea.medal}
       <span class="view"><img alt="" draggable="false" {@attach depict(`medal-${idea.medal.key}`)} /></span>
@@ -57,18 +79,26 @@
     <div class="about">
       <b>{idea.name}</b>
       {#if idea.medal}<span class="story">{idea.medal.story}</span>{/if}
+      {#if made}
+        {#if made.what}<small>{made.what}</small>{/if}
+        {#each made.lines as line (line)}<span class="story">{line}</span>{/each}
+        {#if along.length}<small>Comes with {along.join(', ')}</small>{/if}
+      {/if}
       {#if needs}<small>{needs.text}</small>{/if}
       {#if idea.reward?.minutes}<small>{formatDuration(idea.reward.minutes)}</small>{/if}
       {#if idea.mastery}<small>{idea.mastery.skill} level {idea.mastery.level}</small>{/if}
       <span class="foot">
-        <span class="price" style:color="var(--{currency})"><Currency kind={currency} size={12} />{price}</span>
-        {#if idea.approved}
+        <span class="price" style:color="var(--{currency})">{#if price}<Currency kind={currency} size={12} />{price}{/if}</span>
+        {#if idea.approved && idea.dungeon && !old}
+          <ConfirmButton icon="trash" openIcon="trashOpen" label="Take it out again" disabled={deciding} confirm={() => decide(game.withdraw)} />
+          <span class="kept" title="In the dungeon"><Icon name="check" size={14} /></span>
+        {:else if idea.approved}
           <span class="kept" title="Approved"><Icon name="check" size={14} /></span>
         {:else}
           {#if viewable}
-            <IconButton icon="eye" label={idea.theme ? 'Try it on' : idea.room ? 'Step inside' : 'See it in the room'} lit={!!idea.theme && game.trying === idea.theme.key} onclick={() => onlook(idea)} />
+            <IconButton icon="eye" label={idea.theme ? 'Try it on' : idea.room ? 'Step inside' : idea.dungeon ? 'Try it out' : 'See it in the room'} lit={!!idea.theme && game.trying === idea.theme.key} onclick={() => onlook(idea)} />
           {/if}
-          <IconButton icon="check" label={YES[idea.kind]} tone="var(--status-done)" disabled={deciding} onclick={() => decide(game.approve)} />
+          <IconButton icon="check" label={YES[idea.kind] ?? 'Put it in the dungeon'} tone="var(--status-done)" disabled={deciding} onclick={() => decide(game.approve)} />
           <IconButton icon="close" label="No, thanks" tone="var(--danger)" disabled={deciding} onclick={() => decide(game.dismiss)} />
         {/if}
       </span>
@@ -112,6 +142,31 @@
 
   .medal .view {
     background: radial-gradient(circle at 50% 42%, #4a3a52, #2a1e31);
+  }
+
+  .dungeon .view {
+    width: min(250px, 40vw);
+    min-height: 150px;
+    background: #0b0b0d;
+  }
+
+  .dungeon img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+
+  .world img {
+    object-fit: contain;
+  }
+
+  /* Nothing but its words until it is painted. */
+  .dungeon img:not([src]) {
+    opacity: 0;
+  }
+
+  .dungeon .about {
+    max-width: 290px;
   }
 
   .furniture img,

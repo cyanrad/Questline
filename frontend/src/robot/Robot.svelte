@@ -5,7 +5,8 @@
   import { dress } from '../themes/dress.js';
   import RobotRoom from './RobotRoom.svelte';
 
-  // The page of the robot. What it makes for the house is looked at in the house, and a theme is tried on right here.
+  // The page of the robot. What it makes for the house is looked at in the house, what is for the dungeon
+  // is played there, and a theme is tried on right here.
   let pointer = $state({ x: 0, y: 0 });
   let main: HTMLElement;
 
@@ -16,6 +17,7 @@
   onDestroy(() => (game.trying = null));
 
   function look(idea: Idea): void {
+    if (idea.dungeon) return void game.attempt(async () => (await import('./dungeon.js')).play(idea));
     if (!idea.theme) {
       game.looking = idea.id;
       game.go('home');

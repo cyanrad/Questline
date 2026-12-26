@@ -93,7 +93,7 @@
 
 <dialog bind:this={dialog} aria-label="Choose class" closedby="any" onclose={() => (open = false)}>
   {#if open}
-    <div class={['cells', { stacked }]} bind:clientWidth={width} bind:clientHeight={height} style:--leans="{stacked ? 0 : LEANS}px" style:grid-template={stacked ? `${shares} / 100%` : `100% / ${shares}`}>
+    <div class={['cells', { stacked, several: CLASS_IDS.length > 2, many: CLASS_IDS.length > 3 }]} bind:clientWidth={width} bind:clientHeight={height} style:--leans="{stacked ? 0 : LEANS}px" style:grid-template={stacked ? `${shares} / 100%` : `100% / ${shares}`}>
       {#each CLASS_IDS as id (id)}
         {const locked = $derived(!available(id))}
         {const { name } = CLASSES[id]}
@@ -134,7 +134,7 @@
             {#if error && locked}<p role="alert">{error}</p>{/if}
             <ul>
               {#each TREES[id].slice(1) as division (division)}
-                <li style:--tone="var({DIVISIONS[division].tone})"><Emblem {division} size={58} />{DIVISIONS[division].name}</li>
+                <li style:--tone="var({DIVISIONS[division].tone})"><Emblem {division} size={58} /><span>{DIVISIONS[division].name}</span></li>
               {/each}
             </ul>
           </div>
@@ -392,6 +392,24 @@
     gap: 5px;
     font-weight: 500;
     color: color-mix(in srgb, var(--tone) 72%, white);
+  }
+
+  /* Side by side there is only room for all of it in the one that is looked at. */
+  .several:not(.stacked) .cell:not(.lit) li span {
+    display: none;
+  }
+
+  .several:not(.stacked) .cell:not(.lit) ul {
+    gap: 4px;
+  }
+
+  .about h2 {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .many:not(.stacked) .cell:not(.lit) h2 {
+    font-size: 24px;
   }
 
   .close {

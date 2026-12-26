@@ -1,4 +1,4 @@
-import { CLASSES, type ClassId } from '../data/abilities.ts';
+import { CLASSES, CLASS_IDS, type ClassId } from '../data/abilities.ts';
 import { ITEMS, ITEM_IDS, STARTS, topOf, wearer, type ItemId, type Rarity, type Slot, type Worn } from '../data/items.ts';
 import { ENEMY, isBoss, type EnemyKind } from '../data/enemies.ts';
 import { NODES, ROOTS, TREES, beside, connected, type NodeId } from '../data/nodes.ts';
@@ -61,7 +61,7 @@ export function newHero(origin: string): Hero {
 export function readyHero(origin: string): Hero {
   const hero = newHero(origin);
   return {
-    ...hero, level: LEVELS.most, others: { wizard: { worn: { ...STARTS.wizard }, level: LEVELS.most, xp: 0, nodes: [] } }, orbs: { 1: 99, 2: 99, 3: 99, 4: 99 }, shortcut: true, king: true,
+    ...hero, level: LEVELS.most, others: Object.fromEntries(CLASS_IDS.filter((id) => id !== hero.class).map((id) => [id, { worn: { ...STARTS[id] }, level: LEVELS.most, xp: 0, nodes: [] }])), orbs: { 1: 99, 2: 99, 3: 99, 4: 99 }, shortcut: true, king: true,
     items: Object.fromEntries(ITEM_IDS.map((id) => [id, topOf(ITEMS[id])])),
   };
 }
@@ -215,14 +215,14 @@ export const beltOf = (hero: Hero): { what: Made; left: number } | null =>
 
 // What isn't there anymore
 
-const known = (hero: Hero): boolean =>
-  !!CLASSES[hero.class] && Object.values(hero.worn).every((id) => ITEMS[id]) && hero.nodes.every((id) => !isMade(id) || NODES[id]) && (!hero.belt || !!CONSUMABLES[hero.belt]);
-/** Whether everything that this hero uses exists here. */
-export const isWhole = known;
+/** What this hero uses, but doesn't exist here. */
+export const lacks = (hero: Hero): string[] => [
+  ...(CLASSES[hero.class] ? [] : [hero.class]), ...Object.values(hero.worn).filter((id) => !ITEMS[id]), ...hero.nodes.filter((id) => isMade(id) && !NODES[id]), ...(hero.belt && !CONSUMABLES[hero.belt] ? [hero.belt] : []),
+];
 
 /** Lets a hero go on without what was taken out of the game again. Points that were spent on it come back. */
 export function settle(hero: Hero): boolean {
-  if (known(hero)) return false;
+  if (!lacks(hero).length) return false;
   if (!CLASSES[hero.class]) turnInto(hero, 'warrior');
   for (const slot of Object.keys(hero.worn) as Slot[]) if (!ITEMS[hero.worn[slot]]) hero.worn[slot] = STARTS[hero.class][slot];
   hero.nodes = connected(hero.nodes.filter((id) => !isMade(id) || NODES[id]));

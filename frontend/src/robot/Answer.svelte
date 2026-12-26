@@ -12,6 +12,7 @@
   const DOING: Record<string, string> = {
     look_around: 'Looking around', make_furniture: 'Building furniture', make_room: 'Building a room', make_medal: 'Striking a medal',
     make_theme: 'Mixing colors', suggest_rewards: 'Thinking of rewards', suggest_mastery: 'Thinking of rewards',
+    read_skill: 'Reading up on it', look_closer: 'Taking a closer look', make_for_dungeon: 'Building for the dungeon',
   };
 
   const parts = $derived(message.parts ?? []);

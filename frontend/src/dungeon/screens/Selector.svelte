@@ -1,3 +1,10 @@
+<script lang="ts" module>
+  import type { WorldId } from '../data/worlds.ts';
+
+  /** Where somebody went last, which is where they want to go again. */
+  let last: WorldId = 'village';
+</script>
+
 <script lang="ts">
   import { CROWN } from '../../bosses/art.js';
   import IconButton from '../../ui/IconButton.svelte';
@@ -5,12 +12,15 @@
   import Island from '../world/Island.svelte';
   import DotWord from './DotWord.svelte';
 
-  let { done, entering, onenter }: { /** The worlds that were finished. */ done: string[]; entering: boolean; onenter: (world: string) => void } = $props();
+  let { done, entering, onenter }: { /** The worlds that were finished. */ done: string[]; entering: boolean; onenter: (world: WorldId) => void } = $props();
 
-  let index = $state(0);
+  let index = $state(Math.max(0, WORLDS.findIndex((w) => w.id === last)));
   let near = $state(false);
   const world = $derived(WORLDS[index]);
-  const turn = (by: number): void => void (index = Math.min(WORLDS.length - 1, Math.max(0, index + by)));
+  const turn = (by: number): void => {
+    index = Math.min(WORLDS.length - 1, Math.max(0, index + by));
+    last = WORLDS[index].id;
+  };
 
   function onkeydown(e: KeyboardEvent): void {
     if (e.ctrlKey || e.altKey || e.metaKey || e.repeat || document.querySelector('dialog[open]')) return;
@@ -27,8 +37,8 @@
 
 <div class="selector">
   <div class="sky">
-    {#each WORLDS as { id }, i (id)}
-      <div class={['world', { off: i !== index }]} style:--from={i - index} aria-hidden={i !== index}><Island /></div>
+    {#each WORLDS as one, i (one.id)}
+      <div class={['world', { off: i !== index }]} style:--from={i - index} aria-hidden={i !== index}><Island world={one} /></div>
     {/each}
     {#if index > 0}<span class="left"><IconButton icon="back" label="Previous world" onclick={() => turn(-1)} /></span>{/if}
     {#if index < WORLDS.length - 1}<span class="right"><IconButton icon="next" label="Next world" onclick={() => turn(1)} /></span>{/if}

@@ -210,6 +210,7 @@ function ofTiers(at: string, slot: Slot, who: ClassId, from: number, tiers: Tier
 function ofLook(at: string, slot: Slot, { long, body, under, over }: LookData, say: Say): void {
   if (over.length < 3) say(`${at}: over has ${over.length} strokes. It needs at least 3 to look like anything`);
   if (slot === 'sword' ? long < 36 : long) say(`${at}: ${slot === 'sword' ? 'a sword is 36 to 58 long' : 'long is 0 for anything but a sword'}`);
+  if (slot === 'armor' && body && lightOf(body) < 0.38) say(`${at}: the body is so dark that nobody finds themselves in the dark. Keep dark colors for the hood and the details`);
   if (slot === 'armor' ? !body : body || under.length) say(`${at}: ${slot === 'armor' ? 'armor needs the color of its body' : 'only armor has a body and something under it'}`);
 }
 
@@ -310,6 +311,7 @@ function ofClass(c: Content['class'], say: Say): void {
   if (stamina < 18) say(`primary.combo: it costs ${round(stamina)} stamina in a second, and the warrior 35. From 18, or nobody ever has to stop`);
   for (const slot of ['defend', 'move', 'ranged', 'special'] as const) ofAbility(slot, c[slot], say);
   ofGlyph('primary.glyph', c.primary.glyph, say);
+  if (lightOf(c.light) < 0.7) say('light: it has to be pale, because it is what they see by');
   if (new Set(Object.values(c.levels)).size < 4) say('levels: each ability opens at another level');
   if (['defend', 'move', 'ranged', 'special'].filter((s) => c[s as 'move'].is === 'own').length < 2) say('at least two of the four abilities have to be its own, or it is just another warrior');
 
@@ -361,10 +363,14 @@ function ofAttack(at: string, a: AttackData, say: Say): void {
 
 function ofFigure(f: Content['enemy']['look'], say: Say): void {
   if (f.wears === 'drawn' && f.over.length < 4) say('look: when only your own drawing is on it, over needs at least 4 strokes, with eyes among them');
-  const n = Number.parseInt(f.color.slice(1), 16);
-  const light = ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255;
-  if (light < 0.32) say('look: the color of the body is so dark that nobody would see it at night');
+  if (lightOf(f.color) < 0.32) say('look: the color of the body is so dark that nobody would see it at night');
 }
+
+/** How light a color looks, from 0 to 1. */
+const lightOf = (color: string): number => {
+  const n = Number.parseInt(color.slice(1), 16);
+  return ((n >> 16) * 0.3 + ((n >> 8) & 255) * 0.59 + (n & 255) * 0.11) / 255;
+};
 
 function ofEnemy(c: Content['enemy'], say: Say): void {
   const body = BODY[c.weight];

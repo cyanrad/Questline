@@ -1,6 +1,7 @@
 <script lang="ts" module>
   import type { AbilityId, AbilitySlot } from '../data/abilities.ts';
   import type { ItemId } from '../data/items.ts';
+  import type { Made } from '../data/made.ts';
   import type { Orb } from '../rules/hero.ts';
 
   /** What the lights show. Whole numbers are enough for them, and spare the page most of the work. */
@@ -16,10 +17,12 @@
     abilities: Record<Exclude<AbilitySlot, 'slash'>, number | null>;
     /** How many hooks there are to throw. */
     hooks: number;
+    /** What hangs at the belt, and how many of them. */
+    belt: { what: Made; left: number } | null;
     /** Who it is all about, once he has stood up. */
     boss: { name: string; health: number; most: number } | null;
   }
-  export type Notice = { id: number } & ({ type: 'level'; level: number; ability: [AbilitySlot, AbilityId] | null } | { type: 'item'; item: ItemId } | { type: 'orb'; orb: Orb });
+  export type Notice = { id: number } & ({ type: 'level'; level: number; ability: [AbilitySlot, AbilityId] | null } | { type: 'item'; item: ItemId } | { type: 'orb'; orb: Orb } | { type: 'good'; good: Made });
 </script>
 
 <script lang="ts">
@@ -30,7 +33,9 @@
   import { ITEMS, RARITIES } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
   import { RARITY_TONES } from '../data/describe.ts';
+  import { RESOURCES } from '../data/goods.ts';
   import Glyph from '../menu/Glyph.svelte';
+  import GoodIcon from '../menu/GoodIcon.svelte';
   import ItemIcon from '../menu/ItemIcon.svelte';
   import OrbIcon from '../menu/OrbIcon.svelte';
   import { SLOT_ORDER } from '../rules/abilities.ts';
@@ -69,6 +74,9 @@
       {#each { length: shown.allFlasks }, i}
         <svg viewBox="0 0 12 16" class={{ empty: i >= shown.flasks }}><path d="M4.4 1h3.2M5 1v4.2L2.2 10a3.4 3.4 0 0 0 3 5h1.6a3.4 3.4 0 0 0 3-5L7 5.2V1" /><path class="drink" d="M3 10.2h6a2.4 2.4 0 0 1-2.2 3.6H5.2A2.4 2.4 0 0 1 3 10.2" /></svg>
       {/each}
+      {#if shown.belt}
+        <span class={['belt', { gone: !shown.belt.left }]}><GoodIcon what={shown.belt.what} size={24} dim={!shown.belt.left} />{shown.belt.left}<kbd>{keyName(settings.keys.use)}</kbd></span>
+      {/if}
     </div>
   </div>
   {#if shown.boss}
@@ -90,6 +98,9 @@
         {:else if notice.type === 'item'}
           <ItemIcon item={notice.item} size={44} />
           <p><strong>{ITEMS[notice.item].name}</strong><span>{ITEMS[notice.item].feat}</span></p>
+        {:else if notice.type === 'good'}
+          <GoodIcon what={notice.good} size={30} />
+          <p><strong>{RESOURCES[notice.good]?.name}</strong></p>
         {:else}
           <OrbIcon orb={notice.orb} size={24} />
           <p><strong style:color={RARITY_TONES[notice.orb]}>{RARITIES[notice.orb]} orb</strong></p>
@@ -205,6 +216,24 @@
     stroke-width: 1.1;
     stroke-linecap: round;
     stroke-linejoin: round;
+  }
+
+  .belt {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: 11px;
+    font-size: 13px;
+    font-weight: 700;
+    color: #f4f4f5;
+  }
+
+  .belt.gone {
+    color: #6b6b76;
+  }
+
+  .belt kbd {
+    font-size: 11px;
   }
 
   .drink {

@@ -26,7 +26,8 @@ At least as many should be new as old.
 
 What the player sees before going in: the whole place on a floating island, from the side and a bit from above, on a sheet of 700 by 570.
 It is cut paper like the house: dark shape, main color, light edge, light from the upper left.
-Here gradients in defs are allowed, but hardly needed.
+Gradients in defs are allowed here, but only for the glow around a lit window: a radialGradient that fades to nothing.
+A see-through circle has an edge and looks like a coin.
 
 - 80 to 200 elements, with the building or landmark that the boss lives in as the tallest thing, a bit off the middle.
 - The rock below hangs down in facets and gets narrower.

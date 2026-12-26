@@ -6,12 +6,15 @@
   import { ABILITY_GLYPHS } from '../data/glyphs.ts';
   import { ITEMS, RARITIES, topOf, type Slot } from '../data/items.ts';
   import { keyName } from '../data/keys.ts';
-  import { ORB_KINDS, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
+  import { ORB_KINDS, canBrew, has, needed, orbFor, pointsLeft, type Hero } from '../rules/hero.ts';
   import Preview from './Preview.svelte';
   import Roster from './Roster.svelte';
   import { settings } from '../settings.svelte.js';
   import { LEVELS } from '../tuning.ts';
+  import { CONSUMABLES } from '../data/goods.ts';
+  import Belt from './Belt.svelte';
   import Gear from './Gear.svelte';
+  import GoodIcon from './GoodIcon.svelte';
   import Glyph from './Glyph.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import Options from './Options.svelte';
@@ -30,11 +33,14 @@
     extras?: import('svelte').Snippet;
   } = $props();
 
-  let page = $state<'tree' | 'options' | Slot>('tree');
+  let page = $state<'tree' | 'options' | 'belt' | Slot>('tree');
   const GEAR: [slot: Slot, name: string][] = [['sword', 'Weapon'], ['armor', 'Armor'], ['ring', 'Accessory']];
   const abilities = $derived(Object.entries(CLASSES[hero.class].abilities) as [AbilitySlot, keyof typeof ABILITIES][]);
   const next = $derived(needed(hero.level));
   const points = $derived(pointsLeft(hero));
+  /** What hangs at the belt, as long as there is any of it. */
+  const belt = $derived(hero.belt && has(hero, hero.belt) ? hero.belt : null);
+  const brews = Object.keys(CONSUMABLES) as (keyof typeof CONSUMABLES)[];
   /** Whether an orb is waiting for this item. */
   const better = (slot: Slot): boolean => {
     const orb = orbFor(hero, hero.worn[slot]);
@@ -45,6 +51,8 @@
     node.focus({ focusVisible: false } as FocusOptions);
   }
 </script>
+
+{#snippet flask()}<svg class="flask" viewBox="0 0 12 16"><path d="M4.4 1h3.2M5 1v4.2L2.2 10a3.4 3.4 0 0 0 3 5h1.6a3.4 3.4 0 0 0 3-5L7 5.2V1" /></svg>{/snippet}
 
 <div class="menu">
   <Preview who={hero.class} />
@@ -66,9 +74,13 @@
           <RarityLights from={ITEMS[item].from} to={topOf(ITEMS[item])} {rarity} />
         </button>
       {/each}
-      <span class="well empty" title="Consumable">
-        <svg viewBox="0 0 12 16"><path d="M4.4 1h3.2M5 1v4.2L2.2 10a3.4 3.4 0 0 0 3 5h1.6a3.4 3.4 0 0 0 3-5L7 5.2V1" /></svg>
-      </span>
+      {#if brews.length}
+        <button type="button" class={['well belt', { on: page === 'belt', better: !belt && brews.some((id) => canBrew(hero, id)) }]} style:--tone="var(--ember)" title="Belt{belt ? `: ${CONSUMABLES[belt].name}` : ''}" aria-pressed={page === 'belt'} onclick={() => (page = page === 'belt' ? 'tree' : 'belt')}>
+          {#if belt}<GoodIcon what={belt} size={34} /><b>{has(hero, belt)}</b>{:else}{@render flask()}{/if}
+        </button>
+      {:else}
+        <span class="well empty" title="Nothing to brew yet">{@render flask()}</span>
+      {/if}
     </div>
 
     <div class="pages">
@@ -113,6 +125,8 @@
       {#key hero.class}<Tree {hero} locked={running} {onchange} />{/key}
     {:else if page === 'options'}
       <Options id={hero.class} extras={running ? undefined : extras} />
+    {:else if page === 'belt'}
+      <Belt {hero} locked={running} {onchange} />
     {:else}
       {#key page}<Gear {hero} slot={page} locked={running} {onchange} />{/key}
     {/if}
@@ -235,7 +249,20 @@
     color: var(--led-off);
   }
 
-  .slots .empty svg {
+  .belt {
+    color: var(--text-faint);
+  }
+
+  .belt b {
+    position: absolute;
+    right: 7px;
+    bottom: 4px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+
+  .slots .flask {
     width: 24px;
     height: 24px;
     stroke-width: 1;

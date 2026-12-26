@@ -1,5 +1,5 @@
 import { Events } from '@wailsio/runtime';
-import type { Painting } from '../../bindings/questline/core/event/models.js';
+import type { Painting, Trial } from '../../bindings/questline/core/event/models.js';
 import { Ideas } from '../../bindings/questline/api/index.js';
 import { load } from '../home/art.js';
 
@@ -10,10 +10,31 @@ const LARGEST = 560;
 /** Shows the robot what it drew. Only the app can paint a drawing, so the core asks for it. */
 export const paintForRobot = (): (() => void) =>
   Events.On('paint', ({ data }) => {
+    if (data.dungeon) return void tryOut(data.id, data.dungeon);
     void paint(data)
       .then((picture) => Ideas.Painted(data.id, picture))
       .catch(() => {}); // Then it goes on without having seen it.
   });
+
+/** Things for the dungeon are tried out before they are painted. */
+async function tryOut(id: number, trial: Trial): Promise<void> {
+  try {
+    const { tryOut } = await import('./dungeon.js');
+    const { picture, complaints } = await tryOut(trial);
+    await Ideas.Tried(id, picture ? await encode(picture) : '', complaints);
+  } catch (error) {
+    await Ideas.Tried(id, '', [error instanceof Error ? error.message : String(error)]).catch(() => {});
+  }
+}
+
+async function encode(canvas: OffscreenCanvas | HTMLCanvasElement): Promise<string> {
+  const how = { type: 'image/webp', quality: 0.85 };
+  const blob = canvas instanceof OffscreenCanvas ? await canvas.convertToBlob(how) : await new Promise<Blob | null>((done) => canvas.toBlob(done, how.type, how.quality));
+  const bytes = new Uint8Array(await blob!.arrayBuffer());
+  let text = '';
+  for (const b of bytes) text += String.fromCharCode(b);
+  return btoa(text);
+}
 
 async function paint({ kind, art, x, y }: Painting): Promise<string> {
   const pictures = await Promise.all(
@@ -25,10 +46,7 @@ async function paint({ kind, art, x, y }: Painting): Promise<string> {
       return image;
     }),
   );
-  const canvas = kind === 'room' ? room(pictures, x, y) : single(pictures[0]);
-  const blob = await canvas.convertToBlob({ type: 'image/webp', quality: 0.85 });
-  const bytes = new Uint8Array(await blob.arrayBuffer());
-  return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+  return encode(kind === 'room' ? room(pictures, x, y) : single(pictures[0]));
 }
 
 function sheet(width: number, height: number, ground: string): [OffscreenCanvas, OffscreenCanvasRenderingContext2D] {

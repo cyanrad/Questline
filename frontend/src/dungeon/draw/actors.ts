@@ -43,8 +43,18 @@ export function useTextures(): void {
 }
 export function forgetTextures(): void {
   if (--users > 0) return;
-  for (const t of cache.values()) t.destroy(true);
+  for (const t of [...cache.values(), ...old.splice(0)]) t.destroy(true);
   cache.clear();
+}
+
+/** What was made may look different from now on. Whoever still shows the old pictures keeps them until the end. */
+const old: Texture[] = [];
+export function renewTextures(): void {
+  for (const [name, t] of cache) {
+    if (!name.includes('made-')) continue;
+    cache.delete(name);
+    old.push(t);
+  }
 }
 
 /** A figure that glows, and what it holds. */

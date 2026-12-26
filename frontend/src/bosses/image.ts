@@ -1,22 +1,24 @@
 import { ART, type BossName, type Ink } from './art.js';
 
-const cache = new Map<string, string>();
+const cache = new WeakMap<Ink, Map<string, string>>();
 
 /** The boss as an image, in the colors of where it is shown. Without its splat, only the figure is left. */
 export function bossImage(boss: BossName, splat = true, where = document.documentElement): string {
-  return inkImage(boss, ART[boss], `--boss-${boss}`, splat, where);
+  return inkImage(ART[boss], `--boss-${boss}`, splat, where);
 }
 
-/** Any figure on a splat, by a name of its own and the custom property that holds its color. */
-export function inkImage(name: string, ink: Ink, tone: string, splat = true, where = document.documentElement): string {
+/** Any figure on a splat, by the custom property that holds its color. */
+export function inkImage(ink: Ink, tone: string, splat = true, where = document.documentElement): string {
   const style = getComputedStyle(where);
   const color = style.getPropertyValue(tone).trim();
   const ground = style.getPropertyValue('--plate').trim();
-  const key = `${name} ${color} ${ground} ${splat}`;
-  let url = cache.get(key);
+  const key = `${color} ${ground} ${splat}`;
+  const known = cache.get(ink) ?? new Map<string, string>();
+  cache.set(ink, known);
+  let url = known.get(key);
   if (!url) {
     url = `data:image/svg+xml,${encodeURIComponent(draw(ink, color, ground, splat))}`;
-    cache.set(key, url);
+    known.set(key, url);
   }
   return url;
 }

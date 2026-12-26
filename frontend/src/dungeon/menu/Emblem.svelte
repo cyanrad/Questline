@@ -11,7 +11,7 @@
 
 <i bind:this={box}></i>
 {#if box}
-  {#await inkBitmap(inkImage(division, EMBLEMS[division], DIVISIONS[division].tone, true, box), size) then src}<img {src} alt="" width={size * 0.7} height={size * 0.7} draggable="false" />{/await}
+  {#await inkBitmap(inkImage(EMBLEMS[division], DIVISIONS[division].tone, true, box), size) then src}<img {src} alt="" width={size * 0.7} height={size * 0.7} draggable="false" />{/await}
 {/if}
 
 <style>

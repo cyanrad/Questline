@@ -1,6 +1,6 @@
 import { around, type Door, type Edge, type Room, type Stop, type Wall } from '../data/rooms.ts';
 import type { EnemyKind } from '../data/enemies.ts';
-import { HALL, LOOSE, PLANS, SHORTCUT, THINGS, WAYS, type District, type Floor } from '../data/village.ts';
+import { HALL, LOOSE, PLANS, SHORTCUT, THINGS, WAYS, type District, type Floor, type PlanId } from '../data/village.ts';
 import { ADDED, WORLDS, type Layout, type WorldId } from '../data/worlds.ts';
 import { SQUARE } from '../tuning.ts';
 import { dice, distance, type Rect, type Vec } from './geometry.ts';
@@ -215,6 +215,12 @@ export function build(world: WorldId, seed: number, id = 0): Room {
   return chamber(layout ? layOut(layout, world, seed) : routeFor(seed), id, world);
 }
 export const buildVillage = (seed: number, id = 0): Room => build('village', seed, id);
+
+/** One room by itself, with all of its doors. Behind each is the same room again. */
+export function roomAlone(plan: PlanId, boss?: EnemyKind): Room {
+  const at = [[0, 0], [1, 0], [0, -1], [-1, 0], [0, 1]];
+  return chamber(at.map(([x, y], id): Stop => ({ id, plan, x, y, depth: 0, next: id ? [0] : [1, 2, 3, 4], boss })), 0);
+}
 
 export function chamber(route: Stop[], id: number, world: WorldId = 'village'): Room {
   const { floor, rows: drawing, who, patches = [], hall: isHall, district } = PLANS[route[id].plan];

@@ -1,18 +1,22 @@
 <script lang="ts" module>
+  import type { WorldId } from './data/worlds.ts';
   import type { World as Place } from './rules/world.ts';
 
   /** The run that is going on. It is still there after looking at another page. */
   let session: { world: Place; id: string } | null = null;
+  /** Where the last run went. */
+  let where: WorldId = 'village';
 </script>
 
 <script lang="ts">
   import { onMount, untrack } from 'svelte';
+  import { game } from '../game.svelte.js';
   import { Status, connection } from '../shell/connection.svelte.js';
   import IconButton from '../ui/IconButton.svelte';
   import * as Saves from '../../bindings/questline/client/saves.js';
   import type { EnemyKind } from './data/enemies.ts';
   import { keyName, type Command } from './data/keys.ts';
-  import { CLASSES, type AbilitySlot } from './data/abilities.ts';
+  import { CLASSES, type AbilitySlot, type ClassData } from './data/abilities.ts';
   import { PRACTICE } from './data/rooms.ts';
   import { Scene } from './draw/scene.ts';
   import { Input } from './input.ts';
@@ -24,16 +28,18 @@
   import { HALL } from './data/village.ts';
   import type { Chamber } from './data/rooms.ts';
   import Minimap from './screens/Minimap.svelte';
-  import { buildVillage } from './rules/map.ts';
+  import { build } from './rules/map.ts';
   import { reap, type Harvest } from './rules/reap.ts';
   import { World, type Action, type Controls } from './rules/world.ts';
   import { run } from './run.svelte.js';
   import { available, rememberClasses } from './save/classes.svelte.js';
+  import { content, pieceOf } from './save/content.svelte.js';
   import { progress } from './save/progress.svelte.js';
   import End from './screens/End.svelte';
   import Hints from './screens/Hints.svelte';
   import Hud, { type Notice, type Shown } from './screens/Hud.svelte';
   import Selector from './screens/Selector.svelte';
+  import { trialOf } from './trial.ts';
   import { BLINK, SLOTS, STAMINA, STEP, VAULT } from './tuning.ts';
 
   /** After a longer break than this, the time in between is dropped instead of made up for. */
@@ -52,6 +58,8 @@
   let input: Input;
   const scene = new Scene();
 
+  /** Something of the robot's is tried out. It belongs to nobody, and the way out leads back to the robot. */
+  const trying = game.playing;
   let running = $state(!!session);
   /** Whether the menu takes the place of the game. */
   let menu = $state(!!session);
@@ -62,7 +70,9 @@
   let won = $state(false);
   /** The boss that this run was won against. */
   let beaten = $state<EnemyKind | null>(null);
-  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, boss: null });
+  let shown = $state.raw<Shown>({ health: 1, most: 1, stamina: STAMINA.most, resolve: 0, flasks: 0, allFlasks: 0, level: 0, abilities: { defend: null, move: null, ranged: null, special: null }, hooks: 0, belt: null, boss: null });
+  /** Who is playing. */
+  let who = $state.raw<ClassData>();
   let notices = $state.raw<Notice[]>([]);
   let trouble = $state('');
   let slow = $state(false);
@@ -73,6 +83,8 @@
 
   function updateMap(): void {
     const here = world.room.chamber;
+    // A room by itself has no map.
+    if (trying && trying.kind !== 'world') return;
     if (here !== current?.here) current = here ? { here, visited: new Set(world.visited) } : undefined;
   }
   /** Which place to start in. The practice room and the hall are for testing. */
@@ -100,6 +112,7 @@
   function show(next: World): void {
     world = next;
     updateMap();
+    who = world.kit.class;
     world.safe = safe;
     // Only in test builds, to look at things that take long to get to.
     if (testing) Object.assign(window, { dungeon: world, hero: progress });
@@ -110,13 +123,34 @@
 
   $effect(rememberClasses);
 
+  /** Whether everything that the hero has is on this device. */
+  let suits = $state(true);
+  $effect.pre(() => {
+    void [content.version, progress.hero, game.ideas];
+    untrack(() => (suits = content.suits()));
+  });
+
+  /** What somebody tries out never touches the save. */
+  function startTrial(): void {
+    content.try(game.ideas);
+    session = { world: trialOf(pieceOf(trying!), progress.hero && CLASSES[progress.hero.class] ? progress.hero.class : 'warrior', Date.now()), id: 'trial' };
+    progress.running = running = true;
+    show(session.world);
+    go(true);
+  }
+
+  function leaveTrial(): void {
+    run.active = false;
+    game.go('robot');
+  }
+
   function start(): void {
     const h = progress.hero;
-    if (!h || !ready) return;
+    if (!h || !ready || !suits) return;
     // Older development saves may have the wizard selected without a purchase.
     if (!available(h.class)) { menu = true; return; }
     const seed = Date.now();
-    const room = place === 'practice' ? PRACTICE : buildVillage(seed, place === 'king' ? HALL : 0);
+    const room = place === 'practice' ? PRACTICE : place === 'king' ? build('village', seed, HALL) : build(where, seed);
     session = { world: new World(room, seed, kitOf(h), { shortcut: h.shortcut, met: [...(h.king ? ['king' as const] : []), ...h.met], burnt: h.burnt, belt: beltOf(h) }), id: `run ${crypto.randomUUID()}` };
     h.lastPlayed = Date.now();
     progress.running = running = true;
@@ -126,9 +160,9 @@
     go(true);
   }
 
-  async function enter(): Promise<void> {
+  async function enter(world: WorldId): Promise<void> {
     if (entering || running || !ready || !progress.hero) return;
-    entering = true;
+    [entering, where, place] = [true, world, 'village'];
     // What was played elsewhere comes first, but not for long.
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
     await Promise.race([progress.sync(), wait(PATIENCE)]);
@@ -140,6 +174,7 @@
 
   /** Dying, winning and leaving are all the same: what was earned stays, and the way leads back to the worlds. */
   function end(): void {
+    if (trying) return leaveTrial();
     if (!session) return;
     void Saves.Playing(false);
     if (progress.hero) forget(progress.hero, session.id);
@@ -149,6 +184,8 @@
     progress.changed();
     go(false);
     menu = false;
+    // What came in the meantime waited for this.
+    content.apply();
     void progress.sync();
   }
 
@@ -171,6 +208,7 @@
     }
     if (got.levels) scene.levelUp();
     for (const item of got.items) tell({ type: 'item', item });
+    for (const good of got.goods) tell({ type: 'good', good });
     for (const { orb, x, y } of got.orbs) {
       scene.orb(orb, x, y);
       tell({ type: 'orb', orb });
@@ -193,6 +231,7 @@
         special: open('special', p.resolve / needs(world)),
       },
       hooks: hook.charges,
+      belt: world.belt && { ...world.belt },
       boss: he && he.stage !== 'sits' && he.risen > 0.75 ? { name: he.data.name, health: Math.ceil(Math.max(0, he.enemy.health)), most: he.data.health } : null,
     };
     if (JSON.stringify(now) !== JSON.stringify(shown)) shown = now;
@@ -227,6 +266,10 @@
     function other(code: string): boolean {
       if (settings.asking) return false;
       if (code === 'Escape' || code === 'KeyI') {
+        if (trying) {
+          leaveTrial();
+          return true;
+        }
         if (frozen || !progress.hero || entering) return false;
         if (dead || won) end();
         else if (running) go(menu);
@@ -234,7 +277,7 @@
         else return false;
         return true;
       }
-      return testing && !menu && !frozen && test(code);
+      return testing && !trying && !menu && !frozen && test(code);
     }
 
     /** Keys to try things out with. */
@@ -283,12 +326,12 @@
       const passed = Math.min((now - last) / 1000, LONGEST);
       last = now;
       if (!run.active || !session) return;
-      if (frozen) return go(false);
+      if (frozen && !trying) return go(false);
       drawn++;
       since += passed;
       if (since >= 1) {
         frames = Math.round(drawn / since);
-        progress.hero!.played += Math.round(since);
+        if (!trying) progress.hero!.played += Math.round(since);
         drawn = since = 0;
       }
       const dt = passed * (slow ? SLOW : 1);
@@ -299,7 +342,7 @@
         owed -= STEP;
       }
       // Before the scene forgets what has happened.
-      if (world.happenings.length || world.won) gained(reap(world, progress.hero!, session.id));
+      if (!trying && (world.happenings.length || world.won)) gained(reap(world, progress.hero!, session.id));
       updateMap();
       scene.shake = settings.shake;
       scene.key = keyName(settings.keys.interact);
@@ -312,11 +355,17 @@
       beaten = won ? world.met : null;
     }
 
-    const away = (): void => void (playing && go(false));
+    const away = (): void => {
+      if (trying) run.active = false;
+      else if (playing) go(false);
+    };
+    // A trial has no menu, so it just waits.
+    const back = (): void => void (trying && session && (run.active = true));
     window.addEventListener('blur', away);
+    window.addEventListener('focus', back);
     const resizes = new ResizeObserver(() => scene.resize(box.clientWidth, box.clientHeight));
     const syncs = setInterval(() => running && void progress.sync(), SYNC_EVERY);
-    offs.push(() => window.removeEventListener('blur', away), () => resizes.disconnect(), () => clearInterval(syncs), () => clearTimeout(noticeTimer));
+    offs.push(() => window.removeEventListener('blur', away), () => window.removeEventListener('focus', back), () => resizes.disconnect(), () => clearInterval(syncs), () => clearTimeout(noticeTimer));
 
     void progress.load().then(() => progress.sync());
     void scene.open(canvas).then(
@@ -326,7 +375,8 @@
         scene.resize(box.clientWidth, box.clientHeight);
         resizes.observe(box);
         ready = true;
-        if (session) show(session.world);
+        if (trying) void progress.load().then(() => closed || startTrial());
+        else if (session) show(session.world);
         last = performance.now();
         frame = requestAnimationFrame(draw);
       },
@@ -335,6 +385,12 @@
     return () => {
       closed = true;
       run.active = false;
+      if (trying) {
+        session = null;
+        progress.running = false;
+        game.playing = null;
+        content.try(null);
+      }
       cancelAnimationFrame(frame);
       offs.forEach((off) => off());
       void progress.sync();
@@ -368,8 +424,8 @@
     {#if current}
       <Minimap {...current} />
     {/if}
-    <Hud {shown} of={CLASSES[hero!.class]} notice={notices[0] ?? null} xp={hero!.xp / needed(hero!.level)} level={hero!.level} />
-    {#if testing}
+    {#if who}<Hud {shown} of={who} notice={notices[0] ?? null} xp={trying ? 0 : hero!.xp / needed(hero!.level)} level={shown.level} />{/if}
+    {#if testing && !trying}
       <dl>
         {#each help as [keys, what, on] (keys)}
           <div class={{ on: on?.() }}><dt>{keys}</dt><dd>{what}</dd></div>
@@ -379,28 +435,34 @@
     {/if}
     {#if dead || won}
       <End over={beaten} oncontinue={end} />
-    {:else if hero && hero.level < 2}
+    {:else if hero && !trying && hero.level < 2}
       <Hints of={CLASSES[hero.class]} />
     {/if}
   {/if}
 
   {#if trouble || progress.trouble}
     <p class="over trouble">{trouble || progress.trouble}</p>
+  {:else if trying}
+    <!-- Only the run itself. -->
+  {:else if !suits}
+    <p class="over trouble">Something that you use was made elsewhere, and isn’t on this device yet. Connect to the server, or update the app.</p>
   {:else if frozen}
     <Apart mine={hero!} theirs={progress.apart!} />
   {:else if menu && hero}
-    <Menu {hero} {running} onchange={() => progress.changed()} onresume={() => go(true)} onleave={end}>
+    {#key content.version}<Menu {hero} {running} onchange={() => progress.changed()} onresume={() => go(true)} onleave={end}>
       {#snippet extras()}
         {#if testing}
           <label class="test"><input type="checkbox" checked={progress.slot === 'test'} onchange={(e) => void progress.load(e.currentTarget.checked ? 'test' : 'real')} />Everything unlocked</label>
         {/if}
       {/snippet}
-    </Menu>
+    </Menu>{/key}
   {:else if !running && hero}
-    <Selector done={hero.done} {entering} onenter={() => void enter()} />
+    {#key content.version}<Selector done={hero.done} {entering} onenter={(world) => void enter(world)} />{/key}
   {/if}
 
-  {#if hero && !frozen && !dead && !won && !entering}
+  {#if trying}
+    <div class="button"><IconButton icon="back" label="Back to the robot (Esc)" onclick={leaveTrial} /></div>
+  {:else if hero && suits && !frozen && !dead && !won && !entering}
     <div class="button"><IconButton icon="hero" label="Menu (I)" lit={menu} onclick={() => (running ? go(menu) : (menu = !menu))} /></div>
   {/if}
 </div>

@@ -35,13 +35,16 @@
 
   const corners = [[-190, -150], [-190, 170], [330, -150], [330, 170]].map(([x, y]) => ({ x: X + x, y: Y + y }));
   /** Each at home in another part of the dungeon. */
-  const HOME: Record<ClassId, Partial<Room>> = {
+  const HOME: Partial<Record<ClassId, Partial<Room>>> = {
     warrior: {
       ambient: 0x6a5247, torches: corners,
       floors: [{ x: 0, y: 0, w: PRACTICE.width, h: PRACTICE.height, floor: 'slabs' }, { x: X - 60, y: 0, w: 120, h: PRACTICE.height, floor: 'rug' }],
     },
     wizard: { ambient: 0x35404f, crystals: corners, torches: [], floors: [{ x: 0, y: 0, w: PRACTICE.width, h: PRACTICE.height, floor: 'rock' }] },
   };
+
+  /** Those that were made share one, lit by what they carry themselves. */
+  const SHARED: Partial<Room> = { ambient: 0x4a4550, torches: corners, floors: [{ x: 0, y: 0, w: PRACTICE.width, h: PRACTICE.height, floor: 'planks' }] };
 
   let canvas: HTMLCanvasElement;
   let ready = $state(false);
@@ -66,7 +69,7 @@
 
     const dressed = (w: World): World => {
       w.kit = { ...w.kit, worn };
-      Object.assign(w.room, HOME[id]);
+      Object.assign(w.room, HOME[id] ?? SHARED);
       return w;
     };
     const still = dressed(new World({ ...PRACTICE, walls: [], edges: [], enemies: [], start: { x: X, y: Y } }, 7, makeKit(20, undefined, {}, [], id)));

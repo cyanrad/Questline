@@ -2,6 +2,8 @@
   import { inkBitmap, inkImage } from '../../bosses/image.js';
   import { ringPoints } from '../../lib/tree.js';
   import { DIVISIONS, EMBLEMS } from '../data/divisions.ts';
+  import type { ClassId } from '../data/abilities.ts';
+  import { isMade } from '../data/made.ts';
   import { NODE_GLYPHS } from '../data/glyphs.ts';
   import { LINES, NODES, ROOTS, TREES, nodesOf, type Division, type NodeId } from '../data/nodes.ts';
   import { canOpen, close, closing, open, type Hero } from '../rules/hero.ts';
@@ -9,15 +11,33 @@
 
   let { hero, locked, onchange }: { hero: Hero; /** Nothing can be changed in the middle of a run. */ locked: boolean; onchange: () => void } = $props();
 
+  type Box = [left: number, top: number, right: number, bottom: number];
   const UNIT = 72;
   const LIGHTS = 20;
   const tone = (division: Division): string => `var(${DIVISIONS[division].tone})`;
-  /** The middle and the size of the emblem behind the nodes of each division. */
-  const places = $derived(hero.class === 'wizard'
-    ? [[-239, -72, 292], [-330, 192, 295], [330, -46, 295], [248, 209, 282]]
-    : [[0, 0, 350], [-392, 0, 400], [392, 0, 400], [0, 292, 350]]);
+  /** The two trees that were drawn by hand: what is in sight, and the middle and the size of the emblem behind each division. */
+  const DRAWN: Partial<Record<ClassId, { box: Box; emblems: [number, number, number][] }>> = {
+    warrior: { box: [-552, -232, 552, 444], emblems: [[0, 0, 350], [-392, 0, 400], [392, 0, 400], [0, 292, 350]] },
+    wizard: { box: [-552, -216, 552, 356], emblems: [[-239, -72, 292], [-330, 192, 295], [330, -46, 295], [248, 209, 282]] },
+  };
   const divisions = $derived<readonly Division[]>(TREES[hero.class]);
   const ids = $derived(nodesOf(hero.class));
+  const extent = (of: NodeId[]): Box => {
+    const [xs, ys] = [0, 1].map((i) => of.map((id) => NODES[id].at[i] * UNIT));
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  };
+  /** Whatever was made is in sight too, wherever it is. */
+  const box = $derived.by((): Box => {
+    const [left, top, right, bottom] = extent(ids);
+    const least = DRAWN[hero.class]?.box ?? [0, 0, 0, 0];
+    return [Math.min(left - 48, least[0]), Math.min(top - 48, least[1]), Math.max(right + 48, least[2]), Math.max(bottom + 48, least[3])];
+  });
+  const places = $derived(DRAWN[hero.class]?.emblems ?? divisions.map((d) => {
+    const own = ids.filter((id) => NODES[id].division === d);
+    if (!own.length) return [0, 0, 300];
+    const [left, top, right, bottom] = extent(own);
+    return [(left + right) / 2, (top + bottom) / 2, Math.min(400, Math.max(290, right - left + 120, bottom - top + 120))];
+  }));
   const lines = $derived(LINES.filter(([a]) => divisions.includes(NODES[a].division)));
   const points = ringPoints(LIGHTS, 25, false);
 
@@ -31,7 +51,7 @@
   function line([a, b]: [NodeId, NodeId]): string {
     const [[x1, y1], [x2, y2]] = [at(a), at(b)];
     // The two far ends meet above everything else.
-    if (x2 - x1 > 800) return `M${x1} ${y1}V-167Q${x1} -203 ${x1 + 36} -203H${x2 - 36}Q${x2} -203 ${x2} -167V${y2}`;
+    if (x2 - x1 > 800 && !isMade(a) && !isMade(b)) return `M${x1} ${y1}V-167Q${x1} -203 ${x1 + 36} -203H${x2 - 36}Q${x2} -203 ${x2} -167V${y2}`;
     return `M${x1} ${y1}L${x2} ${y2}`;
   }
 
@@ -44,11 +64,11 @@
 </script>
 
 <div class="tree" bind:this={tree}>
-  <svg viewBox={hero.class === 'wizard' ? '-552 -216 1104 572' : '-552 -232 1104 676'} role="group" aria-label="Skill tree">
+  <svg viewBox="{box[0]} {box[1]} {box[2] - box[0]} {box[3] - box[1]}" role="group" aria-label="Skill tree">
     {#if tree}
       {#each divisions as division, i (division)}
         {const [x, y, size] = $derived(places[i])}
-        {#await inkBitmap(inkImage(division, EMBLEMS[division], DIVISIONS[division].tone, true, tree), size) then src}
+        {#await inkBitmap(inkImage(EMBLEMS[division], DIVISIONS[division].tone, true, tree), size) then src}
           <image class="emblem" href={src} x={x - size / 2} y={y - size / 2} width={size} height={size} />
         {/await}
       {/each}

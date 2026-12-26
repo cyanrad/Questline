@@ -15,7 +15,7 @@
 <div class={['end', { won }]} bind:this={box}>
   <div class="mark">
     {#if box}
-      {#await inkBitmap(inkImage(won ? 'end won' : 'end died', ink, won ? '--skill-orange' : '--skill-red', true, box), 420) then src}<img {src} alt="" />{/await}
+      {#await inkBitmap(inkImage(ink, won ? '--skill-orange' : '--skill-red', true, box), 420) then src}<img {src} alt="" />{/await}
     {/if}
     {#if !won}<h2>You died</h2>{/if}
   </div>

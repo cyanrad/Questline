@@ -30,5 +30,7 @@ Think of the player who would love it, then of the moment in a fight that it is 
   Handle, guard, then the blade as two halves: the upper one light, the lower one darker, and one detail in the color of its idea.
 - Armor is what somebody wears, from above, in a circle of radius 10 that looks to the right.
   under is what sticks out, like spikes, a cape or a collar.
-  body is its color, and over is the helmet or hood and what is on the shoulders.
+  body is its color, and bright enough to be found at once in the dark, like bone, sand, steel or a strong violet.
+  Dark colors are for the hood and the details.
+  over is the helmet or hood and what is on the shoulders.
 - A ring lies on a sheet of 24 by 24 and may be anything that is worn: a ring, a seal, an anchor, a tooth.

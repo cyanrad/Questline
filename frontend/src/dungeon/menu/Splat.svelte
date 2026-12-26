@@ -12,7 +12,7 @@
 
 <span bind:this={box}>
   {#if box}
-    {#await inkBitmap(inkImage(`splat ${style}`, ink, tone, true, box), size) then src}<img {src} alt="" draggable="false" />{/await}
+    {#await inkBitmap(inkImage(ink, tone, true, box), size) then src}<img {src} alt="" draggable="false" />{/await}
   {/if}
 </span>
 
