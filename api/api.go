@@ -35,6 +35,10 @@ func (s *Planner) Apply(ctx context.Context, revision int64, changes []planner.C
 	return s.core.Planner.Apply(ctx, revision, changes)
 }
 
+func (s *Planner) Convert(ctx context.Context, revision int64, block planner.Block, in tasks.Input) (tasks.Task, error) {
+	return planner.Convert(ctx, s.core.Tasks, revision, block, in)
+}
+
 func (s *Tasks) List(ctx context.Context) ([]tasks.Task, error) { return s.core.Tasks.List(ctx) }
 
 func (s *Tasks) Create(ctx context.Context, in tasks.Input) (tasks.Task, error) {

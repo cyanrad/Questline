@@ -3,7 +3,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { Planner } from '../../bindings/questline/api/index.js';
   import type { View } from '../../bindings/questline/core/planner/models.js';
-  import { game, messageOf, type Task } from '../game.svelte.js';
+  import { game, messageOf, type Input, type Task } from '../game.svelte.js';
   import { timerMinutes } from '../lib/timer.js';
   import { isShortcut } from '../lib/keys.js';
   import IconButton from '../ui/IconButton.svelte';
@@ -91,6 +91,21 @@
         undo = [...undo.slice(-49), inverse];
       }
       week?.clear();
+    } finally {
+      await refresh();
+      busy = false;
+    }
+  }
+
+  async function convert(block: Block, input: Input) {
+    if (!ready || !edit || edit.revision !== view?.revision) throw new Error('The calendar changed. Reopen the block.');
+    busy = true;
+    try {
+      await game.convertBlock(edit.revision, block, input);
+      // Calendar undo cannot undo a task or its awards. Leave the old revision
+      // behind so the refresh discards any undo entries for the personal block.
+      edit = undefined;
+      await jump(block.day, block.start);
     } finally {
       await refresh();
       busy = false;
@@ -204,7 +219,7 @@
   {#key edit}
     <BlockDialog block={edit.block} existing={edit.existing} {rules} {sessions} {today} {tab}
       stale={edit.revision !== view?.revision}
-      close={() => edit = undefined} {jump}
+      close={() => edit = undefined} {jump} {convert}
       save={async (change) => {
         await apply([change]);
         edit = undefined;

@@ -12,11 +12,16 @@
   import { STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusPicker from '../ui/StatusPicker.svelte';
   import { timerMinutes } from '../lib/timer.js';
+  import { range, short, type Block } from '../planner/calendar.js';
   import TimerField from './TimerField.svelte';
 
   const MAX_TAGS = 3;
 
-  let { task, onclose }: { task: Task | null; onclose: () => void } = $props();
+  let { task, conversion, onclose }: {
+    task: Task | null;
+    conversion?: { block: Block; save: (input: Input) => Promise<void> };
+    onclose: () => void;
+  } = $props();
 
   function initial(): Input {
     if (task) {
@@ -26,15 +31,16 @@
     // A new task most likely belongs to the open project, or else with the task created before it.
     const onShow = new Set(game.shownProjects.map((p) => p.id));
     const latest = game.tasks.filter((t) => onShow.has(t.projectId)).reduce<Task | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
+    const block = conversion?.block;
     return {
       projectId: game.openProject?.id ?? latest?.projectId ?? game.shownProjects[0]?.id ?? game.projects[0]?.id ?? 0,
-      title: '',
-      description: '',
+      title: block?.title ?? '',
+      description: block?.note ?? '',
       importance: 3,
       impedance: 3,
-      status: Status.Todo,
-      expectedMinutes: 0,
-      actualMinutes: null,
+      status: block?.checked ? Status.Done : Status.Todo,
+      expectedMinutes: block?.minutes ?? 0,
+      actualMinutes: block?.checked ? block.minutes : null,
       tagIds: [],
     };
   }
@@ -82,6 +88,10 @@
   }
 
   async function save(): Promise<void> {
+    if (conversion) {
+      await projectPicker?.commit();
+      return conversion.save($state.snapshot(input));
+    }
     await storeTask();
   }
 
@@ -115,16 +125,22 @@
 </script>
 
 <EditForm
-  label={task ? 'Edit task' : 'New task'}
+  label={conversion ? 'Convert block to task' : task ? 'Edit task' : 'New task'}
+  saveLabel={conversion ? 'Convert to task' : 'Save'}
   bind:title={form.title}
   bind:error
   {dirty}
   {save}
-  schedule={done ? undefined : schedule}
+  schedule={done || conversion ? undefined : schedule}
   duplicate={task ? duplicate : undefined}
   remove={task ? () => game.remove(task.id) : undefined}
   {onclose}
 >
+  {#if conversion}
+    <div class="session">
+      {done ? 'Create completed task' : 'Create task'} · {short(conversion.block.day)} · {range(conversion.block)}
+    </div>
+  {/if}
   <div class="row belongs">
     <div class="project">
       <Picker
@@ -192,6 +208,11 @@
 </EditForm>
 
 <style>
+  .session {
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+
   .belongs {
     margin-top: -8px;
     align-items: flex-start;

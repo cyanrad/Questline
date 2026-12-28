@@ -1,10 +1,12 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { game, messageOf, Status } from '../game.svelte.js';
+  import { game, messageOf, Status, type Input } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
   import { isShortcut } from '../lib/keys.js';
   import { touch } from '../lib/phone.js';
   import CardTimer from '../tasks/CardTimer.svelte';
+  import TaskDialog from '../tasks/TaskDialog.svelte';
+  import Icon from '../ui/Icon.svelte';
   import Dialog from '../ui/Dialog.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import ConfirmButton from '../ui/ConfirmButton.svelte';
@@ -14,9 +16,10 @@
   import Picker from '../ui/Picker.svelte';
   import { colors, DAYS, put, range, remove, short, time, weekday, weekDays, weekly, type Block, type Change, type Session } from './calendar.ts';
 
-  let { block, existing, rules, sessions, today, tab, close, save, jump, stale }: {
+  let { block, existing, rules, sessions, today, tab, close, save, jump, stale, convert }: {
     block: Block; existing: boolean; rules: Block[]; sessions: Session[]; today: string; tab: string; close: () => void;
     save: (change: Change) => Promise<void>; jump: (day: string, start: number) => void; stale: boolean;
+    convert: (block: Block, input: Input) => Promise<void>;
   } = $props();
   const initial = untrack(() => block);
   const startTab = untrack(() => tab);
@@ -35,6 +38,7 @@
   let habit = $state(!!initial.minimum || startTab === 'Habits');
   let link = $state(!!initial.taskId);
   let busy = $state(false);
+  let converting = $state.raw<Block>();
   let error = $state('');
   let picker = $state<ReturnType<typeof Picker>>();
   const task = $derived(game.tasks.find(t => t.id === draft.taskId));
@@ -85,22 +89,37 @@
     }
   }
 
-  async function submit() {
-    await picker?.commit();
+  function build(): Block {
     if (link && !task) throw new Error('Choose a task');
+    if (!link && !draft.title.trim()) throw new Error('Give the block a title');
+    if (!whole && !draft.day) throw new Error('Choose a date');
     if (!duration || duration % 5 || duration > 1440) throw new Error('Use a duration in five-minute steps');
     if (!advanced && (!Number.isFinite(startMinute) || startMinute % 5 || until > 1440)) throw new Error('Use five-minute steps and end by midnight');
     if (repeat && !custom && !weekdays.length) throw new Error('Choose at least one weekday');
     if (advanced && !cron.trim()) throw new Error('Enter a five-field cron expression');
     if (repeat && habit && (!minimum || minimum > 1440)) throw new Error('Choose a daily minimum between 1 and 1440 minutes');
     const checkable = !link && (draft.checkable || lockedCheck);
-    const b: Block = {
+    return {
       ...draft, day: whole ? seriesDay : draft.day, taskId: link ? draft.taskId : 0,
       start: advanced ? 0 : startMinute, minutes: duration, checkable, checked: checkable && !repeat && draft.checked,
       series: repeat ? draft.id : draft.series, minimum: repeat && habit ? minimum! : 0,
       cron: repeat ? (custom ? cron.trim() : weekly(startMinute,weekdays)) : '',
     };
+  }
+
+  async function submit() {
+    await picker?.commit();
+    const b = build();
     await save(whole ? {block:b,action:'revise'} : put(b));
+  }
+
+  function startConversion() {
+    try {
+      converting = build();
+      error = '';
+    } catch (e) {
+      error = messageOf(e);
+    }
   }
 
   function erase() {
@@ -108,7 +127,7 @@
   }
 
   function keys(e: KeyboardEvent) {
-    if (isShortcut(e,'Enter')) {
+    if (!converting && isShortcut(e,'Enter')) {
       e.preventDefault();
       if (!e.repeat) void perform(submit);
     }
@@ -116,6 +135,10 @@
 </script>
 
 <svelte:window onkeydown={keys} />
+{#if converting}
+  <TaskDialog task={null} conversion={{ block: converting, save: input => convert(converting!, input) }}
+    onclose={() => converting = undefined} />
+{:else}
 <Dialog label={name} width="510px" onclose={() => !busy && close()}>
   <form onsubmit={e => {e.preventDefault(); void perform(submit);}}>
     <header>
@@ -237,11 +260,17 @@
     <textarea class="well" aria-label="Session notes" placeholder={link ? 'What will you work on this session?' : 'Notes'} rows="2" bind:value={draft.note}></textarea>
     {#if stale || error}<small role="alert">{stale ? 'The calendar changed. Close and reopen this block.' : error}</small>{/if}
     <footer>
+      {#if existing && !initial.taskId && !initial.series}
+        <button class="convert" type="button" disabled={busy || stale} onclick={startConversion}>
+          <Icon name="tasks" size={14} /> Convert to task
+        </button>
+      {/if}
       <button type="button" disabled={busy} onclick={close}>Cancel</button>
       <button class="save" type="submit" title="Ctrl+Enter" disabled={busy || stale}>{existing ? 'Save changes' : link ? 'Schedule' : repeat ? 'Set repeat' : 'Add block'}</button>
     </footer>
   </form>
 </Dialog>
+{/if}
 
 <style>
   form { max-height: 88dvh; overflow-y: auto; display: flex; flex-direction: column; padding: 18px 20px; gap: 14px; }
@@ -278,11 +307,13 @@
   .controls { margin: 5px 0; justify-content: space-between; }
   .controls button:last-child { color: var(--status-done); }
   [role=alert] { color: var(--danger); }
-  footer { justify-content: flex-end; }
+  footer { justify-content: flex-end; flex-wrap: wrap; }
+  footer .convert { display: inline-flex; align-items: center; gap: 6px; margin-right: auto; color: var(--status-in-progress); }
   footer .save { color: var(--text); background: var(--tint); box-shadow: inset 0 1px var(--bevel); padding: 8px 16px; }
   footer .save:hover { background: var(--tint-strong); }
   button:disabled { opacity: .5; }
   @media (max-width:480px) {
+    footer .convert { flex-basis: 100%; }
     form { padding: 14px; gap: 11px; }
     .fields > label:first-child { flex-basis: 100%; }
     .days button { font-size: 11px; }

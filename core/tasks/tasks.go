@@ -155,6 +155,12 @@ func xp(minutes, bonus int, tagIDs []int64) int {
 }
 
 func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
+	return s.CreateLinked(ctx, in, nil)
+}
+
+// CreateLinked lets a caller attach the new task to an existing record in the
+// same transaction. A failed link rolls back the task, its tags and any award.
+func (s *Service) CreateLinked(ctx context.Context, in Input, link func(*sql.Tx, int64) error) (Task, error) {
 	if err := in.normalize(); err != nil {
 		return Task{}, err
 	}
@@ -175,6 +181,11 @@ func (s *Service) Create(ctx context.Context, in Input) (Task, error) {
 		id, err := res.LastInsertId()
 		if err != nil {
 			return 0, err
+		}
+		if link != nil {
+			if err := link(tx, id); err != nil {
+				return 0, err
+			}
 		}
 		return id, setTags(ctx, tx, id, in.TagIDs)
 	})

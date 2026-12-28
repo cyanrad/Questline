@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"questline/core/store"
+	"questline/core/tasks"
 )
 
 type Service struct{ db *store.Store }
@@ -134,6 +135,43 @@ func scan(row interface{ Scan(...any) error }) (Block, error) {
 	return b, err
 }
 
+func advance(ctx context.Context, tx *sql.Tx, revision int64) error {
+	res, err := tx.ExecContext(ctx, `UPDATE planner_revision SET version=version+1 WHERE version=?`, revision)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n != 1 {
+		return errChanged
+	}
+	return nil
+}
+
+// Convert keeps the original slot as the task's first session. Only an
+// independent block can be converted, even if the caller lost track of a
+// change to the block while the task editor was open.
+func Convert(ctx context.Context, board *tasks.Service, revision int64, draft Block, in tasks.Input) (tasks.Task, error) {
+	return board.CreateLinked(ctx, in, func(tx *sql.Tx, id int64) error {
+		if err := advance(ctx, tx, revision); err != nil {
+			return err
+		}
+		session := Block{ID: draft.ID, Day: draft.Day, Start: draft.Start, Minutes: draft.Minutes, Note: draft.Note, TaskID: id}
+		if err := session.validate(ctx, tx); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `UPDATE time_blocks
+			SET day=?, start=?, minutes=?, note=?, task_id=?, title='', color='', checkable=0, checked=0
+			WHERE id=? AND task_id IS NULL AND series=''`,
+			session.Day, session.Start, session.Minutes, session.Note, id, session.ID)
+		if err != nil {
+			return err
+		}
+		if n, _ := res.RowsAffected(); n != 1 {
+			return errors.New("only a saved, non-repeating personal block can become a task")
+		}
+		return nil
+	})
+}
+
 // Apply either commits the whole gesture and returns its inverse or changes
 // nothing. The revision also guards undo against edits from another device.
 func (s *Service) Apply(ctx context.Context, revision int64, changes []Change) ([]Change, error) {
@@ -142,12 +180,8 @@ func (s *Service) Apply(ctx context.Context, revision int64, changes []Change) (
 	}
 	var undo []Change
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, `UPDATE planner_revision SET version=version+1 WHERE version=?`, revision)
-		if err != nil {
+		if err := advance(ctx, tx, revision); err != nil {
 			return err
-		}
-		if n, _ := res.RowsAffected(); n != 1 {
-			return errChanged
 		}
 		for _, change := range changes {
 			b := change.Block

@@ -5,13 +5,14 @@ import { Kind as UnlockKind, PursuitKind, type State as HomeState } from '../bin
 import type { Idea } from '../bindings/questline/core/ideas/models.js';
 import type { Prize, State as ChestState } from '../bindings/questline/core/chests/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
+import type { Block } from '../bindings/questline/core/planner/models.js';
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import type { Reward as Mastery } from '../bindings/questline/core/mastery/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
-import { Chests, Home, Ideas, Mastery as Masteries, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/api/index.js';
+import { Chests, Home, Ideas, Mastery as Masteries, Planner, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/api/index.js';
 import type { SortKey } from './lib/sort.js';
 import { elapsed, timerMinutes } from './lib/timer.js';
 
@@ -177,8 +178,16 @@ class Game {
 
   async save(id: number | null, input: Input): Promise<Task> {
     const task = id === null ? await Tasks.Create(input) : await Tasks.Update(id, input);
+    return this.#saved(task);
+  }
+
+  async convertBlock(revision: number, block: Block, input: Input): Promise<void> {
+    this.#saved(await Planner.Convert(revision, block, input));
+  }
+
+  #saved(task: Task): Task {
     this.#put(task);
-    this.#reveal(this.projects.find((p) => p.id === input.projectId)?.vertical);
+    this.#reveal(this.projects.find((p) => p.id === task.projectId)?.vertical);
     return task;
   }
 
