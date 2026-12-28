@@ -12,6 +12,7 @@
 
   const PAGES: { page: Page; label: string }[] = [
     { page: 'tasks', label: 'Tasks (Ctrl+T)' },
+    { page: 'planner', label: 'Time blocks (Ctrl+B)' },
     { page: 'projects', label: 'Projects (Ctrl+P)' },
     { page: 'skills', label: 'Skills (Ctrl+L)' },
     { page: 'rewards', label: 'Rewards (Ctrl+R)' },

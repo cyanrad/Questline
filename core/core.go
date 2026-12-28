@@ -22,6 +22,7 @@ import (
 	"questline/core/ledger"
 	"questline/core/mastery"
 	"questline/core/offers"
+	"questline/core/planner"
 	"questline/core/projects"
 	"questline/core/rewards"
 	"questline/core/settings"
@@ -32,6 +33,7 @@ import (
 
 type Core struct {
 	Tasks    *tasks.Service
+	Planner  *planner.Service
 	Projects *projects.Service
 	Tags     *tags.Service
 	Rewards  *rewards.Service
@@ -80,6 +82,7 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 	}
 	return &Core{
 		Tasks:    tasks.New(db, o.Emit),
+		Planner:  planner.New(db),
 		Projects: projects.New(db, o.Emit),
 		Tags:     tags.New(db, o.Emit),
 		Rewards:  rewards.New(db, o.Emit),

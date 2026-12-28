@@ -18,7 +18,7 @@ import { elapsed, timerMinutes } from './lib/timer.js';
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
-export type Page = 'tasks' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot' | 'dungeon';
+export type Page = 'tasks' | 'planner' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot' | 'dungeon';
 
 /** A task can take at most a week. Go enforces it; this only decides when to ask. */
 const MAX_MINUTES = 7 * 24 * 60;
@@ -67,6 +67,7 @@ class Game {
   #adjusted: Promise<unknown> = Promise.resolve();
 
   page = $state<Page>('tasks');
+  planTaskId = $state<number | null>(null);
   /** The project whose board is showing on the Projects page. */
   openProjectId = $state<number | null>(null);
   openProject = $derived(
@@ -174,9 +175,11 @@ class Game {
     }
   }
 
-  async save(id: number | null, input: Input): Promise<void> {
-    this.#put(id === null ? await Tasks.Create(input) : await Tasks.Update(id, input));
+  async save(id: number | null, input: Input): Promise<Task> {
+    const task = id === null ? await Tasks.Create(input) : await Tasks.Update(id, input);
+    this.#put(task);
     this.#reveal(this.projects.find((p) => p.id === input.projectId)?.vertical);
+    return task;
   }
 
   /** Moves a card. Done takes its actual duration from the timer, and only asks if there is nothing on it. */

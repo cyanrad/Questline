@@ -74,10 +74,20 @@
     form.status = status;
   }
 
-  async function save(): Promise<void> {
+  async function storeTask(allowUnchanged = false): Promise<Task> {
     await projectPicker?.commit();
     await timer?.commit();
-    await game.save(task?.id ?? null, $state.snapshot(input));
+    if (allowUnchanged && task && !dirty) return task;
+    return game.save(task?.id ?? null, $state.snapshot(input));
+  }
+
+  async function save(): Promise<void> {
+    await storeTask();
+  }
+
+  async function schedule(): Promise<void> {
+    game.planTaskId = (await storeTask(true)).id;
+    game.go('planner');
   }
 
   /** Saves the task as it is on screen, and makes another like it that is still to be done. */
@@ -110,6 +120,7 @@
   bind:error
   {dirty}
   {save}
+  schedule={done ? undefined : schedule}
   duplicate={task ? duplicate : undefined}
   remove={task ? () => game.remove(task.id) : undefined}
   {onclose}

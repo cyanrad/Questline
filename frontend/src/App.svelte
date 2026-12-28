@@ -20,6 +20,7 @@
   import Welcome from './shell/Welcome.svelte';
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
+  import Planner from './planner/Planner.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
   import { run } from './dungeon/run.svelte.js';
   import Dialog from './ui/Dialog.svelte';
@@ -28,6 +29,7 @@
 
   const PAGE_KEYS: [key: string, page: Page][] = [
     ['t', 'tasks'],
+    ['b', 'planner'],
     ['p', 'projects'],
     ['l', 'skills'],
     ['r', 'rewards'],
@@ -81,6 +83,9 @@
     if (run.active) return;
     const page = PAGE_KEYS.find(([key]) => isShortcut(e, key))?.[1];
     if (!page && !isShortcut(e, 'n')) return;
+    // Ctrl+B belongs to Bold while writing Markdown.
+    if (page === 'planner' && (e.target as Element)?.closest?.('[contenteditable]')) return;
+    if (game.page === 'planner' && document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat || game.popupOpen || (!game.ready && page !== 'dungeon') || (touch && page === 'dungeon')) return;
@@ -99,6 +104,8 @@
   {:else if game.ready}
     {#if game.page === 'tasks'}
       <Board />
+    {:else if game.page === 'planner'}
+      <Planner />
     {:else if game.page === 'skills'}
       <SkillTree {shake} />
     {:else if game.page === 'rewards'}

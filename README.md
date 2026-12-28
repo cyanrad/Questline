@@ -20,6 +20,17 @@ wails3 task check   # go vet, Go tests, svelte-check, frontend tests
 The release build starts at login by default.
 Turn that off from the tray menu.
 
+## Time blocks
+
+Open the calendar beside Tasks with **Ctrl+B**. Drag across empty time to create a block, drag a block to move it, or pull either edge to resize it. Click or tap for exact times and notes. Ctrl+scroll zooms, and Today returns to the current time.
+
+- Drag a task from the list onto the week, tap it, or use the calendar button in the task editor. A task can have several sessions across different days. A session uses its project's color and opens the same timer and completion flow as the board. Removing a session leaves the task alone.
+- Use a personal block for rest, travel, meetings or other time. Turn on Repeat to pick weekdays or enter five-field cron, such as `0 8,18 * * MON-FRI`. A habit adds up the minutes of its checked sessions each day. Select a cell in Habits to visit that day.
+- Moving, checking or removing one occurrence leaves an exception. Edit the repeat to change future occurrences while keeping earlier days and individual edits. Repeats lists rules even when the current week has no occurrences.
+- Ctrl+click selects several blocks. Use Delete to remove them or Ctrl+C and Ctrl+V to copy them to the pointer. Copies keep task links and become independent of any repeat. Ctrl+Z and Ctrl+Y undo and redo calendar changes while the planner is open. They leave timer changes and awards alone.
+
+Update the server as well as the client. The server stores local dates and five-minute intervals in SQLite and expands repeats on demand. A calendar change from another device clears the local undo history.
+
 ## The robot
 
 A small robot on a page of his own makes new furniture, rooms, medals, themes and rewards when it is asked to.

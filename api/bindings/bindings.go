@@ -27,6 +27,7 @@ func init() {
 func All() []application.Service {
 	return []application.Service{
 		application.NewService(&api.Tasks{}),
+		application.NewService(&api.Planner{}),
 		application.NewService(&api.Projects{}),
 		application.NewService(&api.Tags{}),
 		application.NewService(&api.Rewards{}),

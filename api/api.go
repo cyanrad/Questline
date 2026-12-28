@@ -16,6 +16,7 @@ import (
 	"questline/core/ideas"
 	"questline/core/ledger"
 	"questline/core/mastery"
+	"questline/core/planner"
 	"questline/core/projects"
 	"questline/core/rewards"
 	"questline/core/tags"
@@ -23,6 +24,16 @@ import (
 )
 
 type Tasks struct{ core *core.Core }
+
+type Planner struct{ core *core.Core }
+
+func (s *Planner) View(ctx context.Context, first, today string) (planner.View, error) {
+	return s.core.Planner.View(ctx, first, today)
+}
+
+func (s *Planner) Apply(ctx context.Context, revision int64, changes []planner.Change) ([]planner.Change, error) {
+	return s.core.Planner.Apply(ctx, revision, changes)
+}
 
 func (s *Tasks) List(ctx context.Context) ([]tasks.Task, error) { return s.core.Tasks.List(ctx) }
 

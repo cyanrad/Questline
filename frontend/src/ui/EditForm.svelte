@@ -14,6 +14,7 @@
     error = $bindable(),
     dirty,
     save,
+    schedule,
     duplicate,
     remove,
     askRemove,
@@ -29,6 +30,7 @@
     /** Whether closing now would lose something. */
     dirty: boolean;
     save: () => Promise<void>;
+    schedule?: () => Promise<void>;
     /** Leave out for what can't be copied. */
     duplicate?: () => Promise<void>;
     /** Leave out for something that doesn't exist yet. */
@@ -105,6 +107,9 @@
           if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey) e.preventDefault();
         }}
       />
+      {#if schedule}
+        <IconButton icon="planner" label={dirty ? 'Save and schedule' : 'Schedule a session'} disabled={busy} onclick={() => void run(schedule)} />
+      {/if}
       {#if duplicate}
         <IconButton icon="copy" label="Duplicate" disabled={busy} onclick={() => void run(duplicate)} />
       {/if}
