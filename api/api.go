@@ -31,6 +31,10 @@ func (s *Planner) View(ctx context.Context, first, today string) (planner.View, 
 	return s.core.Planner.View(ctx, first, today)
 }
 
+func (s *Planner) Suggest(ctx context.Context, request planner.Request) (planner.Suggestion, error) {
+	return s.core.Planner.Suggest(ctx, s.core.Agent, request)
+}
+
 func (s *Planner) Apply(ctx context.Context, revision int64, changes []planner.Change) ([]planner.Change, error) {
 	return s.core.Planner.Apply(ctx, revision, changes)
 }

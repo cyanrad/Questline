@@ -12,6 +12,7 @@
     copyAt, date, firstGap, foresee, fresh, localDay, minute, monday, occurrence, plus, put, remove, room, short, suggested,
     weekday, type Block, type Change, type View,
   } from './calendar.ts';
+  import Agent from './Agent.svelte';
   import Composer from './Composer.svelte';
   import Details from './Details.svelte';
   import Habits from './Habits.svelte';
@@ -19,7 +20,7 @@
   import Tasks from './Tasks.svelte';
   import Week from './Week.svelte';
 
-  type Side = 'tasks' | 'habits' | '';
+  type Side = 'tasks' | 'habits' | 'agent' | '';
   const SIDE = 'planner.side';
 
   const narrow = new MediaQuery(NARROW);
@@ -35,6 +36,11 @@
   const days = $derived(Array.from({ length: 7 }, (_, i) => plus(first, i)));
 
   let side = $state<Side>('');
+  let agentStarted = $state(false);
+  let preview = $state.raw<Block[]>([]);
+  $effect(() => {
+    if (side === 'agent') agentStarted = true;
+  });
   $effect.pre(() => {
     // It would lie on top of the week, so it only opens there when it is asked for.
     side = tight.current ? '' : ((localStorage.getItem(SIDE) as Side | null) ?? 'tasks');
@@ -101,10 +107,11 @@
     return turn;
   }
 
-  const apply = (changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit'): Promise<void> =>
+  const apply = (changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit', reviewed?: number): Promise<void> =>
     inTurn(async () => {
       if (!view) throw new Error('The calendar is still loading');
       const { revision } = view;
+      if (reviewed !== undefined && reviewed !== revision) throw new Error('The calendar changed. Ask for a fresh plan.');
       // It shows at once, and the answer replaces this guess.
       view = { ...view, blocks: foresee(view.blocks ?? [], changes) };
       try {
@@ -334,11 +341,13 @@
     <IconButton icon="redo" label="Redo (Ctrl+Y)" disabled={!redo.length} onclick={() => history(false)} />
     <IconButton icon="hobby" label="Habits" lit={side === 'habits'} aria-pressed={side === 'habits'} onclick={() => toggle('habits')} />
     <IconButton icon="tasks" label="Tasks" lit={side === 'tasks'} aria-pressed={side === 'tasks'} onclick={() => toggle('tasks')} />
+    <IconButton icon="robot" label="Agent" lit={side === 'agent' || preview.length > 0} aria-pressed={side === 'agent'} onclick={() => toggle('agent')} />
   </header>
   {#if error}<p role="alert">{error} <button type="button" onclick={() => void refresh()}>Try again</button></p>{/if}
   <div class="body">
     <Week
       bind:this={week} bind:selected bind:hover
+      preview={side === 'agent' || (!side && tight.current) ? preview : []}
       {days} shown={narrow.current ? [anchor] : days} {today} {now} {blocks} work={view?.work ?? []} {tasks} {projects}
       openId={openId ?? null} draft={draft?.block ?? null}
       open={(b) => open(b)}
@@ -350,13 +359,22 @@
       dismissed={(e) => pressed === e || (pressed?.pointerType === 'touch' && e.detail > 0)}
       pickDay={(day) => (anchor = day)}
     />
-    {#if side}
-      {#if tight.current}<button type="button" class="scrim" aria-label="Close" onclick={() => (side = '')}></button>{/if}
-      <aside class="well">
+    {#if side || agentStarted}
+      {#if side && tight.current}<button type="button" class="scrim" aria-label="Close" onclick={() => (side = '')}></button>{/if}
+      <aside class="well" hidden={!side}>
         {#if side === 'tasks'}
           <Tasks {today} now={current} pick={(e, task) => week?.pick(e, task)} plan={(task) => void game.attempt(() => plan(task))} look={(day, start) => void look(day, start)} />
-        {:else}
+        {:else if side === 'habits'}
           <Habits habits={view?.habits ?? []} {rules} {today} add={() => void newHabit()} look={(day, start, series) => void look(day, start, series)} />
+        {/if}
+        {#if agentStarted}
+          <Agent
+            active={side === 'agent'} focus={anchor} revision={view?.revision} {today} {tasks} bind:preview
+            reveal={(b, inspect) => {
+              if (side === 'agent' && (inspect || !tight.current)) void look(b.day, b.start);
+            }}
+            commit={(proposed, revision) => apply(proposed.map(put), 'edit', revision)}
+          />
         {/if}
       </aside>
     {/if}
@@ -483,6 +501,10 @@
     display: none;
   }
 
+  aside[hidden] {
+    display: none;
+  }
+
   @media (max-width: 900px) {
     aside {
       position: absolute;
@@ -516,6 +538,18 @@
     label {
       min-width: 116px;
       font-size: 14px;
+    }
+  }
+
+  @media (max-width: 415px) {
+    header {
+      flex-wrap: wrap;
+      height: auto;
+      min-height: 44px;
+    }
+
+    header :global(button:not(.back)) {
+      width: 26px;
     }
   }
 </style>

@@ -118,13 +118,18 @@ export function stretch(b: Block, edge: 'top' | 'bottom', by: number): Block {
  * How long the next session of a task should be: what is left of its estimate after the time it already took and
  * the sessions that are still ahead. One that was missed took no time.
  */
-export function suggested(expected: number, measured: number, sessions: Session[], today: string, now: number): number {
+export function remaining(expected: number, measured: number, sessions: Session[], today: string, now: number): number {
   let left = expected - measured;
   for (const s of sessions) {
     if (s.day > today) left -= s.minutes;
     else if (s.day === today) left -= Math.max(0, end(s) - Math.max(now, s.start));
   }
-  return clamp(Math.ceil((left > 0 ? left : Math.min(expected, 30)) / STEP) * STEP, STEP, FULL_DAY);
+  return Math.max(0, left);
+}
+
+export function suggested(expected: number, measured: number, sessions: Session[], today: string, now: number): number {
+  const left = remaining(expected, measured, sessions, today, now);
+  return clamp(Math.ceil((left || Math.min(expected, 30)) / STEP) * STEP, STEP, FULL_DAY);
 }
 
 /** The session of a task that comes next or is on right now, or else the last one that went by. */

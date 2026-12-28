@@ -12,7 +12,7 @@
 
   let {
     days, shown, today, now, blocks, work, tasks, projects, openId, draft, selected = $bindable(), hover = $bindable(),
-    open, compose, save, session, dismissed, pickDay,
+    open, compose, save, session, dismissed, pickDay, preview,
   }: {
     /** The whole week, and the part of it that there is room for. */
     days: string[]; shown: string[];
@@ -21,6 +21,7 @@
     openId: string | null;
     /** A block that is still being named. */
     draft: Block | null;
+    preview: Block[];
     selected: string[]; hover: { day: string; start: number } | null;
     open: (block: Block) => void; compose: (draft: Block, drawn: boolean) => void; save: (changes: Change[]) => void;
     session: (task: Task, day: string, start: number) => Block;
@@ -56,8 +57,10 @@
     return [...blocks.filter((b) => !ids.has(b.id)), ...moving, ...(draft && !moving.some((b) => b.id === draft.id) ? [draft] : [])];
   });
   const running = $derived([...tasks.values()].filter((t) => t.runningSince !== null));
+  const proposals = $derived(new Set(preview.map((b) => b.id)));
   const columns = $derived(days.map((day) => {
     const mine = visible.filter((b) => b.day === day);
+    const proposed = preview.filter((b) => b.day === day && !mine.some((m) => m.id === b.id));
     const planned = mine.filter((b) => b.taskId && b.id !== draft?.id);
     const stretches = [...work, ...running.map((t) => ({ taskId: t.id, since: t.runningSince!, until: Math.max(now.getTime(), t.runningSince! + 1) }))];
     // A task pays once, on the day that it is planned to be finished.
@@ -67,7 +70,7 @@
     });
     return {
       day,
-      items: layout(mine),
+      items: layout([...mine, ...proposed]),
       work: workOn(day, stretches),
       minutes: planned.reduce((n, b) => n + b.minutes, 0),
       coins: due.reduce((n, t) => n + t.coins, 0),
@@ -268,32 +271,43 @@
           {#each c.items as { block: b, lane, count } (b.id)}
             {const height = $derived(b.minutes * px)}
             {const task = $derived(tasks.get(b.taskId))}
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              class={['slot', { open: openId === b.id, selected: selected.includes(b.id), lifted: moving.includes(b), draft: b.id === draft?.id || (drag?.mode === 'draw' && moving.includes(b)), hidden: hidden(b) }]}
-              data-slot={b.id}
-              style:top="{b.start * px}px"
-              style:height="{height}px"
-              style:left="{(lane * 100) / count}%"
-              style:width="calc({100 / count}% - {lane < count - 1 ? 2 : 0}px)"
-              onpointerdown={(e) => begin(e, 'move', b)}
-              onclick={(e) => fingered(e) && open(b)}
-            >
-              <button type="button" class="face" aria-label="{task?.title ?? b.title}, {range(b)}"></button>
-              {#if b.id === draft?.id || (!b.title && !task)}
-                <span class="ghost">{range(b)}</span>
-              {:else}
-                <Slot
-                  block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1}
-                  over={over(b)} missed={missed(b, task)} check={() => save([put({ ...b, checked: !b.checked })])}
-                />
-              {/if}
-              {#if b.id !== draft?.id}
-                <i class="edge top" onpointerdown={(e) => begin(e, 'top', b)}></i>
-                <i class="edge bottom" onpointerdown={(e) => begin(e, 'bottom', b)}></i>
-              {/if}
-              {#if moving.includes(b) && drag?.mode !== 'draw'}<span class="when">{range(b)}</span>{/if}
-            </div>
+            {#if proposals.has(b.id)}
+              <div
+                class="proposal" title="Proposed · {range(b)}"
+                style:top="{b.start * px}px" style:height="{height}px"
+                style:left="{(lane * 100) / count}%" style:width="calc({100 / count}% - 2px)"
+              >
+                {task?.title ?? b.title}
+                {#if height >= 42}<small>{range(b)}</small>{/if}
+              </div>
+            {:else}
+              <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+              <div
+                class={['slot', { open: openId === b.id, selected: selected.includes(b.id), lifted: moving.includes(b), draft: b.id === draft?.id || (drag?.mode === 'draw' && moving.includes(b)), hidden: hidden(b) }]}
+                data-slot={b.id}
+                style:top="{b.start * px}px"
+                style:height="{height}px"
+                style:left="{(lane * 100) / count}%"
+                style:width="calc({100 / count}% - {lane < count - 1 ? 2 : 0}px)"
+                onpointerdown={(e) => begin(e, 'move', b)}
+                onclick={(e) => fingered(e) && open(b)}
+              >
+                <button type="button" class="face" aria-label="{task?.title ?? b.title}, {range(b)}"></button>
+                {#if b.id === draft?.id || (!b.title && !task)}
+                  <span class="ghost">{range(b)}</span>
+                {:else}
+                  <Slot
+                    block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1}
+                    over={over(b)} missed={missed(b, task)} check={() => save([put({ ...b, checked: !b.checked })])}
+                  />
+                {/if}
+                {#if b.id !== draft?.id}
+                  <i class="edge top" onpointerdown={(e) => begin(e, 'top', b)}></i>
+                  <i class="edge bottom" onpointerdown={(e) => begin(e, 'bottom', b)}></i>
+                {/if}
+                {#if moving.includes(b) && drag?.mode !== 'draw'}<span class="when">{range(b)}</span>{/if}
+              </div>
+            {/if}
           {/each}
         </div>
         {#if c.day === today}<div class="now" style:top="{Math.round(current * px)}px"></div>{/if}
@@ -454,8 +468,29 @@
 
   .slots {
     position: absolute;
-    inset: 0 3px 0 8px;
+    /* Leave the day surface reachable beside even a full-width block. */
+    inset: 0 3px 0 16px;
     pointer-events: none;
+  }
+
+  .proposal {
+    position: absolute;
+    min-height: 5px;
+    padding: 3px 6px;
+    border: 1.5px dashed var(--ember);
+    border-radius: var(--radius-s);
+    background: color-mix(in srgb, var(--ember) 10%, transparent);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 1.25;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+
+  .proposal small {
+    display: block;
+    margin-top: 2px;
+    color: var(--ember);
   }
 
   .slot {
@@ -552,6 +587,7 @@
   .work {
     position: absolute;
     z-index: 1;
+    pointer-events: none;
     left: 2px;
     width: 4px;
     border-radius: 2px;

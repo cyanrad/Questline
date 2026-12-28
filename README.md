@@ -26,6 +26,10 @@ Open **Time blocks** with **Ctrl+B**. Click an empty spot or drag out a span, th
 
 **Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
 
+**Ask the Agent.** Open the robot beside **Tasks**. “Put a time box on 12:05” adds a 30-minute block today, which you can undo. “Organize my to-do tasks for today” fits visible to-dos into free time in order of importance. Review the dashed blocks, select a time to see it on the calendar, then **Approve** or **Discard**. You can ask for changes before approving. A batch is one undo step. Previews expire after ten minutes or when the calendar changes.
+
+These two common requests work locally. For other wording and follow-up questions the panel uses the robot’s selected model. It receives recent planner messages, the local date and time, calendar titles and times, and scheduling details for visible open tasks. Descriptions and notes stay out of the prompt. The agent asks about ambiguous requests. Only a single clear booking at a matching explicit time can skip review.
+
 **Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. The thin lines beside each day show when timers ran. The bar under the date compares that time with scheduled task minutes.
 
 **Repeat a block.** Open a personal block and choose weekdays. Select **Only this one** to make an exception or **All from** to change the series. For more complex schedules, switch to five-field cron, such as `0 8,18 * * MON-FRI`. Choose **Make it a habit** and set the daily minimum. Check off sessions on the calendar to add their minutes together. **Habits** shows twelve weeks of history, streaks and the last 30 days.
