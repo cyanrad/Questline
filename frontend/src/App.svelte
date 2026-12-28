@@ -85,7 +85,6 @@
     if (!page && !isShortcut(e, 'n')) return;
     // Ctrl+B belongs to Bold while writing Markdown.
     if (page === 'planner' && (e.target as Element)?.closest?.('[contenteditable]')) return;
-    if (game.page === 'planner' && document.querySelector('dialog[open]')) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.repeat || game.popupOpen || (!game.ready && page !== 'dungeon') || (touch && page === 'dungeon')) return;

@@ -199,11 +199,14 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 		if err := in.checkLinks(ctx, tx, id); err != nil {
 			return 0, err
 		}
-		status, timer, err := readTimer(ctx, tx, id)
+		status, before, err := readTimer(ctx, tx, id)
 		if err != nil {
 			return 0, err
 		}
-		timer = timer.follow(status, in.Status, in.ActualMinutes, now)
+		timer := before.follow(status, in.Status, in.ActualMinutes, now)
+		if err := logWork(ctx, tx, id, before, timer, now); err != nil {
+			return 0, err
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE tasks SET project_id = ?, title = ?, description = ?, importance = ?, impedance = ?,
 			                 status = ?, expected_minutes = ?, actual_minutes = ?, timer_ms = ?, timer_since = ?, updated_at = ?
@@ -221,19 +224,22 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Task, error) 
 // moving back out keeps what was learned: the task is now expected to take as long as it did.
 func (s *Service) Move(ctx context.Context, id int64, status Status, actualMinutes *int) (Task, error) {
 	return s.write(ctx, func(tx *sql.Tx, now int64) (int64, error) {
-		from, timer, err := readTimer(ctx, tx, id)
+		from, before, err := readTimer(ctx, tx, id)
 		if err != nil {
 			return 0, err
 		}
 		if status == Done && actualMinutes == nil {
-			minutes := config.TimerMinutes(timer.read(now))
+			minutes := config.TimerMinutes(before.read(now))
 			actualMinutes = &minutes
 		}
 		actual, err := checkStatus(status, actualMinutes)
 		if err != nil {
 			return 0, err
 		}
-		timer = timer.follow(from, status, actual, now)
+		timer := before.follow(from, status, actual, now)
+		if err := logWork(ctx, tx, id, before, timer, now); err != nil {
+			return 0, err
+		}
 		res, err := tx.ExecContext(ctx, `
 			UPDATE tasks SET status = ?1, actual_minutes = ?2, updated_at = ?3, timer_ms = ?5, timer_since = ?6,
 			                 expected_minutes = CASE WHEN ?1 <> 'done' THEN coalesce(actual_minutes, expected_minutes) ELSE expected_minutes END

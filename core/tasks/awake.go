@@ -2,6 +2,7 @@ package tasks
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,19 +24,41 @@ const slack = 10 * time.Second
 // Skip makes running timers leave out some time that just went by. One that was started in the meantime was
 // started somewhere else, such as on a phone, and keeps all of its time.
 func (s *Service) Skip(ctx context.Context, asleep time.Duration) error {
-	return s.skip(ctx, asleep, s.now().Add(-asleep+slack))
+	return s.skip(ctx, asleep, 0, s.now().Add(-asleep+slack))
 }
 
-func (s *Service) skip(ctx context.Context, asleep time.Duration, since time.Time) error {
+// skip leaves out a sleep that ended some time ago. Timers that ran before it hold what they had and go on from
+// when it ended, so that the calendar shows two stretches of work with the sleep between them.
+func (s *Service) skip(ctx context.Context, asleep, awake time.Duration, since time.Time) error {
 	if asleep < time.Second {
 		return nil
 	}
-	res, err := s.db.ExecContext(ctx,
-		`UPDATE tasks SET timer_since = min(timer_since + ?, ?) WHERE timer_since <= ?`, asleep.Milliseconds(), s.now().UnixMilli(), since.UnixMilli())
+	now := s.now().UnixMilli()
+	woke := now - awake.Milliseconds()
+	fell := woke - asleep.Milliseconds()
+	var n int64
+	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `
+			INSERT INTO work (task_id, since, until)
+			SELECT id, timer_since, ?1 FROM tasks WHERE timer_since <= ?2 AND ?1 - timer_since >= ?3`,
+			fell, since.UnixMilli(), shortest.Milliseconds())
+		if err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `
+			UPDATE tasks SET timer_ms = timer_ms + max(?1 - timer_since, 0),
+			                 timer_since = CASE WHEN timer_since < ?1 THEN ?2 ELSE min(timer_since + ?3, ?4) END
+			WHERE timer_since <= ?5`, fell, woke, asleep.Milliseconds(), now, since.UnixMilli())
+		if err != nil {
+			return err
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
 	if err != nil {
 		return fmt.Errorf("skip the time asleep: %w", err)
 	}
-	if n, err := res.RowsAffected(); err == nil && n > 0 {
+	if n > 0 {
 		s.emit(event.Timers, n)
 	}
 	return nil
@@ -78,7 +101,7 @@ func (s *Service) Back(ctx context.Context, awake time.Duration) error {
 	if raw != "" && json.Unmarshal([]byte(raw), &last) == nil {
 		gone := time.Duration(s.now().UnixMilli()-last.At) * time.Millisecond
 		if off := gone - awake; off > drift {
-			if err := s.skip(ctx, off, time.UnixMilli(last.At).Add(seenEvery)); err != nil {
+			if err := s.skip(ctx, off, awake, time.UnixMilli(last.At).Add(seenEvery)); err != nil {
 				return err
 			}
 		}

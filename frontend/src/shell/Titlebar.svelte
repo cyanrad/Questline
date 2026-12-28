@@ -63,7 +63,7 @@
       /></span>
     {/each}
   </nav>
-    {#if game.ready && (game.page === 'tasks' || (game.page === 'projects' && !game.openProject))}
+    {#if game.ready && (game.page === 'tasks' || game.page === 'planner' || (game.page === 'projects' && !game.openProject))}
       <span class="filter"><VerticalFilter /></span>
     {/if}
   </div>

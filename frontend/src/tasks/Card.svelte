@@ -6,7 +6,10 @@
   import type { BossName } from '../bosses/art.js';
   import { bossBitmap } from '../bosses/image.js';
   import { game, Status, type Task } from '../game.svelte.js';
+  import { localDay, minute, spoken, time, upcoming } from '../planner/calendar.js';
+  import { clock } from '../ui/clock.js';
   import Currency from '../ui/Currency.svelte';
+  import Icon from '../ui/Icon.svelte';
   import Leds from '../ui/Leds.svelte';
   import Sheen from '../ui/Sheen.svelte';
   import CardTimer from './CardTimer.svelte';
@@ -17,6 +20,14 @@
 
   const boss = $derived((task.boss || null) as BossName | null);
   const gains = $derived(game.gains[task.id] ?? []);
+  /** When the calendar has it next. */
+  const plan = $derived.by(() => {
+    const sessions = task.status === Status.Done || game.page === 'planner' ? undefined : game.plans.get(task.id);
+    if (!sessions) return null;
+    const now = new Date(clock.minute);
+    const next = upcoming(sessions, localDay(now), minute(now))!;
+    return { text: `${spoken(next.session.day, localDay(now))} ${time(next.session.start)}`, missed: next.missed && task.status !== Status.InProgress };
+  });
 </script>
 
 <!-- Everything that moves here moves by transform or opacity alone, so the GPU slides finished
@@ -41,6 +52,9 @@
   <span class="gains">
     <Sheen text="{gains.map((g) => `+${g.levels} to ${g.name}`).join(', ')} on completion" sweep={SWEEP} />
   </span>
+{/if}
+{#if plan}
+  <span class={['plan', { missed: plan.missed }]} title={plan.missed ? 'Missed' : 'Planned'}><Icon name="planner" size={11} />{plan.text}</span>
 {/if}
 <span class="foot">
   <span class="ratings">
@@ -81,6 +95,7 @@
   }
 
   .arena ~ .top .title,
+  .arena ~ .plan,
   .arena ~ .foot {
     text-shadow: 0 1px 3px var(--halo), 0 0 8px var(--halo);
   }
@@ -93,6 +108,22 @@
     font-size: 11.5px;
     font-weight: 500;
     line-height: 1.35;
+  }
+
+  .plan {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    color: var(--text-soft);
+    font-size: 11.5px;
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .missed {
+    color: var(--ember);
   }
 
   /* What doesn't fit beside the ratings goes below them, on the right. */

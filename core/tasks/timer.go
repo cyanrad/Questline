@@ -45,6 +45,21 @@ func (t Timer) follow(from, to Status, actual *int, now int64) Timer {
 	return t
 }
 
+// shortest is the least time that is worth a place in the calendar.
+const shortest = time.Minute
+
+// logWork remembers when somebody worked, once the timer that ran from before stops or starts over.
+func logWork(ctx context.Context, tx *sql.Tx, id int64, before, after Timer, now int64) error {
+	since := before.RunningSince
+	if since == nil || after.RunningSince != nil && *after.RunningSince == *since || now-*since < shortest.Milliseconds() {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO work (task_id, since, until) VALUES (?, ?, ?)`, id, *since, now); err != nil {
+		return fmt.Errorf("log work: %w", err)
+	}
+	return nil
+}
+
 // RunTimer starts or pauses the timer of a task in progress.
 func (s *Service) RunTimer(ctx context.Context, id int64, run bool) (Task, error) {
 	return s.changeTimer(ctx, id, func(status Status, t Timer, now int64) (Timer, error) {
@@ -83,12 +98,20 @@ func (s *Service) SetTimer(ctx context.Context, id int64, minutes int) (Task, er
 func (s *Service) changeTimer(ctx context.Context, id int64, change func(Status, Timer, int64) (Timer, error)) (Task, error) {
 	var task Task
 	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
-		status, timer, err := readTimer(ctx, tx, id)
+		status, before, err := readTimer(ctx, tx, id)
 		if err != nil {
 			return err
 		}
-		if timer, err = change(status, timer, s.now().UnixMilli()); err != nil {
+		now := s.now().UnixMilli()
+		timer, err := change(status, before, now)
+		if err != nil {
 			return err
+		}
+		// A timer that is reset was running by mistake.
+		if timer.TimerMS > 0 {
+			if err := logWork(ctx, tx, id, before, timer, now); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx, `UPDATE tasks SET timer_ms = ?, timer_since = ? WHERE id = ?`, timer.TimerMS, timer.RunningSince, id); err != nil {
 			return fmt.Errorf("save timer: %w", err)

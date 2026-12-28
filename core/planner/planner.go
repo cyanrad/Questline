@@ -146,6 +146,16 @@ func advance(ctx context.Context, tx *sql.Tx, revision int64) error {
 	return nil
 }
 
+// Schedule adds a task together with the time that is set aside for it. Neither exists without the other.
+func Schedule(ctx context.Context, board *tasks.Service, revision int64, slot Block, in tasks.Input) (tasks.Task, error) {
+	return board.CreateLinked(ctx, in, func(tx *sql.Tx, id int64) error {
+		if err := advance(ctx, tx, revision); err != nil {
+			return err
+		}
+		return insert(ctx, tx, Block{ID: slot.ID, Day: slot.Day, Start: slot.Start, Minutes: slot.Minutes, Note: slot.Note, TaskID: id})
+	})
+}
+
 // Convert keeps the original slot as the task's first session. Only an
 // independent block can be converted, even if the caller lost track of a
 // change to the block while the task editor was open.
@@ -200,8 +210,9 @@ func (s *Service) Apply(ctx context.Context, revision int64, changes []Change) (
 			}
 			switch change.Action {
 			case "remove":
+				// An occurrence that was never touched has nothing to remove. It follows its repeat already.
 				if !exists {
-					return errChanged
+					undo = undo[:len(undo)-1]
 				}
 				continue
 			case "revise", "stop":

@@ -5,7 +5,7 @@ import { Kind as UnlockKind, PursuitKind, type State as HomeState } from '../bin
 import type { Idea } from '../bindings/questline/core/ideas/models.js';
 import type { Prize, State as ChestState } from '../bindings/questline/core/chests/models.js';
 import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js';
-import type { Block } from '../bindings/questline/core/planner/models.js';
+import type { Block, Session } from '../bindings/questline/core/planner/models.js';
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import type { Reward as Mastery } from '../bindings/questline/core/mastery/models.js';
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
@@ -67,7 +67,13 @@ class Game {
   #landed: Balances | null = null;
   #adjusted: Promise<unknown> = Promise.resolve();
 
+  /** Every time that is set aside for a task, first to last. */
+  sessions = $state.raw<Session[]>([]);
+  /** The same for each task. */
+  plans = $derived(Map.groupBy(this.sessions, (s) => s.taskId));
+
   page = $state<Page>('tasks');
+  /** A task that asked for a place in the calendar. */
   planTaskId = $state<number | null>(null);
   /** The project whose board is showing on the Projects page. */
   openProjectId = $state<number | null>(null);
@@ -119,9 +125,13 @@ class Game {
   /** Reads everything, at the start and whenever the server was gone for a while. */
   async load(): Promise<void> {
     await this.attempt(async () => {
-      const [balances, tasks, rewards, purchases, ideas] = await Promise.all([
-        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.List(), this.#refresh(),
+      const [balances, tasks, rewards, purchases, ideas, sessions] = await Promise.all([
+        Player.Balances(), Tasks.List(), Rewards.List(), Rewards.Purchases(), Ideas.List(),
+        // A server that wasn't updated yet doesn't know this, and everything else still works.
+        Planner.Sessions().catch(() => null),
+        this.#refresh(),
       ]);
+      this.sessions = sessions ?? [];
       this.ideas = ideas ?? [];
       this.rewards = rewards ?? [];
       this.purchases = purchases ?? [];
@@ -179,6 +189,11 @@ class Game {
   async save(id: number | null, input: Input): Promise<Task> {
     const task = id === null ? await Tasks.Create(input) : await Tasks.Update(id, input);
     return this.#saved(task);
+  }
+
+  /** Adds a task that already has its time in the calendar. */
+  async scheduleNew(revision: number, slot: Block, input: Input): Promise<Task> {
+    return this.#saved(await Planner.Schedule(revision, slot, input));
   }
 
   async convertBlock(revision: number, block: Block, input: Input): Promise<void> {

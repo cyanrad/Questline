@@ -253,18 +253,20 @@ func TestSlowListener(t *testing.T) {
 // The sleep of one computer doesn't matter while somebody is at another.
 func TestSleepOfOneOfTwo(t *testing.T) {
 	f := setup(t, &Access{})
+	// The moment from which the timer would show the same without any break.
 	since := func() (at int64) {
 		t.Helper()
 		_, body := f.call(`{"method":"Tasks.List","args":[]}`)
 		var list struct {
 			Result []struct {
 				RunningSince int64 `json:"runningSince"`
+				TimerMS      int64 `json:"timerMs"`
 			} `json:"result"`
 		}
 		if err := json.Unmarshal([]byte(body), &list); err != nil || len(list.Result) != 1 {
 			t.Fatalf("tasks are %s", body)
 		}
-		return list.Result[0].RunningSince
+		return list.Result[0].RunningSince - list.Result[0].TimerMS
 	}
 	f.call(`{"method":"Projects.Create","args":[{"title":"P","importance":3,"scale":2,"status":"todo","vertical":"work"}]}`)
 	if status, body := f.call(`{"method":"Tasks.Create","args":[{"projectId":1,"title":"T","importance":1,"impedance":1,"status":"in_progress","expectedMinutes":30}]}`); status != 200 {

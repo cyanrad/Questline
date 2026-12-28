@@ -22,15 +22,17 @@ Turn that off from the tray menu.
 
 ## Time blocks
 
-Open the calendar beside Tasks with **Ctrl+B**. Drag across empty time to create a block, drag a block to move it, or pull either edge to resize it. Click or tap for exact times and notes. Ctrl+scroll zooms, and Today returns to the current time.
+Open **Time blocks** with **Ctrl+B**. Click an empty spot or drag out a span, then choose a task, type `Project - New task`, or pick a kind of personal time such as rest, travel or a meeting. On a phone, tap a day in the header and tap the calendar to plan or edit.
 
-- Drag a task from the list onto the week, tap it, or use the calendar button in the task editor. A task can have several sessions across different days. A session uses its project's color and opens the same timer and completion flow as the board. Removing a session leaves the task alone.
-- Open a saved, one-off personal block and choose **Convert to task**. Review the project, estimate and status, then save. The block becomes the task's first scheduled session. A checked block opens as Done, with its duration as the proposed actual time.
-- Use a personal block for rest, travel, meetings or other time. Turn on Repeat to pick weekdays or enter five-field cron, such as `0 8,18 * * MON-FRI`. A habit adds up the minutes of its checked sessions each day. Select a cell in Habits to visit that day.
-- Moving, checking or removing one occurrence leaves an exception. Edit the repeat to change future occurrences while keeping earlier days and individual edits. Repeats lists rules even when the current week has no occurrences.
-- Ctrl+click selects several blocks. Use Delete to remove them or Ctrl+C and Ctrl+V to copy them to the pointer. Copies keep task links and become independent of any repeat. Ctrl+Z and Ctrl+Y undo and redo calendar changes while the planner is open. They leave timer changes and awards alone.
+**Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
 
-Update the server as well as the client. The server stores local dates and five-minute intervals in SQLite and expands repeats on demand. A calendar change from another device clears the local undo history.
+**Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. The thin lines beside each day show when timers ran. The bar under the date compares that time with scheduled task minutes.
+
+**Repeat a block.** Open a personal block and choose weekdays. Select **Only this one** to make an exception or **All from** to change the series. For more complex schedules, switch to five-field cron, such as `0 8,18 * * MON-FRI`. Choose **Make it a habit** and set the daily minimum. Check off sessions on the calendar to add their minutes together. **Habits** shows twelve weeks of history, streaks and the last 30 days.
+
+Drag a block to move it, pull an edge to resize it, or open it for exact times and notes. Ctrl+scroll zooms. Ctrl+click selects multiple blocks. Delete removes them and Ctrl+C then Ctrl+V copies them to the pointer. Copies keep task links and become independent of repeats. Ctrl+Z and Ctrl+Y undo and redo calendar edits while the planner is open. Changes from another device clear that history.
+
+Update the server and client together. The server stores local dates and five-minute intervals in SQLite and expands repeats on demand. Timer history starts with this update. Completed stretches shorter than a minute are omitted from the calendar.
 
 ## The robot
 

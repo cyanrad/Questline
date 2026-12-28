@@ -1,298 +1,644 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
-  import { Status, type Project, type Task } from '../game.svelte.js';
+  import { game, Status, type Project, type Task } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
-  import { isShortcut } from '../lib/keys.js';
   import { toneOf } from '../projects/verticals.js';
-  import Icon from '../ui/Icon.svelte';
-  import { DAYS, clamp, colors, copyAt, fresh, layout, minute, place, plus, put, range, remove, snap, time, type Block, type Change } from './calendar.ts';
+  import Currency from '../ui/Currency.svelte';
+  import {
+    carry, clamp, DAYS, end, fresh, layout, minute, plus, put, range, snap, spoken, stretch, time, upcoming, workOn,
+    type Block, type Change, type Stretch,
+  } from './calendar.ts';
+  import Slot from './Slot.svelte';
 
-  let { first, today, now, blocks, tasks, projects, open, save, session, create, disabled }: {
-    first: string; today: string; now: Date; blocks: Block[]; tasks: Map<number, Task>; projects: Map<number, Project>;
-    open: (block: Block, existing?: boolean) => void; save: (changes: Change[]) => Promise<void>;
-    session: (task: Task, day: string, start: number) => Block; create: (task: Task) => void; disabled: boolean;
+  let {
+    days, shown, today, now, blocks, work, tasks, projects, openId, draft, selected = $bindable(), hover = $bindable(),
+    open, compose, save, session, dismissed, pickDay,
+  }: {
+    /** The whole week, and the part of it that there is room for. */
+    days: string[]; shown: string[];
+    today: string; now: Date; blocks: Block[]; work: Stretch[]; tasks: Map<number, Task>; projects: Map<number, Project>;
+    /** The block that is being looked at. */
+    openId: string | null;
+    /** A block that is still being named. */
+    draft: Block | null;
+    selected: string[]; hover: { day: string; start: number } | null;
+    open: (block: Block) => void; compose: (draft: Block, drawn: boolean) => void; save: (changes: Change[]) => void;
+    session: (task: Task, day: string, start: number) => Block;
+    /** Whether this press already closed something. */
+    dismissed: (e: MouseEvent) => boolean;
+    pickDay: (day: string) => void;
   } = $props();
 
-  const days = $derived(Array.from({length:7}, (_,i) => plus(first,i)));
-  const columns = $derived(days.map(day => layout(blocks.filter(b => b.day === day))));
+  const ZOOM = 'planner.zoom';
+  const [LEAST, MOST] = [34, 240];
+  let zoom = $state(clamp(Number(localStorage.getItem(ZOOM)) || 76, LEAST, MOST));
+  const px = $derived(zoom / 60);
   const current = $derived(minute(now));
-  const title = (b: Block) => tasks.get(b.taskId)?.title ?? b.title;
-  const project = (b: Block) => projects.get(tasks.get(b.taskId)?.projectId ?? 0);
-  const tone = (b: Block) => b.taskId ? toneOf(project(b)?.vertical ?? '') : colors[b.color];
-  const done = (b: Block) => b.checked || tasks.get(b.taskId)?.status === Status.Done;
+
   let scroller: HTMLDivElement;
   let grid: HTMLDivElement;
-  let zoom = $state(clamp(Number(localStorage.getItem('planner.zoom')) || 76, 30, 240));
-  const px = $derived(zoom / 60);
-  let selected = $state.raw<string[]>([]);
-  let clipboard: Block[] = [];
-  let hover: { day: string; start: number } | undefined;
-  let preview = $state.raw<Block>();
-  type Drag = {
-    mode: 'move' | 'top' | 'bottom' | 'draw' | 'task';
-    source: Block; x: number; y: number; scroll: number; pointer: number;
-    moved: boolean;
-  };
-  let drag: Drag | undefined;
+
+  type Mode = 'move' | 'top' | 'bottom' | 'draw' | 'task';
+  interface Drag {
+    mode: Mode; source: Block; group: Block[]; task?: Task; pointer: number;
+    x: number; y: number; scroll: number; moved: boolean; idle: boolean;
+  }
+  let drag = $state.raw<Drag | null>(null);
   let frame = 0;
+  /** Blocks as they are being dragged. */
+  let moving = $state.raw<Block[]>([]);
+  /** A task on its way to the calendar. */
+  let carried = $state.raw<{ task: Task; x: number; y: number } | null>(null);
 
-  export function reveal(day: string, start = 540) {
-    const column = grid.children[days.indexOf(day)] as HTMLElement | undefined;
-    if (column) scroller.scrollLeft = column.offsetLeft + column.offsetWidth / 2 - scroller.clientWidth / 2;
-    scroller.scrollTop = Math.max(0, start * px - scroller.clientHeight * 0.3);
+  const visible = $derived.by(() => {
+    // A draft keeps its id when it is saved, so for a moment it is both.
+    const ids = new Set([...moving, ...(draft ? [draft] : [])].map((b) => b.id));
+    return [...blocks.filter((b) => !ids.has(b.id)), ...moving, ...(draft && !moving.some((b) => b.id === draft.id) ? [draft] : [])];
+  });
+  const running = $derived([...tasks.values()].filter((t) => t.runningSince !== null));
+  const columns = $derived(days.map((day) => {
+    const mine = visible.filter((b) => b.day === day);
+    const planned = mine.filter((b) => b.taskId && b.id !== draft?.id);
+    const stretches = [...work, ...running.map((t) => ({ taskId: t.id, since: t.runningSince!, until: Math.max(now.getTime(), t.runningSince! + 1) }))];
+    // A task pays once, on the day that it is planned to be finished.
+    const due = [...new Set(planned.map((b) => b.taskId))].flatMap((id) => {
+      const task = tasks.get(id);
+      return task && game.plans.get(id)?.at(-1)?.day === day ? [task] : [];
+    });
+    return {
+      day,
+      items: layout(mine),
+      work: workOn(day, stretches),
+      minutes: planned.reduce((n, b) => n + b.minutes, 0),
+      coins: due.reduce((n, t) => n + t.coins, 0),
+      cleared: due.length > 0 && due.every((t) => t.status === Status.Done),
+    };
+  }));
+  const inView = $derived(columns.filter((c) => shown.includes(c.day)));
+
+  const over = (b: Block) => b.day < today || (b.day === today && end(b) <= current);
+  const missed = (b: Block, task: Task | undefined) =>
+    !!task && over(b) && (task.status === Status.Todo || task.status === Status.Blocked) && !!upcoming(game.plans.get(task.id), today, current)?.missed;
+  const hidden = (b: Block) => !!b.taskId && !game.shownProjects.some((p) => p.id === tasks.get(b.taskId)?.projectId);
+
+  /** Scrolls to a moment, a third of the way down. */
+  export function reveal(start: number): void {
+    scroller.scrollTo({ top: Math.max(0, start * px - scroller.clientHeight * 0.3) });
   }
 
-  export function clear() {
-    selected = [];
-    drag = undefined;
-    preview = undefined;
+  export function cancel(): boolean {
+    const was = !!drag;
+    drag = null;
+    moving = [];
+    carried = null;
     cancelAnimationFrame(frame);
+    return was;
   }
 
-  function point(e: PointerEvent) {
-    const r = grid.getBoundingClientRect();
-    const bounds = scroller.getBoundingClientRect();
-    if (e.clientX < Math.max(r.left, bounds.left) || e.clientX >= Math.min(r.right, bounds.right) ||
-        e.clientY < Math.max(r.top, bounds.top + grid.offsetTop) || e.clientY > Math.min(r.bottom, bounds.bottom)) return;
-    const i = clamp(Math.floor((e.clientX - r.left) * 7 / r.width),0,6);
-    return { day: days[i], start: clamp(snap((e.clientY - r.top) / px), 0, 1435) };
+  /** The day and minute under the pointer, or null outside of the grid. */
+  function spot(e: PointerEvent): { day: string; minute: number } | null {
+    const box = grid.getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    const top = view.top + grid.offsetTop;
+    if (e.clientX < box.left || e.clientX >= box.right || e.clientY < top || e.clientY > view.bottom) return null;
+    const column = clamp(Math.floor(((e.clientX - box.left) / box.width) * shown.length), 0, shown.length - 1);
+    return { day: shown[column], minute: clamp((e.clientY - box.top) / px, 0, 1440) };
   }
 
-  function begin(e: PointerEvent, mode: Drag['mode'], source: Block) {
-    if (e.button !== 0 || disabled || e.pointerType === 'touch' || drag) return;
+  function begin(e: PointerEvent, mode: Mode, source: Block, task?: Task): void {
+    // A finger scrolls. It taps to open and to plan.
+    if (e.button !== 0 || drag || e.pointerType === 'touch') return;
     e.preventDefault();
-    drag = { mode, source, x:e.clientX, y:e.clientY, scroll:scroller.scrollTop, pointer:e.pointerId, moved:false };
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.stopPropagation();
+    (document.activeElement as HTMLElement | null)?.blur();
+    const group = mode === 'move' && selected.includes(source.id) ? blocks.filter((b) => selected.includes(b.id)) : [source];
+    drag = {
+      mode, source, group, task, pointer: e.pointerId, x: e.clientX, y: e.clientY, scroll: scroller.scrollTop, moved: false,
+      idle: mode === 'draw' && (dismissed(e) || selected.length > 0),
+    };
+    // The block itself moves from day to day, so something that stays has to hold the pointer.
+    scroller.setPointerCapture(e.pointerId);
   }
 
-  export function pick(e: PointerEvent, task: Task) {
-    begin(e, 'task', session(task, first, 0));
+  export function pick(e: PointerEvent, task: Task): void {
+    begin(e, 'task', session(task, days[0], 0), task);
   }
 
-  function draw(e: PointerEvent) {
-    const p = point(e);
-    if (p) begin(e, 'draw', fresh(p.day, p.start));
+  function draw(e: PointerEvent): void {
+    const at = spot(e);
+    if (at) begin(e, 'draw', fresh(at.day, Math.min(Math.floor(at.minute / 5) * 5, 1435)));
   }
 
-  function move(e: PointerEvent) {
-    const p = point(e);
-    hover = p;
-    cancelAnimationFrame(frame);
+  function onpointermove(e: PointerEvent): void {
+    const at = spot(e);
+    hover = at && { day: at.day, start: snap(at.minute) };
     if (!drag || drag.pointer !== e.pointerId) return;
+    cancelAnimationFrame(frame);
     if (!drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4) return;
     drag.moved = true;
-    const { source, mode } = drag;
-    if (!p) {
-      preview = undefined;
-      return;
+    const { mode, source, group, task } = drag;
+    const by = (e.clientY - drag.y + scroller.scrollTop - drag.scroll) / px;
+    if (mode === 'task') {
+      moving = at ? [{ ...source, day: at.day, start: clamp(snap(at.minute), 0, 1440 - source.minutes) }] : [];
+      carried = at ? null : { task: task!, x: e.clientX, y: e.clientY };
+    } else if (mode === 'draw') {
+      const other = clamp(snap(source.start + by), 0, 1440);
+      moving = [{ ...source, start: Math.min(source.start, other), minutes: Math.max(5, Math.abs(other - source.start)) }];
+    } else if (mode === 'move') {
+      moving = carry(group, source, at?.day ?? moving[group.indexOf(source)]?.day ?? source.day, by);
+    } else moving = [stretch(source, mode, by)];
+    // Near an edge the day scrolls along.
+    const view = scroller.getBoundingClientRect();
+    const inside = e.clientX > view.left && e.clientX < view.right;
+    const speed = !inside ? 0 : e.clientY < view.top + grid.offsetTop + 24 ? -8 : e.clientY > view.bottom - 24 ? 8 : 0;
+    if (speed) {
+      frame = requestAnimationFrame(() => {
+        const before = scroller.scrollTop;
+        scroller.scrollTop += speed;
+        if (before !== scroller.scrollTop) onpointermove(e);
+      });
     }
-    const delta = (e.clientY - drag.y + scroller.scrollTop - drag.scroll) / px;
-    if (mode === 'draw') {
-      const other = clamp(source.start + snap(delta), 0, 1440);
-      preview = { ...source, start: Math.min(source.start, other), minutes: Math.max(5, Math.abs(other - source.start)) };
-    } else if (mode === 'task') {
-      preview = { ...source, day:p.day, start:Math.min(p.start, 1440-source.minutes) };
-    } else preview = place(source,mode,p.day,delta);
-    const bounds = scroller.getBoundingClientRect();
-    const speed = e.clientY < bounds.top + grid.offsetTop + 30 ? -9 : e.clientY > bounds.bottom - 30 ? 9 : 0;
-    if (speed) frame = requestAnimationFrame(() => {
-      const y = scroller.scrollTop;
-      scroller.scrollTop += speed;
-      if (y !== scroller.scrollTop) move(e);
-    });
   }
 
-  function up(e: PointerEvent) {
+  function onpointerup(e: PointerEvent): void {
     if (!drag || drag.pointer !== e.pointerId) return;
-    const {source, mode, moved} = drag;
-    if (moved) move(e);
-    const next = preview;
-    cancelAnimationFrame(frame);
-    drag = undefined;
-    preview = undefined;
-    if (disabled) return;
+    const { mode, source, group, task, moved, idle } = drag;
+    const result = moving;
+    cancel();
     if (moved) {
-      if (!next) return;
-      if (mode === 'draw') open(next,false);
-      else void save([put(next)]);
-    } else if (mode === 'task') {
-      const task = tasks.get(source.taskId);
-      if (task) create(task);
-    } else if (mode === 'draw') {
-      if (selected.length) clear();
-      else open(source,false);
+      if (!result.length) return;
+      if (mode === 'draw') compose(result[0], true);
+      else if (mode === 'task') save([put(result[0])]);
+      else {
+        const changed = result.filter((b, i) => b.day !== group[i].day || b.start !== group[i].start || b.minutes !== group[i].minutes);
+        if (changed.length) save(changed.map(put));
+      }
+    } else if (mode === 'task') game.editing = task!;
+    else if (mode === 'draw') {
+      if (selected.length) selected = [];
+      else if (!idle) compose({ ...source, minutes: Math.min(30, 1440 - source.start) }, false);
     } else if (e.ctrlKey || e.metaKey) {
-      selected = selected.includes(source.id) ? selected.filter(id => id !== source.id) : [...selected,source.id];
+      const all = new Set(selected);
+      if (!all.delete(source.id)) all.add(source.id);
+      selected = [...all];
     } else {
-      clear();
+      selected = [];
       open(source);
     }
   }
 
-  export function keys(e: KeyboardEvent) {
-    const group = blocks.filter(b => selected.includes(b.id));
-    if (e.key === 'Escape' && (drag || selected.length)) clear();
-    else if (isShortcut(e,'c') && group.length) clipboard = group;
-    else if (isShortcut(e,'v') && clipboard.length && hover) void save(copyAt(clipboard,hover.day,hover.start).map(put));
-    else if (e.key === 'Delete' && group.length) void save(group.map(remove));
-    else return;
-    e.preventDefault();
-  }
+  const fingered = (e: MouseEvent): boolean => !e.detail || (e as PointerEvent).pointerType === 'touch';
 
-  async function wheel(e: WheelEvent) {
+  async function onwheel(e: WheelEvent): Promise<void> {
     if (!e.ctrlKey && !e.metaKey) return;
     e.preventDefault();
-    const at = e.clientY - grid.getBoundingClientRect().top;
-    const offset = at / px;
-    zoom = clamp(zoom + (e.deltaY < 0 ? 8 : -8),30,240);
-    localStorage.setItem('planner.zoom',String(zoom));
+    const y = e.clientY - scroller.getBoundingClientRect().top - grid.offsetTop;
+    const at = (scroller.scrollTop + y) / px;
+    zoom = clamp(zoom * Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015)), LEAST, MOST);
+    localStorage.setItem(ZOOM, zoom.toFixed(1));
     await tick();
-    scroller.scrollTop += offset * px - at;
+    scroller.scrollTop = at * px - y;
   }
 
   onMount(() => {
-    reveal(today,current);
-    scroller.addEventListener('wheel',wheel,{passive:false});
-    return () => {
-      scroller.removeEventListener('wheel',wheel);
-      clear();
-    };
+    reveal(days.includes(today) ? current : 540);
+    // Svelte listens to the wheel passively, and then the page would zoom too.
+    scroller.addEventListener('wheel', onwheel, { passive: false });
+    return cancel;
   });
 </script>
 
-<svelte:window onpointermove={move} onpointerup={up} onpointercancel={clear} onblur={clear} />
+<svelte:window {onpointermove} {onpointerup} onpointercancel={cancel} onblur={cancel} />
 
-<div class="calendar">
-  <div class="scroll" bind:this={scroller}>
-    <div class="sheet" style:--hour="{zoom}px">
-      <div class="head">
-        <span class="scale" title="Ctrl + scroll to zoom">{Math.round(zoom / 76 * 100)}%</span>
-        {#each days as day,i}
-          <button class={{ today: day === today }} title="Add a block on {day}" onclick={() => open(fresh(day,540),false)}>
-            <span>{DAYS[i]} <b>{+day.slice(-2)}</b></span>
-            <small>{columns[i].occupied ? formatDuration(columns[i].occupied) : '—'}</small>
-          </button>
-        {/each}
-      </div>
-      <div class="hours">
-        {#each Array(24) as _, h}
-          <span style:height="{zoom}px">{h ? time(h*60) : ''}</span>
-        {/each}
-      </div>
-      <div class="grid" bind:this={grid} style:height="{24 * zoom}px">
-        {#each days as day,i}
-          <div class={['day', { today: today === day }]}>
-            <button class="surface" aria-label="Plan time on {day}" onpointerdown={draw}
-              onclick={e => {
-                if (e.detail && !(e instanceof PointerEvent && e.pointerType === 'touch')) return;
-                const y = e.clientY - grid.getBoundingClientRect().top;
-                open(fresh(day,e.detail ? clamp(snap(y / px),0,1435) : 540),false);
-              }}></button>
-            {#each columns[i].items as {block:b,lane,count} (b.id)}
-              {const height = $derived(b.minutes * px)}
-              {const task = $derived(tasks.get(b.taskId))}
-              {const label = $derived(title(b))}
-              {const checked = $derived(done(b))}
-              <div class={['slot', { selected: selected.includes(b.id), done: checked, tiny: height < 21, running: !!task?.runningSince }]}
-                style:--tone={tone(b)}
-                style:top="{b.start * px}px" style:height="{height}px"
-                style:left="{lane * 100 / count}%" style:width="{100 / count}%">
-                <button class="block" title="{range(b)} · {label}{b.note ? '\n' + b.note : ''}" aria-label="{label}, {range(b)}"
-                  onpointerdown={e => begin(e,'move',b)}
-                  onclick={e => { if (!e.detail || (e instanceof PointerEvent && e.pointerType === 'touch')) open(b); }}>
-                  <span class="name">
-                    {#if height > 20 && (b.series || task?.boss || task?.runningSince)}
-                      <Icon name={b.series ? 'repeat' : task?.runningSince ? 'play' : 'skull'} size={11} />
-                    {/if}
-                    {label}
-                  </span>
-                  {#if height >= 39}<span class="time">{range(b)}</span>{/if}
-                  {#if height >= 57 && task}<span class="project">{project(b)?.title}</span>{/if}
-                  {#if height >= 78 && b.note}<span class="note">{b.note}</span>{/if}
-                </button>
-                {#if b.checkable && height > 21}
-                  <button class="tick" aria-label="Check {label}" aria-pressed={checked}
-                    onclick={() => void save([put({...b,checked:!checked})])}>{#if checked}<Icon name="check" size={12} />{/if}</button>
-                {/if}
-                {#each ['top','bottom'] as edge}
-                  <button class="edge {edge}" tabindex="-1" aria-label="Resize {edge} of {label}"
-                    onpointerdown={e => begin(e,edge as 'top' | 'bottom',b)}></button>
-                {/each}
-              </div>
-            {/each}
-            {#if day === today}<div class="now" style:top="{current * px}px"></div>{/if}
-            {#if preview?.day === day}
-              <div class="preview" style:top="{preview.start*px}px" style:height="{preview.minutes*px}px">
-                <span>{range(preview)} · {formatDuration(preview.minutes)}</span>
-              </div>
-            {/if}
-          </div>
-        {/each}
-      </div>
-    </div>
+<div class="well scroll" bind:this={scroller} style:--count={shown.length}>
+  <div class="head">
+    <i></i>
+    {#each columns as c, i (c.day)}
+      {const share = $derived(c.minutes ? Math.min(c.work.reduce((n, w) => n + w.end - w.start, 0) / c.minutes, 1) : 0)}
+      <button
+        type="button"
+        class={['date', { today: c.day === today, past: c.day < today, away: !shown.includes(c.day), only: shown.length === 1 }]}
+        tabindex={shown.length === 1 ? 0 : -1}
+        aria-label={spoken(c.day, today)}
+        onclick={() => pickDay(c.day)}
+      >
+        <span class="name">{DAYS[i]} <b>{Number(c.day.slice(-2))}</b></span>
+        {#if c.minutes}
+          <span class="sum">
+            <span title="Planned for tasks">{formatDuration(c.minutes)}</span>
+            {#if c.coins}<span class={['coins', { cleared: c.cleared }]} title={c.cleared ? 'Earned' : 'To earn'}><Currency kind="coin" size={9} />{c.coins}</span>{/if}
+          </span>
+          <i class="bar" title="Worked, out of what was planned"><i style:transform="scaleX({share})"></i></i>
+        {/if}
+      </button>
+    {/each}
   </div>
-  <footer>
-    {#if selected.length}
-      <b>{selected.length} selected</b> Ctrl+C to copy · Delete to remove · Esc to clear
-    {:else}
-      <span>Drag to block time · Ctrl+click to select · Ctrl+scroll to zoom</span>
-      <b>{formatDuration(columns.reduce((n,c) => n+c.occupied,0))} planned</b>
-    {/if}
-  </footer>
+  <div class="hours" aria-hidden="true">
+    {#each { length: 23 }, h}<span style:top="{(h + 1) * zoom}px">{time((h + 1) * 60)}</span>{/each}
+  </div>
+  <!-- The click following a tap that dismissed the sheet must not open or check whatever was underneath. -->
+  <div
+    class="grid" bind:this={grid} style:height="{24 * zoom}px" style:--hour="{zoom}px"
+    onclickcapture={(e) => { if (dismissed(e)) e.stopPropagation(); }}
+  >
+    {#each inView as c (c.day)}
+      <div class={['day', { today: c.day === today, past: c.day < today }]} data-day={c.day}>
+        <button
+          type="button"
+          class="surface"
+          aria-label="Plan something on {spoken(c.day, today)}"
+          onpointerdown={draw}
+          onclick={(e) => {
+            if (!fingered(e)) return;
+            const y = e.clientY - grid.getBoundingClientRect().top;
+            const start = e.detail ? clamp(Math.floor(y / px / 15) * 15, 0, 1425) : c.day === today ? Math.min(snap(current), 1425) : 540;
+            compose(fresh(c.day, start, 30), false);
+          }}
+        ></button>
+        {#each c.work as w}
+          <i
+            class={['work', { live: c.day === today && w.end >= current - 1 && tasks.get(w.taskId)?.runningSince }]}
+            style:--tone={toneOf(projects.get(tasks.get(w.taskId)?.projectId ?? 0)?.vertical ?? '')}
+            style:top="{w.start * px}px"
+            style:height="{Math.max((w.end - w.start) * px, 2)}px"
+            title="{tasks.get(w.taskId)?.title ?? ''} {time(Math.floor(w.start))}-{time(Math.floor(w.end))}"
+          ></i>
+        {/each}
+        <div class="slots">
+          {#each c.items as { block: b, lane, count } (b.id)}
+            {const height = $derived(b.minutes * px)}
+            {const task = $derived(tasks.get(b.taskId))}
+            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+            <div
+              class={['slot', { open: openId === b.id, selected: selected.includes(b.id), lifted: moving.includes(b), draft: b.id === draft?.id || (drag?.mode === 'draw' && moving.includes(b)), hidden: hidden(b) }]}
+              data-slot={b.id}
+              style:top="{b.start * px}px"
+              style:height="{height}px"
+              style:left="{(lane * 100) / count}%"
+              style:width="calc({100 / count}% - {lane < count - 1 ? 2 : 0}px)"
+              onpointerdown={(e) => begin(e, 'move', b)}
+              onclick={(e) => fingered(e) && open(b)}
+            >
+              <button type="button" class="face" aria-label="{task?.title ?? b.title}, {range(b)}"></button>
+              {#if b.id === draft?.id || (!b.title && !task)}
+                <span class="ghost">{range(b)}</span>
+              {:else}
+                <Slot
+                  block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1}
+                  over={over(b)} missed={missed(b, task)} check={() => save([put({ ...b, checked: !b.checked })])}
+                />
+              {/if}
+              {#if b.id !== draft?.id}
+                <i class="edge top" onpointerdown={(e) => begin(e, 'top', b)}></i>
+                <i class="edge bottom" onpointerdown={(e) => begin(e, 'bottom', b)}></i>
+              {/if}
+              {#if moving.includes(b) && drag?.mode !== 'draw'}<span class="when">{range(b)}</span>{/if}
+            </div>
+          {/each}
+        </div>
+        {#if c.day === today}<div class="now" style:top="{Math.round(current * px)}px"></div>{/if}
+      </div>
+    {/each}
+  </div>
 </div>
 
+{#if carried}
+  <div class="carried" style:transform="translate({carried.x + 8}px, {carried.y - 12}px)">{carried.task.title}</div>
+{/if}
+
 <style>
-  .calendar { flex: 1; min-width: 0; display: flex; flex-direction: column; user-select: none; }
-  .scroll { flex: 1; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--edge); border-radius: var(--radius-l); box-shadow: var(--shadow-well); background: var(--well); }
-  .sheet { --rail: 54px; display: grid; grid-template-columns: var(--rail) 1fr; position: relative; min-width: 700px; font-variant-numeric: tabular-nums; }
-  .head { grid-column: 1 / -1; display: grid; grid-template-columns: var(--rail) repeat(7,minmax(0,1fr)); background: var(--plate); position: sticky; top: 0; z-index: 3; border-bottom: 1px solid var(--edge); box-shadow: inset 0 1px var(--bevel), var(--shadow-plate); }
-  .head button { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 7px 0; color: var(--text-soft); border-left: 1px solid var(--line); font-size: 13px; }
-  .head b { font-size: 16px; font-family: var(--font-title); color: var(--text); margin-left: 3px; }
-  .head button:hover { background: var(--tint); }
-  .head .today, .head .today b { color: var(--ember); }
-  .head .today { box-shadow: inset 0 -2px var(--ember); }
-  .head small, .scale, .hours, footer { font-size: 11px; color: var(--text-soft); }
-  .scale { display: grid; place-items: center; background: var(--plate); position: sticky; left: 0; color: var(--text-faint); }
-  .hours { position: sticky; left: 0; z-index: 2; background: var(--well); text-align: right; padding-right: 8px; }
-  .hours span { display: block; transform: translateY(-8px); }
-  .grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); }
-  .day { position: relative; border-left: 1px solid var(--line); background: linear-gradient(to bottom,var(--line) 1px,transparent 1px) 0 0/100% var(--hour); }
-  .day.today { background-color: color-mix(in srgb,var(--ember) 4%,transparent); }
-  .surface { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
-  .day::before { content: ''; position: absolute; inset: 0; background: linear-gradient(to bottom,transparent 49%,var(--line) 49%,var(--line) 50%,transparent 50%) 0 0/100% var(--hour); opacity: .55; }
-  .surface:hover { background-color: color-mix(in srgb,var(--text) 2%,transparent); }
-  .slot { position: absolute; }
-  .slot:hover, .slot:focus-within, .selected { z-index: 1; }
-  .block { position: absolute; inset: 1px 2px 0; width: calc(100% - 4px); overflow: hidden; display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 2px; padding: 3px 5px; font-size: 12px; font-weight: 500; line-height: 1.3; border-radius: var(--radius-s); border-left: 3px solid var(--tone); background: color-mix(in srgb,var(--tone) 17%,var(--plate)); box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--tone) 24%,transparent), inset 0 2px var(--bevel); cursor: grab; }
-  .block > span { flex: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .slot:has(.tick) .name { padding-right: 17px; }
-  .name :global(svg) { color: var(--tone); vertical-align: -1px; margin-right: 2px; }
-  .block .note { white-space: normal; overflow-wrap: anywhere; }
-  .time, .project, .note { font-size: 11px; color: color-mix(in srgb,var(--text) 73%,var(--tone)); font-weight: 400; }
-  .tiny .block { font-size: 11px; line-height: 13px; padding: 0 3px; border-radius: 2px; }
-  .tiny:hover .block, .tiny:focus-within .block { min-height: 16px; }
-  .running .block, .block:hover, .selected .block { box-shadow: inset 0 0 0 1px var(--tone), 0 0 10px color-mix(in srgb,var(--tone) 20%,transparent); }
-  .selected .block { outline: 1px solid var(--text); }
-  .done .block { opacity: .62; }
-  .done .name { text-decoration: line-through; }
-  .tick { position: absolute; right: 7px; top: 5px; width: 14px; height: 14px; border: 1px solid var(--tone); color: var(--tone); border-radius: 4px; display: grid; place-items: center; }
-  .tick:hover { background: var(--tint-strong); }
-  .edge { position: absolute; width: 60%; left: 20%; height: 7px; cursor: ns-resize; pointer-events: none; }
-  .top { top: -4px; }
-  .bottom { bottom: -4px; }
-  @media (hover:hover) {
-    .slot:hover .edge, .selected .edge { pointer-events: auto; }
-    .slot:hover .edge::before, .selected .edge::before { display: block; content: ''; margin: auto; width: 40%; height: 3px; border-radius: 2px; background: var(--tone); }
+  .scroll {
+    --rail: 50px;
+    flex: 1;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: var(--rail) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    align-content: start;
+    overflow: hidden auto;
+    overscroll-behavior: contain;
+    /* The same width with and without something to scroll, so that nothing covers Sunday. */
+    scrollbar-gutter: stable;
+    border-radius: var(--radius-l);
+    user-select: none;
+    font-variant-numeric: tabular-nums;
   }
-  .now { position: absolute; pointer-events: none; height: 1px; background: var(--ember); width: 100%; box-shadow: 0 0 5px var(--ember); }
-  .now::before { content: ''; display: block; width: 7px; height: 7px; background: inherit; border-radius: 50%; transform: translate(-3px,-3px); }
-  .preview { position: absolute; inset-inline: 2px; border-radius: var(--radius-s); border: 1px dashed var(--led); background: var(--tint); pointer-events: none; z-index: 2; }
-  .preview span { display: block; font-size: 11px; padding: 3px; background: var(--plate); box-shadow: var(--shadow-plate); }
-  footer { display: flex; justify-content: space-between; padding: 9px 5px 0; }
-  footer b { font-weight: 500; }
-  @media (hover:none), (max-width:640px) {
-    .sheet { min-width: 960px; --rail: 44px; }
-    footer span { display: none; }
-    .block { font-size: 13px; }
+
+  .head {
+    grid-column: 1 / -1;
+    position: sticky;
+    top: 0;
+    z-index: 4;
+    display: grid;
+    grid-template-columns: var(--rail) repeat(7, minmax(0, 1fr));
+    border-bottom: 1px solid var(--edge);
+    background: radial-gradient(circle 0.75px, var(--dots) 100%, transparent) 0 0 / 7px 7px, var(--well);
+  }
+
+  .date {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 1px;
+    min-width: 0;
+    height: 50px;
+    padding: 0 9px;
+    text-align: left;
+    color: var(--text-soft);
+    font-size: 12px;
+    cursor: default;
+  }
+
+  .date.only {
+    cursor: pointer;
+  }
+
+  .name b {
+    margin-left: 2px;
+    color: var(--text);
+    font: var(--title-weight) 15px var(--font-title);
+    font-stretch: var(--title-stretch);
+  }
+
+  .past .name b {
+    color: var(--text-soft);
+  }
+
+  .date.today .name,
+  .date.today .name b {
+    color: var(--ember);
+  }
+
+  .sum {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    overflow: hidden;
+    font-size: 11px;
+    line-height: 1.3;
+    white-space: nowrap;
+  }
+
+  .coins {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    color: color-mix(in srgb, var(--coin) 72%, var(--text-faint));
+    font-weight: 600;
+  }
+
+  .cleared {
+    color: var(--coin);
+    text-shadow: 0 0 8px color-mix(in srgb, var(--coin) 60%, transparent);
+  }
+
+  /* Fills up with what was really worked. */
+  .bar {
+    position: absolute;
+    inset: auto 9px 3px;
+    height: 2px;
+    border-radius: 1px;
+    overflow: hidden;
+    background: var(--led-off);
+  }
+
+  .bar > i {
+    display: block;
+    height: 100%;
+    background: var(--status-done);
+    transform-origin: left;
+    transition: transform 300ms ease;
+  }
+
+  .hours {
+    position: relative;
+    color: var(--text-faint);
+    font-size: 11px;
+  }
+
+  .hours span {
+    position: absolute;
+    right: 9px;
+    line-height: 1;
+    transform: translateY(-50%);
+  }
+
+  .grid {
+    position: relative;
+    display: grid;
+    grid-template-columns: repeat(var(--count), minmax(0, 1fr));
+  }
+
+  .day {
+    position: relative;
+    border-left: 1px solid var(--line);
+    background: linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% var(--hour);
+  }
+
+  .day.today {
+    background-color: color-mix(in srgb, var(--ember) 3.5%, transparent);
+  }
+
+  .surface {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    cursor: crosshair;
+  }
+
+  .surface:focus-visible {
+    outline-offset: -3px;
+  }
+
+  .slots {
+    position: absolute;
+    inset: 0 3px 0 8px;
+    pointer-events: none;
+  }
+
+  .slot {
+    position: absolute;
+    min-height: 5px;
+    pointer-events: auto;
+    cursor: grab;
+  }
+
+  .slot:is(:hover, :focus-within, .open, .selected) {
+    z-index: 1;
+  }
+
+  .face {
+    position: absolute;
+    inset: 0 0 1px;
+    border-radius: min(var(--radius-s), 8px);
+    cursor: inherit;
+  }
+
+  .face:focus-visible {
+    z-index: 1;
+    outline-offset: 0;
+  }
+
+  .open .face,
+  .selected .face {
+    z-index: 1;
+    box-shadow: 0 0 0 1.5px var(--led);
+    pointer-events: none;
+  }
+
+  .hidden {
+    opacity: 0.22;
+  }
+
+  .lifted {
+    z-index: 3;
+    cursor: grabbing;
+    filter: drop-shadow(0 8px 12px #0007);
+  }
+
+  .ghost {
+    position: absolute;
+    inset: 0 0 1px;
+    padding: 3px 7px;
+    overflow: hidden;
+    border: 1.5px dashed var(--led);
+    border-radius: min(var(--radius-s), 8px);
+    background: var(--tint);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .draft {
+    z-index: 2;
+  }
+
+  .draft .face {
+    box-shadow: none;
+  }
+
+  .when {
+    position: absolute;
+    left: 0;
+    bottom: calc(100% + 3px);
+    padding: 3px 7px;
+    border-radius: 5px;
+    background: var(--panel);
+    box-shadow: var(--shadow-lifted);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+
+  .edge {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: min(7px, 30%);
+    cursor: ns-resize;
+  }
+
+  .top {
+    top: -1px;
+  }
+
+  .bottom {
+    bottom: -1px;
+  }
+
+  /* When the timer of a task really ran, beside what was planned. */
+  .work {
+    position: absolute;
+    z-index: 1;
+    left: 2px;
+    width: 4px;
+    border-radius: 2px;
+    background: var(--tone);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--tone) 70%, transparent);
+  }
+
+  .live {
+    animation: breathe 2.4s ease-in-out infinite;
+  }
+
+  @keyframes breathe {
+    50% { opacity: 0.45; }
+  }
+
+  .now {
+    position: absolute;
+    z-index: 2;
+    left: 0;
+    right: 0;
+    height: 2px;
+    background: var(--ember);
+    box-shadow: 0 0 6px color-mix(in srgb, var(--ember) 80%, transparent);
+    pointer-events: none;
+  }
+
+  .carried {
+    position: fixed;
+    z-index: 15;
+    top: 0;
+    left: 0;
+    max-width: 220px;
+    padding: 6px 10px;
+    overflow: hidden;
+    border-radius: var(--radius-s);
+    background: var(--plate);
+    box-shadow: var(--shadow-lifted);
+    font-size: 13px;
+    font-weight: 500;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    pointer-events: none;
+  }
+
+  @media (hover: none) {
+    .edge {
+      display: none;
+    }
+  }
+
+  /* One day at a time, and the head chooses which. */
+  @media (max-width: 640px) {
+    .scroll {
+      --rail: 44px;
+    }
+
+    .head {
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+    }
+
+    .head > i {
+      display: none;
+    }
+
+    .date {
+      align-items: center;
+      height: 52px;
+      padding: 0;
+    }
+
+    .date:not(.away) {
+      background: var(--tint);
+    }
+
+    .name {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      line-height: 1.25;
+    }
+
+    .name b {
+      margin: 0;
+    }
+
+    .sum {
+      display: none;
+    }
   }
 </style>

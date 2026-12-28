@@ -2,263 +2,520 @@
   import { onDestroy, tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
   import { Planner } from '../../bindings/questline/api/index.js';
-  import type { View } from '../../bindings/questline/core/planner/models.js';
-  import { game, messageOf, type Input, type Task } from '../game.svelte.js';
-  import { timerMinutes } from '../lib/timer.js';
+  import { game, messageOf, Status, type Input, type Project, type Task } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
+  import { NARROW } from '../lib/phone.js';
+  import { timerMinutes } from '../lib/timer.js';
+  import { clock } from '../ui/clock.js';
   import IconButton from '../ui/IconButton.svelte';
-  import Dialog from '../ui/Dialog.svelte';
-  import FinishingCard from '../tasks/FinishingCard.svelte';
-  import { date, localDay, minute, monday, plus, short, fresh, suggested, type Block, type Change } from './calendar.ts';
+  import {
+    copyAt, date, firstGap, foresee, fresh, localDay, minute, monday, occurrence, plus, put, remove, room, short, suggested,
+    weekday, type Block, type Change, type View,
+  } from './calendar.ts';
+  import Composer from './Composer.svelte';
+  import Details from './Details.svelte';
+  import Habits from './Habits.svelte';
+  import Popover from './Popover.svelte';
+  import Tasks from './Tasks.svelte';
   import Week from './Week.svelte';
-  import Drawer from './Drawer.svelte';
-  import BlockDialog from './BlockDialog.svelte';
-  import Routines from './Routines.svelte';
 
-  const compact = new MediaQuery('(max-width: 960px)');
-  let now = $state(new Date());
-  const timer = setInterval(() => now = new Date(), 15_000);
-  onDestroy(() => {
-    clearInterval(timer);
-    game.finishing = null;
-  });
+  type Side = 'tasks' | 'habits' | '';
+  const SIDE = 'planner.side';
+
+  const narrow = new MediaQuery(NARROW);
+  /** There isn't room for the week and a list beside it. */
+  const tight = new MediaQuery('(max-width: 900px)');
+
+  const now = $derived(new Date(clock.minute));
   const today = $derived(localDay(now));
+  const current = $derived(minute(now));
+  /** Any day of the week that is shown, and the one that a phone shows. */
   let anchor = $state(localDay(new Date()));
   const first = $derived(monday(anchor));
-  const last = $derived(plus(first, 6));
-  const day = $derived(today >= first && today <= last ? today : anchor);
-  let tab = $state<'Week' | 'Habits' | 'Repeats'>('Week');
-  let drawer = $state(!compact.current && localStorage.getItem('planner.drawer') !== 'closed');
-  let week = $state<Week>();
-  let view = $state.raw<View>();
+  const days = $derived(Array.from({ length: 7 }, (_, i) => plus(first, i)));
+
+  let side = $state<Side>('');
+  $effect.pre(() => {
+    // It would lie on top of the week, so it only opens there when it is asked for.
+    side = tight.current ? '' : ((localStorage.getItem(SIDE) as Side | null) ?? 'tasks');
+  });
+  let week = $state<ReturnType<typeof Week>>();
+  let view = $state.raw<View | null>(null);
   let loaded = $state('');
-  let busy = $state(false);
   let error = $state('');
-  let edit = $state.raw<{ block: Block; existing: boolean; revision: number }>();
+  let selected = $state.raw<string[]>([]);
+  let hover = $state.raw<{ day: string; start: number } | null>(null);
+  let clipboard: Block[] = [];
+
+  /** What is open beside the week: a block that exists, or one that doesn't have a name yet. */
+  let openId = $state<string | null>(null);
+  let eager = $state(false);
+  let draft = $state.raw<{ block: Block; drawn: boolean; habit: boolean } | null>(null);
+
   let undo = $state.raw<Change[][]>([]);
   let redo = $state.raw<Change[][]>([]);
-  let sequence = 0;
   let expected = -1;
-  const sessions = $derived(view?.sessions ?? []);
-  const ready = $derived(!!view && loaded === first && !error);
-  const tasks = $derived(new Map(game.tasks.map(t => [t.id,t])));
-  const projects = $derived(new Map(game.projects.map(p => [p.id,p])));
-  const rules = $derived(view?.rules ?? []);
-  const blocks = $derived((view?.blocks ?? []).filter(b => !b.taskId || tasks.has(b.taskId)));
+  let sequence = 0;
 
-  async function refresh() {
-    const id = ++sequence;
+  const tasks = $derived(new Map(game.tasks.map((t) => [t.id, t])));
+  const projects = $derived(new Map(game.projects.map((p) => [p.id, p])));
+  const blocks = $derived(loaded === first ? (view?.blocks ?? []).filter((b) => !b.taskId || tasks.has(b.taskId)) : []);
+  const rules = $derived(view?.rules ?? []);
+  const opened = $derived(blocks.find((b) => b.id === openId) ?? null);
+
+  async function refresh(): Promise<void> {
+    const mine = ++sequence;
     const start = first;
     try {
       const next = await Planner.View(start, today);
-      if (id !== sequence) return;
-      if (expected !== next.revision) {
+      if (mine !== sequence) return;
+      if (next.revision !== expected) {
+        // Somebody else changed it, and going back would undo that too.
         undo = [];
         redo = [];
-        week?.clear();
       }
       expected = next.revision;
       view = next;
       loaded = start;
+      game.sessions = next.sessions ?? [];
       error = '';
     } catch (e) {
-      if (id === sequence) error = messageOf(e);
+      if (mine === sequence) error = messageOf(e);
     }
   }
 
   $effect(() => {
-    // The shared task list also refreshes on reconnect and remote changes.
+    // The tasks are read again whenever anything changed anywhere.
     void game.tasks;
     void first;
     void today;
     untrack(() => void refresh());
   });
 
-  async function apply(changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit') {
-    if (!ready || !view || busy) throw new Error('Wait for the week to load');
-    if (edit && edit.revision !== view.revision) throw new Error('The calendar changed. Close and reopen this block.');
-    busy = true;
-    const revision = view.revision;
-    ++sequence;
-    try {
-      const inverse = (await Planner.Apply(revision, changes)) ?? [];
-      expected = revision + 1;
-      if (mode === 'undo') {
-        undo = undo.slice(0,-1);
-        redo = [...redo, inverse];
-      } else {
-        redo = mode === 'redo' ? redo.slice(0,-1) : [];
-        undo = [...undo.slice(-49), inverse];
+  let queue: Promise<unknown> = Promise.resolve();
+
+  /** One change after the other, however fast they come. */
+  function inTurn<T>(action: () => Promise<T>): Promise<T> {
+    const turn = queue.then(action);
+    queue = turn.catch(() => {});
+    return turn;
+  }
+
+  const apply = (changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit'): Promise<void> =>
+    inTurn(async () => {
+      if (!view) throw new Error('The calendar is still loading');
+      const { revision } = view;
+      // It shows at once, and the answer replaces this guess.
+      view = { ...view, blocks: foresee(view.blocks ?? [], changes) };
+      try {
+        const inverse = (await Planner.Apply(revision, changes)) ?? [];
+        expected = revision + 1;
+        if (mode === 'undo') {
+          undo = undo.slice(0, -1);
+          redo = [...redo, inverse];
+        } else {
+          redo = mode === 'redo' ? redo.slice(0, -1) : [];
+          undo = [...undo.slice(-49), inverse];
+        }
+      } finally {
+        await refresh();
       }
-      week?.clear();
-    } finally {
-      await refresh();
-      busy = false;
+    });
+
+  const save = (changes: Change[]): void => void game.attempt(() => apply(changes));
+
+  function history(back: boolean): void {
+    void game.attempt(async () => {
+      await queue;
+      const changes = (back ? undo : redo).at(-1);
+      if (changes) await apply(changes, back ? 'undo' : 'redo');
+    });
+  }
+
+  function close(): void {
+    openId = null;
+    draft = null;
+    eager = false;
+    game.finishing = null;
+  }
+
+  /** Leaving a field saves it, and a field that disappears is never left. */
+  function leave(): void {
+    if ((document.activeElement as HTMLElement | null)?.closest('.popover')) (document.activeElement as HTMLElement).blur();
+    close();
+  }
+
+  function open(block: Block, isNew = false): void {
+    close();
+    openId = block.id;
+    eager = isNew;
+  }
+
+  function session(task: Task, day: string, start: number): Block {
+    const minutes = suggested(task.expectedMinutes, timerMinutes(task, Date.now()), game.plans.get(task.id) ?? [], today, current);
+    return fresh(day, start, minutes, task.id);
+  }
+
+  async function show(day: string, start: number): Promise<void> {
+    anchor = day;
+    if (tight.current) side = '';
+    await tick();
+    week?.reveal(start);
+  }
+
+  async function look(day: string, start: number, id?: string): Promise<void> {
+    leave();
+    await show(day, start);
+    if (!id) return;
+    await refresh();
+    openId = blocks.find((b) => b.id === id || (b.series === id && b.day === day))?.id ?? null;
+  }
+
+  // Naming a draft.
+
+  function settle(block: Block, isNew = false, id = block.id): void {
+    // The user may already have dismissed this draft or started another one.
+    if (draft?.block.id !== block.id) return;
+    draft = null;
+    openId = id;
+    eager = isNew;
+  }
+
+  async function pick(task: Task): Promise<void> {
+    const { block, drawn } = draft!;
+    let { minutes } = block;
+    if (!drawn) minutes = Math.min(session(task, block.day, block.start).minutes, room(blocks, block.day, block.start));
+    const next = { ...block, taskId: task.id, minutes };
+    await apply([put(next)]);
+    settle(next);
+  }
+
+  async function createTask(title: string, home: Project | string): Promise<void> {
+    const { block } = draft!;
+    const project = typeof home === 'string' ? await game.createProject(home) : home;
+    const input: Input = {
+      projectId: project.id, title, description: '', importance: 3, impedance: 3, status: Status.Todo,
+      expectedMinutes: block.minutes, actualMinutes: null, tagIds: [],
+    };
+    await inTurn(async () => {
+      const revision = view!.revision;
+      try {
+        await game.scheduleNew(revision, block, input);
+        expected = revision + 1;
+      } finally {
+        await refresh();
+      }
+    });
+    settle(block);
+  }
+
+  async function createPlain(color: string, title: string): Promise<void> {
+    const { block, habit } = draft!;
+    const named = { ...block, color, title: title || color.charAt(0).toUpperCase() + color.slice(1) };
+    if (!habit) {
+      await apply([put(named)]);
+      settle(named, !title);
+      return;
     }
+    const cron = `${block.start % 60} ${Math.floor(block.start / 60)} * * *`;
+    await apply([put({ ...named, series: named.id, cron, minimum: block.minutes, checkable: true })]);
+    settle(named, false, occurrence(named.id, block.day));
   }
 
-  async function convert(block: Block, input: Input) {
-    if (!ready || !edit || edit.revision !== view?.revision) throw new Error('The calendar changed. Reopen the block.');
-    busy = true;
-    try {
-      await game.convertBlock(edit.revision, block, input);
-      // Calendar undo cannot undo a task or its awards. Leave the old revision
-      // behind so the refresh discards any undo entries for the personal block.
-      edit = undefined;
-      await jump(block.day, block.start);
-    } finally {
-      await refresh();
-      busy = false;
+  async function newHabit(): Promise<void> {
+    leave();
+    const at = firstGap(blocks, days, today, current, 30) ?? { day: days.includes(today) ? today : first, start: 540 };
+    await show(at.day, at.start);
+    draft = { block: fresh(at.day, at.start), drawn: false, habit: true };
+  }
+
+  /** Finds a place for a task by itself: the first gap from now on that it fits into. */
+  async function plan(task: Task): Promise<void> {
+    leave();
+    if (first !== monday(today)) {
+      anchor = today;
+      await tick();
     }
-  }
-
-  function history(back: boolean) {
-    const changes = (back ? undo : redo).at(-1);
-    if (changes && !busy) void game.attempt(() => apply(changes, back ? 'undo' : 'redo'));
-  }
-
-  function toggleDrawer() {
-    drawer = !drawer;
-    if (!compact.current) localStorage.setItem('planner.drawer', drawer ? 'open' : 'closed');
-  }
-
-  function open(block: Block, existing = true) {
-    if (!ready || !view || busy) return;
-    edit = { block, existing, revision: view.revision };
-    if (compact.current) drawer = false;
-  }
-
-  function session(task: Task, when: string, start: number): Block {
-    const minutes = suggested(task.expectedMinutes, timerMinutes(task, now.getTime()), sessions.filter(s => s.taskId === task.id), today, minute(now));
-    return fresh(when, start, minutes, task.id);
-  }
-
-  function create(task?: Task) {
-    if (task) tab = 'Week';
-    const start = day === today ? Math.min(1410, Math.ceil(minute(now) / 5) * 5) : 540;
-    open(task ? session(task, day, start) : fresh(day, start), false);
+    await inTurn(refresh);
+    if (error || loaded !== first) return;
+    const slot = session(task, today, 0);
+    let at = firstGap(blocks, days, today, current, slot.minutes);
+    if (!at) {
+      const next = days.map((day) => plus(day, 7));
+      const following = await Planner.View(next[0], today);
+      at = firstGap(following.blocks ?? [], next, today, current, slot.minutes);
+      if (!at) throw new Error('No free slot long enough this week or next. Pick a shorter session on the calendar.');
+    }
+    const block = { ...slot, ...at };
+    await apply([put(block)]);
+    await show(block.day, block.start);
+    open(block);
   }
 
   $effect(() => {
-    if (!ready || !game.planTaskId || busy) return;
+    if (!view || !game.planTaskId) return;
     const task = tasks.get(game.planTaskId);
     game.planTaskId = null;
-    if (task) untrack(() => create(task));
+    if (task) untrack(() => void game.attempt(() => plan(task)));
   });
 
-  async function jump(when: string, start?: number) {
-    anchor = when;
-    tab = 'Week';
-    if (compact.current) drawer = false;
-    await tick();
-    week?.reveal(when, start);
+  async function convert(block: Block, input: Input): Promise<void> {
+    await inTurn(async () => {
+      try {
+        await game.convertBlock(view!.revision, block, input);
+      } finally {
+        // Its earlier changes can't be taken back any more, because now a task depends on it.
+        await refresh();
+      }
+    });
   }
 
-  function keys(e: KeyboardEvent) {
-    if (game.popupOpen || document.querySelector('dialog[open]') || e.defaultPrevented) return;
-    if (e.key === 'Escape' && drawer && compact.current) {
+  let pressed: PointerEvent | null = null;
+
+  function onpointerdowncapture(e: PointerEvent): void {
+    pressed = null;
+    if (!openId && !draft) return;
+    const at = e.target as Element;
+    if (at.closest('.popover, dialog') || document.querySelector('dialog[open]')) return;
+    if (openId && !selected.length && (e.ctrlKey || e.metaKey) && at.closest('[data-slot]')) selected = [openId];
+    pressed = e;
+    leave();
+  }
+
+  function toggle(which: Side): void {
+    side = side === which ? '' : which;
+    if (!tight.current) localStorage.setItem(SIDE, side);
+  }
+
+  function onkeydown(e: KeyboardEvent): void {
+    if (game.popupOpen || game.award || e.defaultPrevented || document.querySelector('dialog[open]')) return;
+    if (e.key === 'Escape') {
+      if (!week?.cancel()) {
+        if (openId || draft) leave();
+        else if (selected.length) selected = [];
+        else if (side && tight.current) side = '';
+        else return;
+      }
       e.preventDefault();
-      drawer = false;
       return;
     }
-    if ((e.target as Element)?.closest?.('input, textarea, select, [contenteditable]')) return;
-    if (isShortcut(e,'z') || isShortcut(e,'y') || (e.ctrlKey && e.shiftKey && e.code === 'KeyZ')) {
-      e.preventDefault();
-      history(isShortcut(e,'z'));
-    } else if (tab === 'Week' && ready && !busy) week?.keys(e);
+    if ((e.target as Element | null)?.closest?.('input, textarea, select, [contenteditable]')) return;
+    const chosen = blocks.filter((b) => (selected.length ? selected.includes(b.id) : b.id === openId));
+    if (isShortcut(e, 'z')) history(true);
+    else if (isShortcut(e, 'y') || (e.ctrlKey && e.shiftKey && e.code === 'KeyZ')) history(false);
+    else if (isShortcut(e, 'c') && chosen.length) clipboard = chosen;
+    else if (isShortcut(e, 'v') && clipboard.length && hover) save(copyAt(clipboard, hover.day, hover.start).map(put));
+    else if (e.key === 'Delete' && chosen.length) {
+      close();
+      selected = [];
+      save(chosen.map(remove));
+    } else return;
+    e.preventDefault();
   }
+
+  onDestroy(() => (game.finishing = null));
 </script>
 
-<svelte:window onkeydown={keys} />
-<section aria-label="Time blocks">
-  <header>
-    <div class="tabs well">
-      {#each ['Week', 'Habits', 'Repeats'] as name}
-        <button class={{ active: tab === name }} aria-pressed={tab === name} onclick={() => tab = name as typeof tab}>{name}</button>
-      {/each}
-    </div>
-    {#if tab === 'Week'}
-      <div class="dates">
-        <IconButton icon="left" label="Previous week" onclick={() => anchor = plus(anchor,-7)} />
-        <label title="Jump to date">
-          {short(first)} – {short(last)} <span>{date(last).getFullYear()}</span>
-          <input type="date" aria-label="Jump to date" value={anchor} onchange={e => e.currentTarget.value && jump(e.currentTarget.value, 540)} />
-        </label>
-        <IconButton icon="right" label="Next week" onclick={() => anchor = plus(anchor,7)} />
-        <button onclick={() => jump(today, minute(now))}>Today</button>
-      </div>
-    {/if}
-    <div class="tools">
-      <IconButton icon="undo" label="Undo calendar edit (Ctrl+Z)" disabled={!undo.length || busy} onclick={() => history(true)} />
-      <IconButton icon="redo" label="Redo calendar edit (Ctrl+Y)" disabled={!redo.length || busy} onclick={() => history(false)} />
-      <IconButton icon="add" label={tab === 'Week' ? 'New block' : tab === 'Habits' ? 'New habit' : 'New repeat'} disabled={!ready || busy} lit onclick={() => create()} />
-      {#if tab === 'Week'}
-        <IconButton icon="tasks" label="Task list" lit={drawer} aria-pressed={drawer} onclick={toggleDrawer} />
-      {/if}
-    </div>
-  </header>
-  {#if error}
-    <p role="alert">{error} <button onclick={refresh}>Retry</button></p>
-  {:else}
-    <div class={['body', { hidden: tab !== 'Week' }]} aria-busy={!ready || busy}>
-      <Week bind:this={week} {first} {today} {now} blocks={ready ? blocks : []} {tasks} {projects} {open}
-        {session} {create} save={(changes) => game.attempt(() => apply(changes))} disabled={!ready || busy} />
-      {#if drawer}
-        {#if compact.current}<button class="scrim" aria-label="Close task list" onclick={toggleDrawer}></button>{/if}
-        <Drawer {sessions} {today} {create} {jump} close={toggleDrawer}
-          pick={(e,task) => !compact.current && week?.pick(e,task)} />
-      {/if}
-    </div>
-    {#if tab !== 'Week' && ready}
-      <Routines habits={tab === 'Habits' ? view?.habits ?? [] : null} {rules} {today} {jump} {open} add={() => create()} />
-    {/if}
-  {/if}
-</section>
+<svelte:window {onkeydown} {onpointerdowncapture} />
 
-{#if edit}
-  {#key edit}
-    <BlockDialog block={edit.block} existing={edit.existing} {rules} {sessions} {today} {tab}
-      stale={edit.revision !== view?.revision}
-      close={() => edit = undefined} {jump} {convert}
-      save={async (change) => {
-        await apply([change]);
-        edit = undefined;
-        if (change.action === 'put' && !change.block.skipped && tab === 'Week') void jump(change.block.day,change.block.start);
-      }} />
+<main>
+  <header>
+    <IconButton icon="left" label="The week before" onclick={() => (anchor = plus(anchor, -7))} />
+    <label title="Go to a day">
+      {short(days[0])} - {short(days[6])}
+      <input type="date" aria-label="Go to a day" value={anchor} onclick={(e) => e.currentTarget.showPicker()} onchange={(e) => e.currentTarget.value && (anchor = e.currentTarget.value)} />
+    </label>
+    <IconButton icon="right" label="The week after" onclick={() => (anchor = plus(anchor, 7))} />
+    {#if !days.includes(today) || (narrow.current && anchor !== today)}
+      <button type="button" class="back" onclick={() => void show(today, current)}>Today</button>
+    {/if}
+    <span></span>
+    <IconButton icon="undo" label="Undo (Ctrl+Z)" disabled={!undo.length} onclick={() => history(true)} />
+    <IconButton icon="redo" label="Redo (Ctrl+Y)" disabled={!redo.length} onclick={() => history(false)} />
+    <IconButton icon="hobby" label="Habits" lit={side === 'habits'} aria-pressed={side === 'habits'} onclick={() => toggle('habits')} />
+    <IconButton icon="tasks" label="Tasks" lit={side === 'tasks'} aria-pressed={side === 'tasks'} onclick={() => toggle('tasks')} />
+  </header>
+  {#if error}<p role="alert">{error} <button type="button" onclick={() => void refresh()}>Try again</button></p>{/if}
+  <div class="body">
+    <Week
+      bind:this={week} bind:selected bind:hover
+      {days} shown={narrow.current ? [anchor] : days} {today} {now} {blocks} work={view?.work ?? []} {tasks} {projects}
+      openId={openId ?? null} draft={draft?.block ?? null}
+      open={(b) => open(b)}
+      compose={(block, drawn) => {
+        close();
+        draft = { block, drawn, habit: false };
+      }}
+      {save} {session}
+      dismissed={(e) => pressed === e || (pressed?.pointerType === 'touch' && e.detail > 0)}
+      pickDay={(day) => (anchor = day)}
+    />
+    {#if side}
+      {#if tight.current}<button type="button" class="scrim" aria-label="Close" onclick={() => (side = '')}></button>{/if}
+      <aside class="well">
+        {#if side === 'tasks'}
+          <Tasks {today} now={current} pick={(e, task) => week?.pick(e, task)} plan={(task) => void game.attempt(() => plan(task))} look={(day, start) => void look(day, start)} />
+        {:else}
+          <Habits habits={view?.habits ?? []} {rules} {today} add={() => void newHabit()} look={(day, start, series) => void look(day, start, series)} />
+        {/if}
+      </aside>
+    {/if}
+  </div>
+</main>
+
+{#if draft}
+  <Popover anchor={draft.block.id} version={draft} label="New block">
+    <Composer
+      draft={draft.block} habit={draft.habit} {today} now={current}
+      move={(slot) => {
+        if (slot.day !== draft!.block.day) void show(slot.day, slot.start);
+        draft = { ...draft!, drawn: true, block: { ...draft!.block, ...slot } };
+      }}
+      {pick} create={createTask} plain={createPlain}
+    />
+  </Popover>
+{:else if opened}
+  {#key opened.id}
+    <Popover anchor={opened.id} version={opened} label="Block">
+      <Details
+        block={opened} task={tasks.get(opened.taskId)} rule={rules.find((r) => r.id === opened.series)} {today} now={current} {eager}
+        save={(changes, then) =>
+          void game.attempt(async () => {
+            await apply(changes);
+            if (then) openId = then;
+          })}
+        {close} look={(day, start) => void look(day, start)} {convert}
+      />
+    </Popover>
   {/key}
-{/if}
-{#if game.finishing}
-  <Dialog label="Finish task" width="380px" onclose={() => game.finishing = null}>
-    <div class="card"><FinishingCard task={game.finishing} /></div>
-  </Dialog>
 {/if}
 
 <style>
-  section { flex: 1; min-height: 0; padding: 6px 20px 20px; display: flex; flex-direction: column; gap: 12px; }
-  header, .dates, .tools, .tabs { display: flex; align-items: center; gap: 3px; }
-  header { gap: 12px; flex-wrap: wrap; }
-  .tools { margin-left: auto; }
-  .tabs { padding: 3px; }
-  header button, p button { color: var(--text-soft); padding: 4px 11px; font-weight: 500; font-size: 13px; border-radius: calc(var(--radius-s) * .75); }
-  header button:hover, p button:hover { background: var(--tint); color: var(--text); }
-  header .active { background: var(--plate); color: var(--text); box-shadow: inset 0 1px var(--bevel), var(--shadow-plate); }
-  .dates label { position: relative; font: var(--title-weight) 16px var(--font-title); font-stretch: var(--title-stretch); text-align: center; min-width: 145px; }
-  .dates span { color: var(--text-soft); font-weight: 400; }
-  .dates input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; }
-  .dates input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
-  .dates label:focus-within { outline: 1px solid var(--line-strong); }
-  .body { position: relative; min-height: 0; display: flex; flex: 1; gap: var(--board-gap); }
-  .hidden { display: none; }
-  .scrim { position: absolute; inset: 0; background: var(--scrim); z-index: 4; }
-  .card { position: relative; display: flex; flex-direction: column; gap: 8px; padding: 20px; overflow: hidden; border-radius: var(--radius-l); }
-  @media (max-width: 790px) {
-    section { padding: 4px 10px 10px; gap: 6px; }
-    header { gap: 2px; }
-    .dates { order: 3; width: 100%; justify-content: center; }
-    header button { padding: 6px 8px; }
+  main {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    padding: 0 20px 20px;
   }
-  @media (max-width: 380px) {
-    .tools { gap: 0; }
-    .tools :global(button) { width: 32px; }
+
+  header {
+    flex: none;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 38px;
+    margin-left: -8px;
+  }
+
+  header > span {
+    flex: 1;
+  }
+
+  label {
+    position: relative;
+    min-width: 128px;
+    text-align: center;
+    font: var(--title-weight) 15px var(--font-title);
+    font-stretch: var(--title-stretch);
+  }
+
+  label:hover {
+    color: var(--ember);
+  }
+
+  label:focus-within {
+    border-radius: 3px;
+    outline: 1.5px solid var(--line-strong);
+    outline-offset: 2px;
+  }
+
+  label input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .back {
+    padding: 4px 10px;
+    border-radius: var(--radius-s);
+    color: var(--ember);
+    font-size: 13px;
+    font-weight: 500;
+  }
+
+  .back:hover {
+    background: var(--tint);
+  }
+
+  p {
+    margin: 0 0 4px;
+    color: var(--danger);
+    font-size: 13px;
+  }
+
+  p button {
+    color: var(--text);
+    text-decoration: underline;
+  }
+
+  .body {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: var(--board-gap);
+  }
+
+  aside {
+    flex: none;
+    width: clamp(250px, 21vw, 310px);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    border-radius: var(--radius-l);
+  }
+
+  .scrim {
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    aside {
+      position: absolute;
+      z-index: 5;
+      inset: 0 0 0 auto;
+      width: min(320px, 100%);
+      background: var(--panel);
+      box-shadow: var(--shadow-lifted);
+    }
+
+    .scrim {
+      display: block;
+      position: absolute;
+      z-index: 5;
+      inset: 0;
+      border-radius: var(--radius-l);
+      background: var(--scrim);
+    }
+  }
+
+  @media (max-width: 640px) {
+    main {
+      padding: 0 12px 12px;
+    }
+
+    header {
+      gap: 0;
+      height: 44px;
+    }
+
+    label {
+      min-width: 116px;
+      font-size: 14px;
+    }
   }
 </style>

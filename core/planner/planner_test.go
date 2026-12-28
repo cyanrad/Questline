@@ -151,3 +151,79 @@ func TestSessionsFollowBoardWithoutWritingToIt(t *testing.T) {
 		t.Fatal(v)
 	}
 }
+
+func TestOccurrenceFollowsItsRepeatAgain(t *testing.T) {
+	s := open(t)
+	apply(t, s, 0, Change{habit(), "put"})
+	b := week(t, s, monday).Blocks[0]
+	b.Start = 600
+	apply(t, s, 1, Change{b, "put"})
+	r := habit()
+	r.Title, r.Cron = "Read a book", "0 10 * * *"
+	// The occurrence was edited on its own before, and now becomes the example for the rest.
+	undo := apply(t, s, 2, Change{r, "revise"}, Change{Block{ID: b.ID}, "remove"})
+	v := week(t, s, monday)
+	if len(v.Blocks) != 7 || v.Blocks[0].Title != "Read a book" || v.Blocks[0].Start != 600 {
+		t.Fatal(v.Blocks)
+	}
+	// One that was never touched is no reason to refuse.
+	if undo := apply(t, s, 3, Change{Block{ID: v.Blocks[1].ID}, "remove"}); len(undo) != 0 {
+		t.Fatal(undo)
+	}
+	apply(t, s, 4, undo...)
+	if v = week(t, s, monday); len(v.Blocks) != 10 || v.Blocks[0] != b {
+		t.Fatal(v.Blocks)
+	}
+}
+
+func TestScheduleAndWork(t *testing.T) {
+	s := open(t)
+	ctx := t.Context()
+	if _, err := s.db.Exec("INSERT INTO projects (id,title,importance,status,created_at,updated_at) VALUES (1,'P',3,'indefinite',0,0)"); err != nil {
+		t.Fatal(err)
+	}
+	board := tasks.New(s.db, func(string, any) {})
+	in := tasks.Input{ProjectID: 1, Title: "Slides", Importance: 3, Impedance: 2, ExpectedMinutes: 45, Status: tasks.Todo}
+	slot := Block{ID: "a", Day: monday, Start: 540, Minutes: 45, Title: "ignored", Color: "rest"}
+	for _, bad := range []struct {
+		revision int64
+		minutes  int
+	}{{7, 45}, {0, 44}} {
+		b := slot
+		b.Minutes = bad.minutes
+		if _, err := Schedule(ctx, board, bad.revision, b, in); err == nil {
+			t.Fatal("scheduled", bad)
+		}
+	}
+	if list, err := board.List(ctx); err != nil || len(list) != 0 {
+		t.Fatal("a task was left without its session", list, err)
+	}
+	task, err := Schedule(ctx, board, 0, slot, in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sessions, err := s.Sessions(ctx)
+	if err != nil || len(sessions) != 1 || sessions[0] != (Session{task.ID, monday, 540, 45}) {
+		t.Fatal(sessions, err)
+	}
+
+	at := func(day string) int64 {
+		d, _ := date(day)
+		return d.UnixMilli()
+	}
+	for _, since := range []int64{at("2026-12-20"), at("2026-12-29"), at("2027-01-09")} {
+		if _, err := s.db.Exec("INSERT INTO work (task_id, since, until) VALUES (?, ?, ?)", task.ID, since, since+60_000); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := Stretch{task.ID, at("2026-12-29"), at("2026-12-29") + 60_000}
+	if v := week(t, s, monday); len(v.Work) != 1 || v.Work[0] != want {
+		t.Fatal(v.Work)
+	}
+	if err := board.Delete(ctx, task.ID); err != nil {
+		t.Fatal(err)
+	}
+	if v := week(t, s, monday); len(v.Work) != 0 || len(v.Sessions) != 0 {
+		t.Fatal(v)
+	}
+}
