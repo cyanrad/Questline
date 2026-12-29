@@ -49,7 +49,7 @@ It gets to see the date and time, the titles and times on the calendar, and your
 It needs a [data-central](docs/agent.md#what-the-user-really-did) server, whose address goes into `QUESTLINE_ACTIVITY_URL` on the Questline server.
 The agent only looks when a request is about what you did.
 Start a message with `/data` to make it look first, such as "/data add my last workout to Monday".
-What it looks up goes to the model you chose: apps, titles of windows, what you asked coding agents, meetings, calls, sleep, workouts and trips.
+What it looks up goes to the model you chose: apps, titles of windows, what you asked or typed to coding agents, meetings, calls, sleep, workouts and trips.
 With `/data` it can search everything else in there too.
 
 **Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. What a task took is the sum of its sessions up to now, or up to when it was finished, and changing them later corrects what it earned. Type another number into the task to overrule the calendar.

@@ -72,6 +72,9 @@ func TestDay(t *testing.T) {
 			row(unix(10, 21, 0), 0, "Questline", "Disabled: #Computer. Never bypass. ship it"),
 			row(unix(10, 21, 5), 0, "Game", "[Image: original 1x1]"),
 			row(unix(10, 21, 9), 0, "agent", "<calendar> It is Tue")),
+		"fact_typed": rows(
+			row(unix(10, 22, 0), 0, "steel", "make the main\tmenu 3D"),
+			row(unix(10, 23, 0), 0, "steel", "continue")),
 		"fact_calendar_events": rows(row(unix(10, 0, 0), 3000, "invited to", "Sprint planning")),
 		"fact_watch_workouts":  rows(row(unix(10, 5, 0), 600, "workout", "strength_training")),
 		"fact_watch_sleep":     "Binder Error: no such column",
@@ -83,7 +86,7 @@ func TestDay(t *testing.T) {
 	want := `Every five minutes, with how long each thing was in front of them. The last record is from 10:30.
   10:00 chrome 2m ("Payment"); ardia 2m ("Exterior wood stain"); steel 20s
   10:15 something 30s
-  10:20 slack 5s ("Abbas (DM)"); asked an AI in "Questline" "ship it"; had an AI work on "Game"
+  10:20 slack 5s ("Abbas (DM)"); asked an AI in "Questline" "ship it"; had an AI work on "Game"; typed to an AI "make the main menu 3D"
   10:25 locked computer 5m; Instagram on the phone 3m
 Besides:
   10:00-10:30 invited to "Sprint planning"

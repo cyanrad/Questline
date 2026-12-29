@@ -71,5 +71,7 @@ The agent in the time blocks can fill the calendar with what happened, not only 
   `core/activity/` turns a day into steps of five minutes, and `core/planner/activity.go` adds which times are empty and the rules for filling them.
 - `search_data`, `describe_data` and `query_data` are only there when a message starts with `/data`.
   Then nothing in the calendar can change before one of the tools has worked.
-- Once it has looked, a block with a note is refused, and a long title is sent back once to be made shorter.
+- Once it has looked, a block with a note is refused, and a title that is long or says nothing is sent back to be improved.
+- Names should look like the user's own, so `read_activity` also lists what they called their tasks and blocks lately.
+  What the work was about mostly comes from what they typed to coding agents.
 - Blocks from records only belong to a task when the user says so, because time on a task pays coins.

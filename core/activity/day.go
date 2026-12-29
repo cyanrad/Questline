@@ -38,6 +38,10 @@ var sources = []source{
 		FROM clean.fact_phone_app_sessions WHERE duration_s >= 1 AND package NOT ILIKE '%launcher%' AND epoch_s < $to AND epoch_s + duration_s > $from ORDER BY 1`},
 	{name: "prompts", query: `SELECT CAST(epoch(event_time_local) AS BIGINT) - $zone AS began, 0, coalesce(workspace, ''), coalesce(prompt_preview, '')
 		FROM clean.fact_agent_requests WHERE NOT is_subagent AND began >= $from AND began < $to ORDER BY 1`},
+	// Not every coding agent keeps its prompts, and its window rarely says more than its name. Whatever is typed
+	// anywhere else stays private.
+	{name: "typing", query: `SELECT epoch_s, 0, app_name, coalesce("text", '')
+		FROM clean.fact_typed WHERE regexp_matches(app_name, '^(steel|t3_code|cursor|cardivore|claude|codex)') AND epoch_s >= $from AND epoch_s < $to ORDER BY 1`},
 	{name: "meetings", long: true, query: `SELECT DISTINCT epoch_s, duration_min * 60, 'invited to', coalesce(summary, '')
 		FROM clean.fact_calendar_events WHERE NOT is_all_day AND NOT is_cancelled AND coalesce(my_rsvp, '') <> 'declined'
 		AND epoch_s < $to AND epoch_s + duration_min * 60 > $from ORDER BY 1`},
@@ -92,6 +96,8 @@ const (
 	maxApps  = 3
 	maxNames = 2
 	maxName  = 70
+	// What they asked for says the most about their work, so there is more room for it.
+	maxAsked = 200
 )
 
 // Day tells what the user did between two minutes of a day, for a model to read. The day is given by its midnight,
@@ -135,8 +141,12 @@ func (w *Warehouse) Day(ctx context.Context, midnight time.Time, from, to int) (
 				continue
 			}
 			latest = max(latest, last)
-			if s.name == "prompts" {
-				if asked, ok := prompt(r); ok {
+			if s.name == "prompts" || s.name == "typing" {
+				say := prompt
+				if s.name == "typing" {
+					say = typed
+				}
+				if asked, ok := say(r); ok {
 					at(steps, begin, first).asked = append(at(steps, begin, first).asked, asked)
 				}
 				continue
@@ -261,12 +271,7 @@ var browsers = []string{" - Google Chrome", " - Brave", " - Microsoft Edge"}
 
 // tidy takes out of the title of a window what says nothing about it.
 func tidy(title, app string) string {
-	title = strings.Join(strings.Fields(strings.Map(func(r rune) rune {
-		if unicode.Is(unicode.Cf, r) {
-			return -1 // Marks that nobody sees.
-		}
-		return r
-	}, title)), " ")
+	title = plain(title)
 	for _, name := range browsers {
 		title = strings.TrimSuffix(title, name)
 	}
@@ -279,10 +284,29 @@ func tidy(title, app string) string {
 	return shorten(title, maxName)
 }
 
+// plain puts a text on one line, without marks that nobody sees.
+func plain(text string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if unicode.Is(unicode.Cf, r) {
+			return -1
+		}
+		return r
+	}, text)), " ")
+}
+
 // What programs put into a prompt by themselves says nothing about what the user wanted.
 const steelEnds = "Never bypass."
 
 var automatic = []string{"<", "[", "This session is being continued", "Concurrent threads"}
+
+// typed says what the user wrote to a coding agent, with every slip of the keyboard. Single words say nothing.
+func typed(r record) (string, bool) {
+	text := shorten(plain(r.detail), maxAsked)
+	if len(strings.Fields(text)) < 3 {
+		return "", false
+	}
+	return "typed to an AI " + strconv.Quote(text), true
+}
 
 // prompt says what the user asked a coding agent for. Questline's own agent doesn't count.
 func prompt(r record) (string, bool) {
@@ -290,7 +314,7 @@ func prompt(r record) (string, bool) {
 	if i := strings.LastIndex(text, steelEnds); i >= 0 {
 		text = text[i+len(steelEnds):]
 	}
-	text = tidy(text, "")
+	text = shorten(plain(text), maxAsked)
 	if strings.HasPrefix(text, "<calendar>") {
 		return "", false
 	}

@@ -66,6 +66,17 @@ func TestReadActivity(t *testing.T) {
 			t.Errorf("missing %q in\n%s", want, got)
 		}
 	}
+	// It sees how they name things, but nothing of a project that they hide.
+	d.task(1, "Write the pricing email", 3, 30)
+	d.task(2, "Secret", 3, 30)
+	old := d.task(1, "Ancient", 3, 30)
+	if _, err := d.db.Exec(`UPDATE tasks SET status='done', actual_minutes=5, updated_at=0 WHERE id=?`, old); err != nil {
+		t.Fatal(err)
+	}
+	got = d.use("read_activity", `{"day":"2026-12-29"}`)
+	if !strings.Contains(got, `finished lately: "Write the pricing email" of "Talk"`+"\n") || !strings.Contains(got, `call their blocks: "Call", "Lunch", "Mail", "Sleep"`) {
+		t.Error(got)
+	}
 	if !records.midnight.Equal(time.Date(2026, 12, 28, 20, 0, 0, 0, time.UTC)) || records.from != 0 || records.to != 605 {
 		t.Errorf("%+v", records)
 	}
@@ -85,8 +96,8 @@ func TestReadActivity(t *testing.T) {
 func TestBlocksFromRecords(t *testing.T) {
 	d, _ := recorded(t)
 	_, use := d.turn()
-	const long = `{"changes":[{"do":"add","day":"2026-12-29","start":"09:00","minutes":10,"title":"Reviewing Fenix Query IDE 0.1.22 release","kind":"tech"}]}`
-	const noted = `{"changes":[{"do":"add","day":"2026-12-29","start":"09:00","minutes":10,"title":"Reviewing Fenix","note":"0.1.22"}]}`
+	const long = `{"changes":[{"do":"add","day":"2026-12-29","start":"09:00","minutes":10,"title":"Reviewing the shop 0.1.22 release","kind":"tech"}]}`
+	const noted = `{"changes":[{"do":"add","day":"2026-12-29","start":"09:00","minutes":10,"title":"Reviewing the shop","note":"0.1.22"}]}`
 	// By themselves, notes and long titles are fine.
 	if r := use("propose_plan", noted); r.Failed || !strings.Contains(r.Text, "already over") {
 		t.Error(r)
@@ -96,6 +107,9 @@ func TestBlocksFromRecords(t *testing.T) {
 		t.Error(r)
 	}
 	if r := use("propose_plan", long); r.Failed || !strings.Contains(r.Text, "is too long") || strings.Contains(r.Text, "already over") {
+		t.Error(r)
+	}
+	if r := use("propose_plan", strings.Replace(long, "Reviewing the shop 0.1.22 release", "Working on the shop", 1)); r.Failed || !strings.Contains(r.Text, "doesn't say what they did") {
 		t.Error(r)
 	}
 	if r := use("propose_plan", strings.Replace(long, " 0.1.22 release", "", 1)); r.Failed || strings.Contains(r.Text, "But look") {
