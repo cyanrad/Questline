@@ -1,13 +1,15 @@
 <script lang="ts">
+  import type { BossName } from '../bosses/art.js';
+  import { bossBitmap } from '../bosses/image.js';
   import { game, Status, type Task } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
-  import { asSortKey, type SortKey } from '../lib/sort.js';
+  import { asSortKey } from '../lib/sort.js';
   import { toneOf } from '../projects/verticals.js';
   import CardTimer from '../tasks/CardTimer.svelte';
-  import SortMenu from '../tasks/SortMenu.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
+  import Leds from '../ui/Leds.svelte';
   import { STATUSES } from '../ui/StatusGlyph.svelte';
   import { spoken, time, upcoming } from './calendar.ts';
   import { arrange, minutesOf } from './tray.ts';
@@ -20,12 +22,11 @@
   } = $props();
 
   const CLOSED = 'planner.closed';
-  const SORT = 'planner.sort';
   const PAGE = 60;
+  const ART_SIZE = 84;
 
   let query = $state('');
   let limit = $state(PAGE);
-  let sort = $state(asSortKey(localStorage.getItem(SORT) ?? undefined));
   let closed = $state<string[]>(JSON.parse(localStorage.getItem(CLOSED) ?? '["done"]'));
   let search: HTMLInputElement;
 
@@ -44,7 +45,8 @@
   );
   const sections = $derived.by(() => {
     let room = limit;
-    return arrange(found, sort).map((s) => {
+    // Each status is sorted the way its column on the board is.
+    return arrange(found, (status) => asSortKey(game.ui.sort?.[status])).map((s) => {
       const shown = isOpen(s.status) ? s.tasks.slice(0, room) : [];
       room -= shown.length;
       return { ...s, shown, label: STATUSES.find((x) => x.value === s.status)!.label };
@@ -55,11 +57,6 @@
   function toggle(status: string): void {
     closed = closed.includes(status) ? closed.filter((s) => s !== status) : [...closed, status];
     localStorage.setItem(CLOSED, JSON.stringify(closed));
-  }
-
-  function order(key: SortKey): void {
-    sort = key;
-    localStorage.setItem(SORT, key);
   }
 
   function clear(): void {
@@ -84,7 +81,6 @@
     }}
   />
   {#if query}<IconButton icon="close" label="Clear" onclick={clear} />{/if}
-  <SortMenu value={sort} onchange={order} />
   <IconButton icon="add" label="New task (Ctrl+N)" onclick={() => (game.editing = 'new')} />
 </header>
 <div class="list">
@@ -100,7 +96,7 @@
         {const project = $derived(projects.get(task.projectId))}
         {const done = $derived(task.status === Status.Done)}
         {const next = $derived(done ? null : upcoming(game.plans.get(task.id), today, now))}
-        <!-- It looks like the block that it becomes. Dragged onto the week it gets a time, and a click opens it, as on the board. -->
+        <!-- Dragged onto the week it gets a time, and a click opens it, as on the board. -->
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
         <div
           class={['block', { done }]}
@@ -109,29 +105,36 @@
           onpointerdown={(e) => !done && pick(e, task)}
           onclick={(e) => (done || !e.detail || (e as unknown as PointerEvent).pointerType === 'touch') && (game.editing = task)}
         >
+          {#if task.boss}
+            <span class={['arena', { defeated: done }]}>
+              {#await bossBitmap(task.boss as BossName, ART_SIZE) then src}<img {src} alt="" draggable="false" />{/await}
+            </span>
+          {/if}
           <button type="button" class="face" aria-label={task.title}></button>
           <span class="top">
             <span class="title">{task.title}</span>
             <span class="length">{formatDuration(minutesOf(task))}</span>
           </span>
-          <span class="foot">
-            <span class="coins"><Currency kind="coin" size={9} />{task.coins}</span>
+          <span class="middle">
             <span class="project" title={project?.title}>{project?.title}</span>
+            {#if task.status === Status.InProgress}
+              <CardTimer {task} />
+            {:else if next}
+              <button
+                type="button" class={['when', { missed: next.missed }]} title={next.missed ? 'Missed. Show it in the week' : 'Show it in the week'}
+                onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => look(next.session.day, next.session.start))}
+              >{spoken(next.session.day, today)} {time(next.session.start)}</button>
+            {/if}
+          </span>
+          <span class="foot">
+            <span title="Importance {task.importance}"><Leds rating="importance" value={task.importance} /></span>
+            <span title="Impedance {task.impedance}"><Leds rating="impedance" value={task.impedance} /></span>
+            <span class="coins"><Currency kind="coin" size={9} />{task.coins}</span>
             {#if !done}
-              <span class="side">
-                {#if task.status === Status.InProgress}
-                  <CardTimer {task} />
-                {:else if next}
-                  <button
-                    type="button" class={['when', { missed: next.missed }]} title={next.missed ? 'Missed. Show it in the week' : 'Show it in the week'}
-                    onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => look(next.session.day, next.session.start))}
-                  >{spoken(next.session.day, today)} {time(next.session.start)}</button>
-                {/if}
-                <button
-                  type="button" class="plan" title="Plan it into the next free time" aria-label="Plan {task.title} into the next free time"
-                  onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => plan(task))}
-                ><Icon name="planner" size={13} /></button>
-              </span>
+              <button
+                type="button" class="plan" title="Plan it into the next free time" aria-label="Plan {task.title} into the next free time"
+                onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => plan(task))}
+              ><Icon name="planner" size={13} /></button>
             {/if}
           </span>
         </div>
@@ -244,14 +247,14 @@
     margin-left: auto;
   }
 
-  /* The same surface as in the week. */
+  /* The border alone says which part of life it belongs to. */
   .block {
     flex: none;
     position: relative;
     padding: 6px 7px 5px 9px;
     border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--plate));
     border-radius: min(var(--radius-s), 8px);
-    background: color-mix(in srgb, var(--tone) 13%, var(--plate));
+    background: var(--plate);
     font-size: 12px;
     line-height: 1.35;
     font-variant-numeric: tabular-nums;
@@ -278,7 +281,6 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 2px;
   }
 
   .title {
@@ -294,19 +296,66 @@
     color: var(--text-soft);
   }
 
-  .foot,
-  .side {
+  .middle,
+  .foot {
     display: flex;
     align-items: center;
+    gap: 10px;
     min-height: 22px;
   }
 
-  .foot {
-    gap: 8px;
+  .middle {
+    justify-content: space-between;
   }
 
-  .coins {
+  .middle > :global(button) {
+    flex: none;
+    margin: 0;
+  }
+
+  /* The splat lies in the corner, below everything, and what is written over it stays readable. */
+  .arena {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    border-radius: inherit;
+  }
+
+  .arena img {
+    position: absolute;
+    right: -8px;
+    bottom: -20px;
+    width: 84px;
+    height: 84px;
+    opacity: 0.85;
+  }
+
+  .arena ~ :is(.top, .middle, .foot) {
+    text-shadow: 0 1px 3px var(--halo), 0 0 8px var(--halo);
+  }
+
+  .arena ~ .foot .plan:not(:hover) {
+    color: var(--text);
+    filter: drop-shadow(0 0 2px var(--halo)) drop-shadow(0 0 4px var(--halo));
+  }
+
+  .defeated {
+    filter: var(--defeated);
+  }
+
+  .top,
+  .coins,
+  .project {
+    position: relative;
+    pointer-events: none;
+  }
+
+  .foot > span {
+    position: relative;
     display: flex;
+  }
+
+  .foot .coins {
     align-items: center;
     gap: 4px;
     color: var(--coin);
@@ -321,18 +370,8 @@
     text-overflow: ellipsis;
   }
 
-  .side {
-    flex: none;
-    position: relative;
-    margin-left: auto;
-    gap: 6px;
-  }
-
-  .side > :global(button:not(.plan)) {
-    margin: 0;
-  }
-
   .when {
+    position: relative;
     padding-right: 2px;
     color: var(--text-soft);
   }
@@ -347,6 +386,8 @@
   }
 
   .plan {
+    position: relative;
+    margin-left: auto;
     display: grid;
     place-items: center;
     width: 24px;
@@ -388,8 +429,8 @@
       height: 44px;
     }
 
-    .foot,
-    .side {
+    .middle,
+    .foot {
       min-height: 32px;
     }
 

@@ -3,7 +3,6 @@ import { sortTasks, type SortKey, type Sortable } from '../lib/sort.ts';
 /** The parts of a task that decide where it lies. */
 export interface Item extends Sortable {
   status: string;
-  updatedAt: number;
 }
 
 export interface Section<T> {
@@ -18,12 +17,11 @@ const ORDER = ['in_progress', 'todo', 'blocked', 'done'];
 
 export const minutesOf = (t: Sortable): number => t.actualMinutes ?? t.expectedMinutes;
 
-/** Lays tasks out by their status alone, in the order asked for. What was finished last comes first. */
-export function arrange<T extends Item>(tasks: T[], sort: SortKey): Section<T>[] {
-  const sorted = Map.groupBy(sortTasks(tasks, sort), (t) => t.status);
-  sorted.get('done')?.sort((a, b) => b.updatedAt - a.updatedAt);
+/** Lays tasks out by their status alone, each status in the order asked for. */
+export function arrange<T extends Item>(tasks: T[], sortOf: (status: string) => SortKey): Section<T>[] {
+  const all = Map.groupBy(tasks, (t) => t.status);
   return ORDER.flatMap((status) => {
-    const mine = sorted.get(status);
-    return mine ? [{ status, tasks: mine, minutes: mine.reduce((n, t) => n + minutesOf(t), 0) }] : [];
+    const mine = sortTasks(all.get(status) ?? [], sortOf(status));
+    return mine.length ? [{ status, tasks: mine, minutes: mine.reduce((n, t) => n + minutesOf(t), 0) }] : [];
   });
 }

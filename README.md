@@ -28,7 +28,7 @@ While the window is open, **Update** appears at the top and restarts the app whe
 
 Open **Time blocks** with **Ctrl+B**. Click an empty spot or drag out a span, then choose a task, type `Project - New task`, or pick a kind of personal time such as rest, travel or a meeting. On a phone, tap a day in the header and tap the calendar to plan or edit.
 
-**Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. The list is divided by status, with blocked tasks after the ones to do, and finds tasks by their own name or their project's. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
+**Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. The list is divided by status and sorted like the columns of the board, and finds tasks by their own name or their project's. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
 
 **Ask the Agent.** Open the robot beside **Tasks**, and tell it what you want in your own words.
 
