@@ -11,7 +11,6 @@ import (
 	"questline/core/agent"
 	"questline/core/chat"
 	"questline/core/chests"
-	"questline/core/dungeon"
 	"questline/core/home"
 	"questline/core/ideas"
 	"questline/core/ledger"
@@ -295,20 +294,6 @@ func (s *Ideas) Dismiss(ctx context.Context, id int64) ([]ideas.Idea, error) {
 	return s.core.Ideas.Dismiss(ctx, id)
 }
 
-// Withdraw takes something out of the dungeon again.
-func (s *Ideas) Withdraw(ctx context.Context, id int64) ([]ideas.Idea, error) {
-	return s.core.Ideas.Withdraw(ctx, id)
-}
-
-// Tried says what the game thinks of something that the robot made for it, with a picture in base64 if it is fine.
-func (s *Ideas) Tried(id int64, picture string, complaints []string) error {
-	raw, err := base64.StdEncoding.DecodeString(picture)
-	if err == nil {
-		s.core.Ideas.Tried(id, raw, complaints)
-	}
-	return err
-}
-
 // Painted hands over a picture that the robot asked for, in base64.
 func (s *Ideas) Painted(id int64, picture string) error {
 	raw, err := base64.StdEncoding.DecodeString(picture)
@@ -369,19 +354,6 @@ func (s *Player) SaveHidden(ctx context.Context, verticals []string) error {
 
 func (s *Player) SaveSort(ctx context.Context, sort map[string]string) error {
 	return s.core.Settings.SaveSort(ctx, sort)
-}
-
-// Dungeon keeps the save of the dungeon game, and has no part in the game itself.
-type Dungeon struct{ core *core.Core }
-
-// State tells which save is the latest, and which of some others were ever here.
-func (s *Dungeon) State(ctx context.Context, about []string) (dungeon.State, error) {
-	return s.core.Dungeon.State(ctx, about)
-}
-
-// Save keeps a save if it continues the latest one, and answers with the one that is the latest then.
-func (s *Dungeon) Save(ctx context.Context, v dungeon.Version) (dungeon.State, error) {
-	return s.core.Dungeon.Save(ctx, v)
 }
 
 // Computer is what a client tells about the computer it runs on, because the server is on another one.

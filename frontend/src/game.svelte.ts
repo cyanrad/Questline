@@ -19,7 +19,7 @@ import { elapsed, timerMinutes } from './lib/timer.js';
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
-export type Page = 'tasks' | 'planner' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot' | 'dungeon';
+export type Page = 'tasks' | 'planner' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot';
 
 /** A task can take at most a week. Go enforces it; this only decides when to ask. */
 const MAX_MINUTES = 7 * 24 * 60;
@@ -54,8 +54,6 @@ class Game {
   trying = $state<string | null>(null);
   /** The idea of the robot that is being looked at in the house. */
   looking = $state<number | null>(null);
-  /** The one that is being played in the dungeon, before it is really there. */
-  playing = $state.raw<Idea | null>(null);
   theme = $derived(this.trying ?? this.ui.theme);
   /** The medal being worn. */
   medal = $derived(this.home?.medals?.find((m) => m.key === this.ui.medal) ?? null);
@@ -392,13 +390,6 @@ class Game {
     // It is in the house before it stops being an idea, so that there is never a moment without it.
     const [rewards] = await Promise.all([Rewards.List(), this.#refresh()]);
     this.rewards = rewards ?? [];
-    this.ideas = ideas ?? [];
-  }
-
-  /** Takes something out of the dungeon again. */
-  async withdraw(id: number): Promise<void> {
-    const ideas = await Ideas.Withdraw(id);
-    await this.#refresh();
     this.ideas = ideas ?? [];
   }
 

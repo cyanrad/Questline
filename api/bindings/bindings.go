@@ -41,10 +41,8 @@ func All() []application.Service {
 		application.NewService(&api.Ideas{}),
 		application.NewService(&api.Robot{}),
 		application.NewService(&api.Player{}),
-		application.NewService(&api.Dungeon{}),
 		// Vite bundles every screen on every platform, even what the phone hides.
 		// Only desktop registers these local services at runtime.
-		application.NewService(&client.Saves{}),
 		application.NewService(&client.LocalRules{}),
 		application.NewService(&api.Computer{}),
 	}

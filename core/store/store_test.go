@@ -139,26 +139,32 @@ func TestMigrationCanRebuildReferencedTables(t *testing.T) {
 	}
 }
 
-func TestMovingFromTheGalleryRefundsWhatIsGone(t *testing.T) {
-	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+// openOld opens a database the way it was after the first migrations.
+func openOld(t *testing.T, path string, version int) *Store {
 	all, err := fs.Sub(embedded, "migrations")
 	if err != nil {
 		t.Fatal(err)
 	}
 	old := fstest.MapFS{}
 	names, _ := fs.Glob(all, "*.sql")
-	for _, name := range names[:5] {
+	for _, name := range names[:version] {
 		raw, err := fs.ReadFile(all, name)
 		if err != nil {
 			t.Fatal(err)
 		}
 		old[name] = &fstest.MapFile{Data: raw}
 	}
-	s, err := open(ctx, path, old)
+	s, err := open(t.Context(), path, old)
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = s.Exec(`
+	return s
+}
+
+func TestMovingFromTheGalleryRefundsWhatIsGone(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+	s := openOld(t, path, 5)
+	_, err := s.Exec(`
 		INSERT INTO unlocks (id, kind, item, price, position, bought_at) VALUES (1, 'theme', 'parchment', 6, NULL, 0), (2, 'artifact', 'hydra', 12, 0, 0), (3, 'title', 'adept', 2, NULL, 0);
 		INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (1, 'project', 1, 0), (2, 'unlock', 1, 0), (3, 'unlock', 2, 0), (4, 'unlock', 3, 0);
 		INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (1, 'pearl', 30, 0), (2, 'pearl', -6, 0), (3, 'pearl', -12, 0), (4, 'pearl', -2, 0);
@@ -188,5 +194,50 @@ func TestMovingFromTheGalleryRefundsWhatIsGone(t *testing.T) {
 	var id int
 	if err := s.QueryRow(`INSERT INTO unlocks (kind, item, price, bought_at) VALUES ('room', 'kitchen', 25, 0) RETURNING id`).Scan(&id); err != nil || id != 4 {
 		t.Errorf("the next unlock is number %d (%v)", id, err)
+	}
+}
+
+func TestLeavingTheDungeonRefundsClasses(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+	s := openOld(t, path, 20)
+	_, err := s.Exec(`
+		INSERT INTO dungeon_saves (id, base, device, data, saved_at) VALUES ('a', '', 'PC', '{}', 0);
+		INSERT INTO ideas (id, kind, source, content, created_at) VALUES (1, 'medal', 'robot', '{}', 0), (2, 'world', 'robot', '{}', 0), (3, 'class', 'robot', '{}', 0);
+		INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (1, 'project', 1, 0);
+		INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (1, 'pearl', 60, 0);
+		INSERT INTO unlocks (id, kind, item, price, bought_at) VALUES (1, 'room', 'kitchen', 25, 0), (2, 'class', 'wizard', 5, 0);
+		INSERT INTO awards (id, source_type, source_id, granted_at) VALUES (2, 'unlock', 1, 0), (3, 'unlock', 2, 0);
+		INSERT INTO ledger (award_id, currency, amount, created_at) VALUES (2, 'pearl', -25, 0), (3, 'pearl', -5, 0);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var pearls, saves int
+	var ideas, unlocks string
+	err = s.QueryRow(`SELECT (SELECT sum(amount) FROM ledger), (SELECT count(*) FROM sqlite_master WHERE name LIKE 'dungeon%'),
+		(SELECT group_concat(kind) FROM ideas), (SELECT group_concat(item) FROM unlocks)`).Scan(&pearls, &saves, &ideas, &unlocks)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pearls != 35 || saves != 0 || ideas != "medal" || unlocks != "kitchen" {
+		t.Errorf("%d pearls, %d tables of the dungeon, ideas %s, owns %s", pearls, saves, ideas, unlocks)
+	}
+	// Numbers are never used again, and what was paid for stays final.
+	var idea, unlock int
+	if err := s.QueryRow(`INSERT INTO ideas (kind, source, content, created_at) VALUES ('medal', 'robot', '{}', 0) RETURNING id`).Scan(&idea); err != nil || idea != 4 {
+		t.Errorf("the next idea is number %d (%v)", idea, err)
+	}
+	if err := s.QueryRow(`INSERT INTO unlocks (kind, item, price, bought_at) VALUES ('room', 'library', 40, 0) RETURNING id`).Scan(&unlock); err != nil || unlock != 3 {
+		t.Errorf("the next unlock is number %d (%v)", unlock, err)
+	}
+	for _, sql := range []string{`UPDATE awards SET reversed_at = 1 WHERE id = 2`, `DELETE FROM unlocks`} {
+		if _, err := s.Exec(sql); err == nil {
+			t.Errorf("%s was allowed", sql)
+		}
 	}
 }

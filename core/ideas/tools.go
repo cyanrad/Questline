@@ -67,8 +67,6 @@ func (s *Service) Tools(conversation string, made func(ids []int64)) []agent.Too
 			"ideas":    object{"type": "array", "minItems": 1, "maxItems": 5, "items": shape(object{"title": text, "icon": oneOf(rewards.Icons), "minutes": integer, "price": integer})},
 			"replaces": replaces,
 		}, s.suggestRewards),
-		s.makeForDungeon(conversation, made),
-		s.lookCloser(),
 	}
 	if config.MasteryOn {
 		list = append(list, tool(s, made, conversation, "", "suggest_mastery", masteryHelp, object{
@@ -237,25 +235,12 @@ func (s *Service) paint(ctx context.Context, id int64, d draft) []byte {
 	default:
 		return nil
 	}
-	answer, err := s.ask(ctx, p, s.patience)
-	if err != nil {
-		return nil
-	}
-	return answer.picture
+	return s.ask(ctx, p)
 }
 
-// answer is what the app says about something that it was shown.
-type answer struct {
-	picture []byte
-	// complaints are why the game doesn't take something.
-	complaints []string
-}
-
-var errNoAnswer = errors.New("the app didn't answer")
-
-// ask has the app paint something, and waits for it.
-func (s *Service) ask(ctx context.Context, p event.Painting, patience time.Duration) (answer, error) {
-	done := make(chan answer, 1)
+// ask has the app paint something, and waits for the picture. There is none if nobody answers in time.
+func (s *Service) ask(ctx context.Context, p event.Painting) []byte {
+	done := make(chan []byte, 1)
 	s.mu.Lock()
 	s.asked++
 	p.ID = s.asked
@@ -268,32 +253,21 @@ func (s *Service) ask(ctx context.Context, p event.Painting, patience time.Durat
 	}()
 	s.emit(event.Paint, p)
 	select {
-	case a := <-done:
-		return a, nil
-	case <-time.After(patience):
+	case picture := <-done:
+		return picture
+	case <-time.After(s.patience):
 	case <-ctx.Done():
 	}
-	return answer{}, errNoAnswer
+	return nil
 }
 
 // Painted hands over a picture that was asked for.
 func (s *Service) Painted(id int64, picture []byte) {
-	if len(picture) > 0 {
-		s.hear(id, answer{picture: picture})
-	}
-}
-
-// Tried says what the game thinks of something that it was asked to try out.
-func (s *Service) Tried(id int64, picture []byte, complaints []string) {
-	s.hear(id, answer{picture, complaints})
-}
-
-func (s *Service) hear(id int64, a answer) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if done, ok := s.painting[id]; ok {
+	if done, ok := s.painting[id]; ok && len(picture) > 0 {
 		delete(s.painting, id)
-		done <- a
+		done <- picture
 	}
 }
 

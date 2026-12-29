@@ -15,7 +15,6 @@ import (
 	"questline/core/chat"
 	"questline/core/chests"
 	"questline/core/config"
-	"questline/core/dungeon"
 	"questline/core/event"
 	"questline/core/home"
 	"questline/core/ideas"
@@ -49,7 +48,6 @@ type Core struct {
 	Chat     *chat.Service
 	Agent    *agent.Agent
 	Settings *settings.Service
-	Dungeon  *dungeon.Service
 
 	db *store.Store
 }
@@ -109,7 +107,6 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		Chat:      talk,
 		Agent:     model,
 		Settings:  settings.New(db),
-		Dungeon:   dungeon.New(db),
 		db:        db,
 	}, nil
 }

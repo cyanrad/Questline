@@ -2,7 +2,7 @@
   import { Window } from '@wailsio/runtime';
   import { onMount } from 'svelte';
   import { game, type Page } from '../game.svelte.js';
-  import { phone, touch } from '../lib/phone.js';
+  import { phone } from '../lib/phone.js';
   import { depict } from '../home/art.js';
   import { connection } from './connection.svelte.js';
   import Currency from '../ui/Currency.svelte';
@@ -18,12 +18,7 @@
     { page: 'rewards', label: 'Rewards (Ctrl+R)' },
     { page: 'home', label: 'Home (Ctrl+H)' },
     { page: 'robot', label: 'Robot (Ctrl+O)' },
-    // It needs a mouse and a keyboard.
-    ...(touch ? [] : [{ page: 'dungeon' as const, label: 'Dungeon (Ctrl+G)' }]),
   ];
-
-  /** Without a server there is only the dungeon, and the way back to where the server is chosen. */
-  const away = (page: Page): boolean => !game.ready && page !== 'dungeon' && !(game.page === 'dungeon' && page === 'tasks');
 
   let maximised = $state(false);
 
@@ -50,11 +45,11 @@
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <header ondblclick={(e) => e.target === e.currentTarget && toggleMaximise()}>
-  <!-- Until the server has answered, only the game that is played on this device has something to show. -->
-  <div class="left">
+  <!-- Until the server has answered, there is nothing to show. -->
+  <div class={['left', { unknown: !game.ready }]} inert={!game.ready}>
   <nav>
     {#each PAGES as { page, label } (page)}
-      <span class={{ fresh: game.fresh.has(page), unknown: away(page) }} inert={away(page)} data-tab={page}><IconButton
+      <span class={{ fresh: game.fresh.has(page) }} data-tab={page}><IconButton
         icon={page === 'projects' ? 'project' : page}
         {label}
         lit={game.page === page}
@@ -79,8 +74,7 @@
     {#if game.medal}
       <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
-    <!-- It restarts the app, which would end a run in the dungeon. -->
-    {#if connection.state.update && game.page !== 'dungeon'}
+    {#if connection.state.update}
       <button
         type="button"
         class="update"

@@ -23,7 +23,6 @@
   import { planAgent } from './planner/agent.svelte.js';
   import Planner from './planner/Planner.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
-  import { run } from './dungeon/run.svelte.js';
   import Dialog from './ui/Dialog.svelte';
   import IconButton from './ui/IconButton.svelte';
   import ServerForm from './shell/ServerForm.svelte';
@@ -36,7 +35,6 @@
     ['r', 'rewards'],
     ['h', 'home'],
     ['o', 'robot'],
-    ['g', 'dungeon'],
   ];
 
   onMount(() => {
@@ -81,15 +79,13 @@
 
   // Runs in the capture phase, before the markdown editor or the webview can act on the key.
   function onkeydowncapture(e: KeyboardEvent): void {
-    // While somebody fights, every key belongs to the fight.
-    if (run.active) return;
     const page = PAGE_KEYS.find(([key]) => isShortcut(e, key))?.[1];
     if (!page && !isShortcut(e, 'n')) return;
     // Ctrl+B belongs to Bold while writing Markdown.
     if (page === 'planner' && (e.target as Element)?.closest?.('[contenteditable]')) return;
     e.preventDefault();
     e.stopPropagation();
-    if (e.repeat || game.popupOpen || (!game.ready && page !== 'dungeon') || (touch && page === 'dungeon')) return;
+    if (e.repeat || game.popupOpen || !game.ready) return;
     if (page) game.go(page);
     else game.editing = 'new';
   }
@@ -99,10 +95,7 @@
 
 <div class={['app', { behind: game.award }]} bind:this={app}>
   <Titlebar />
-  {#if game.page === 'dungeon'}
-    <!-- It is played on this device alone, so it needs no server. -->
-    {#await import('./dungeon/Dungeon.svelte') then { default: Dungeon }}<Dungeon />{/await}
-  {:else if game.ready}
+  {#if game.ready}
     {#if game.page === 'tasks'}
       <Board />
     {:else if game.page === 'planner'}

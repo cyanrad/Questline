@@ -43,10 +43,6 @@ func setup(t *testing.T) *fixture {
 	}
 	f := &fixture{T: t, home: house, rewards: rewards.New(db, quiet)}
 	f.painter = func(p event.Painting) {
-		if p.Dungeon != nil {
-			go f.Tried(p.ID, []byte("picture of a "+p.Dungeon.Kind), nil)
-			return
-		}
 		go f.Painted(p.ID, []byte("picture of "+p.Art[0]))
 	}
 	f.Service = New(db, house, func(name string, data any) {
@@ -291,7 +287,7 @@ func TestWhatIsRefused(t *testing.T) {
 		"too precious":      {"make_furniture", "tier", `7`},
 		"no name":           {"make_furniture", "name", `" "`},
 		"a name twice":      {"make_furniture", "name", `"Rust Sofa"`},
-		"no such room":      {"make_furniture", "room", `"dungeon"`},
+		"no such room":      {"make_furniture", "room", `"nowhere"`},
 		"a price":           {"make_furniture", "price", `1`},
 		"a script":          {"make_furniture", "shapes", `"<script>alert(1)</script>"`},
 		"a link":            {"make_furniture", "shapes", `"<image href='http://example.com/x.png'/>"`},

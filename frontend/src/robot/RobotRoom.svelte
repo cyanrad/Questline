@@ -27,14 +27,6 @@
     { icon: 'theme', label: 'A theme', text: 'Make a theme that feels like ' },
     { icon: 'rewards', label: 'Rewards', text: 'Suggest some rewards: ' },
   ];
-  const FOR_DUNGEON: typeof STARTS = [
-    { icon: 'hero', label: 'A class', text: 'Make a new class for the dungeon: ' },
-    { icon: 'dungeon', label: 'A weapon, armor or accessory', text: 'Make an item for the dungeon: ' },
-    { icon: 'skills', label: 'A node of a skill tree', text: 'Make a new node for the skill tree of ' },
-    { icon: 'skull', label: 'An enemy or a boss', text: 'Make an enemy for the dungeon: ' },
-    { icon: 'gate', label: 'A room of the dungeon', text: 'Make a new room for the dungeon: ' },
-    { icon: 'explore', label: 'A world', text: 'Make a whole new world: ' },
-  ];
 
   let composer: ReturnType<typeof Composer>;
 
@@ -48,19 +40,15 @@
     <div class="hello">
       <Face size={104} busy={robot.busy !== 0} look={pointer} />
       <div class="starts">
-        {#each [STARTS, FOR_DUNGEON] as row (row)}
-          <span>
-            {#each row as s (s.icon)}
-              <IconButton
-                icon={s.icon}
-                label={s.label}
-                onclick={() => {
-                  robot.draft = s.text;
-                  composer.focus();
-                }}
-              />
-            {/each}
-          </span>
+        {#each STARTS as s (s.icon)}
+          <IconButton
+            icon={s.icon}
+            label={s.label}
+            onclick={() => {
+              robot.draft = s.text;
+              composer.focus();
+            }}
+          />
         {/each}
       </div>
     </div>
@@ -94,12 +82,6 @@
   }
 
   .starts {
-    display: grid;
-    justify-items: center;
-    gap: 8px;
-  }
-
-  .starts span {
     display: flex;
     gap: 8px;
   }

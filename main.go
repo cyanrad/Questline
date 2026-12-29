@@ -63,7 +63,6 @@ func run() error {
 	if err != nil {
 		return err
 	}
-	saves := client.NewSaves(folder)
 	server := client.New(config, client.Keychain{App: appName}, platform.Uptime, func(name string, data any) { app.Event.Emit(name, data) })
 
 	hidden := func() bool { return window == nil || !window.IsVisible() }
@@ -76,7 +75,6 @@ func run() error {
 		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: server.Middleware},
 		Services: []application.Service{
 			application.NewService(client.NewConnection(server, openBrowser(func(url string) error { return app.Browser.OpenURL(url) }))),
-			application.NewService(saves),
 			application.NewService(client.NewLocalRules(computer{})),
 		},
 		SingleInstance: &application.SingleInstanceOptions{
@@ -99,9 +97,7 @@ func run() error {
 		failed := func(err error) { app.Logger.Error("update", "error", err) }
 		go server.Run(ctx)
 		go updates.Run(ctx, failed)
-		// A paused run in the dungeon would be over.
-		atRest := func() bool { return hidden() && !saves.InRun() }
-		go installAtRest(ctx, server, updates, atRest, tried, failed)
+		go installAtRest(ctx, server, updates, hidden, tried, failed)
 	})
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{

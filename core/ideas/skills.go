@@ -4,7 +4,6 @@ import (
 	"context"
 	"embed"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -13,18 +12,16 @@ import (
 	"questline/core/config"
 )
 
-// skills are what the robot reads before it makes something: how it has to look, sound and play, and an example that
-// passed every check. The forms and facts are written by frontend/scripts/dungeon-forms.ts.
+// skills are what the robot reads before it makes something: how it has to look and sound.
 //
 //go:embed skills
 var skills embed.FS
 
-// skill is made of several files, because some things have a lot in common.
+// skill can be made of several files, because some things have a lot in common.
 type skill struct {
 	name string
 	// shared are files that other skills have as well, and nobody has to read twice.
-	shared   []string
-	examples []string
+	shared []string
 }
 
 var skillList = []skill{
@@ -34,15 +31,6 @@ var skillList = []skill{
 	{name: string(Theme)},
 	{name: "rewards"},
 	{name: "restrictor"},
-	{name: string(Class), shared: []string{"dungeon", "effects", "node", "item"}, examples: []string{"class"}},
-	{name: string(Item), shared: []string{"dungeon", "effects"}, examples: []string{"item"}},
-	{name: string(Node), shared: []string{"dungeon", "effects"}, examples: []string{"node"}},
-	{name: string(Chamber), shared: []string{"dungeon"}, examples: []string{"chamber", "chamber-start", "chamber-hall"}},
-	{name: string(Enemy), shared: []string{"dungeon"}, examples: []string{"enemy"}},
-	{name: string(Boss), shared: []string{"dungeon"}, examples: []string{"boss"}},
-	{name: string(Consumable), shared: []string{"dungeon", "effects"}, examples: []string{"consumable"}},
-	{name: string(Resource), shared: []string{"dungeon"}, examples: []string{"resource"}},
-	{name: string(World), shared: []string{"dungeon"}, examples: []string{"world"}},
 }
 
 func skillNames() []string {
@@ -89,7 +77,7 @@ func (s *Service) needsSkill(conversation, name string) error {
 
 func (s *Service) readSkill(conversation string) agent.Tool {
 	properties := object{"name": oneOf(skillNames())}
-	return agent.Tool{Name: "read_skill", Description: "Tells you how one kind of thing has to be made: its style, its rules, what exists, and an example. Read it before you make the first one of its kind in a conversation.", Schema: shape(properties), Call: func(_ context.Context, raw json.RawMessage) agent.Result {
+	return agent.Tool{Name: "read_skill", Description: "Tells you how one kind of thing has to be made: its style and its rules. Read it before you make the first one of its kind in a conversation.", Schema: shape(properties), Call: func(_ context.Context, raw json.RawMessage) agent.Result {
 		var in struct{ Name string }
 		if err := json.Unmarshal(raw, &in); err != nil {
 			return agent.Failure(err)
@@ -123,22 +111,6 @@ func (k skill) text(known func(file string) bool) (string, []string, error) {
 		out.WriteString(limits.Replace(string(raw)))
 		out.WriteString("\n")
 	}
-	if form, err := skills.ReadFile("skills/forms/" + k.name + ".txt"); err == nil {
-		fmt.Fprintf(&out, "# The form of content\n\nEverything in it is always there: 0, false, an empty text or an empty list where there is nothing.\n\n%s\n", form)
-	}
-	if facts, err := skills.ReadFile("skills/facts/" + k.name + ".txt"); err == nil {
-		fmt.Fprintf(&out, "# What exists already\n\n%s\n", facts)
-	}
-	for i, name := range k.examples {
-		raw, err := skills.ReadFile("skills/examples/" + name + ".json")
-		if err != nil {
-			return "", nil, err
-		}
-		if i == 0 {
-			out.WriteString("# An example that is good enough\n\nIt shows the form and the level of detail. Never hand in the same idea again. A key like made-1 stands for something that was made before.\n\n")
-		}
-		fmt.Fprintf(&out, "%s\n\n", strings.TrimSpace(string(raw)))
-	}
 	return out.String(), files, nil
 }
 
@@ -147,19 +119,3 @@ var limits = strings.NewReplacer(
 	"{maxRewardMinutes}", fmt.Sprint(config.MaxRewardMinutes), "{minCoinsPerMinute}", fmt.Sprint(config.MinCoinsPerMinute), "{maxCoinsPerMinute}", fmt.Sprint(config.MaxCoinsPerMinute),
 	"{minItemCoins}", fmt.Sprint(config.MinItemCoins), "{maxItemCoins}", fmt.Sprint(config.MaxItemCoins), "{minGems}", fmt.Sprint(config.MinGems), "{maxGems}", fmt.Sprint(config.MaxGems),
 )
-
-// villageRoom returns one of the built-in rooms of the dungeon, in the form that a made one has.
-func villageRoom(number int) (json.RawMessage, error) {
-	raw, err := skills.ReadFile("skills/facts/rooms.json")
-	if err != nil {
-		return nil, err
-	}
-	var rooms []json.RawMessage
-	if err := json.Unmarshal(raw, &rooms); err != nil {
-		return nil, err
-	}
-	if number < 0 || number >= len(rooms) {
-		return nil, errors.New("there is no room with this number")
-	}
-	return rooms[number], nil
-}

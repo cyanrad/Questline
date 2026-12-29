@@ -26,7 +26,6 @@ import (
 type Kind string
 
 const (
-	KindClass     Kind = "class"
 	KindRoom      Kind = "room"
 	KindFurniture Kind = "furniture"
 	KindMedal     Kind = "medal"
@@ -114,22 +113,15 @@ type Pursuit struct {
 	StartedAt int64       `json:"startedAt"`
 }
 
-type ClassOffer struct {
-	Price int64 `json:"price"`
-	Owned bool  `json:"owned"`
-}
-
 // State is the whole house and everything it could still hold.
 type State struct {
-	// Permanent dungeon unlocks, excluded from discounts and chests.
-	Classes      map[string]ClassOffer `json:"classes"`
-	Rooms        []Room                `json:"rooms"`
-	Furniture    []Furniture           `json:"furniture"`
-	Medals       []Medal               `json:"medals"`
-	Themes       []Theme               `json:"themes"`
-	Pursuits     []Pursuit             `json:"pursuits"`
-	ExplorePrice int64                 `json:"explorePrice"`
-	ExploreWas   int64                 `json:"exploreWas"`
+	Rooms        []Room      `json:"rooms"`
+	Furniture    []Furniture `json:"furniture"`
+	Medals       []Medal     `json:"medals"`
+	Themes       []Theme     `json:"themes"`
+	Pursuits     []Pursuit   `json:"pursuits"`
+	ExplorePrice int64       `json:"explorePrice"`
+	ExploreWas   int64       `json:"exploreWas"`
 	// Offers are what is cheaper today and this week, wherever it is sold.
 	Offers   []offers.Offer `json:"offers"`
 	OffersOn bool           `json:"offersOn"`
@@ -175,7 +167,7 @@ func (s *Service) Art(name string) (picture []byte, mime string, ok bool) {
 
 func (s *Service) State(ctx context.Context) (State, error) { return s.read(ctx, s.db) }
 
-// Buy unlocks a dungeon class, a room, a medal, a theme or a piece of furniture for good.
+// Buy unlocks a room, a medal, a theme or a piece of furniture for good.
 func (s *Service) Buy(ctx context.Context, kind Kind, key string) (State, error) {
 	return s.write(ctx, func(tx *sql.Tx, state State, now int64) error {
 		price, err := state.offer(kind, key)
@@ -301,10 +293,6 @@ func (s *State) offer(kind Kind, key string) (int64, error) {
 		return price, nil
 	}
 	switch kind {
-	case KindClass:
-		if c, ok := s.Classes[key]; ok {
-			return check(c.Owned, nil, c.Price)
-		}
 	case KindRoom:
 		for _, r := range s.Rooms {
 			if r.Key == key {
@@ -336,26 +324,6 @@ func (s *State) offer(kind Kind, key string) (int64, error) {
 	return 0, ErrUnknown
 }
 
-// classes are those that aren't there from the start: the wizard, and whatever the robot made and the user approved.
-func classes(ctx context.Context, q store.Querier) ([]string, error) {
-	rows, err := q.QueryContext(ctx, `
-		SELECT DISTINCT 'made-' || iif(json_extract(content, '$.key') > 0, json_extract(content, '$.key'), id)
-		FROM ideas WHERE kind = 'class' AND approved = 1`)
-	if err != nil {
-		return nil, fmt.Errorf("read classes: %w", err)
-	}
-	defer rows.Close()
-	list := []string{"wizard"}
-	for rows.Next() {
-		var key string
-		if err := rows.Scan(&key); err != nil {
-			return nil, err
-		}
-		list = append(list, key)
-	}
-	return list, rows.Err()
-}
-
 func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	state := State{Rooms: []Room{}, Furniture: []Furniture{}, Medals: []Medal{}, Themes: []Theme{}}
 	catalog := s.whole()
@@ -374,14 +342,6 @@ func (s *Service) read(ctx context.Context, q store.Querier) (State, error) {
 	owned, err := unlocked(ctx, q)
 	if err != nil {
 		return state, err
-	}
-	state.Classes = map[string]ClassOffer{}
-	classes, err := classes(ctx, q)
-	if err != nil {
-		return state, err
-	}
-	for _, key := range classes {
-		state.Classes[key] = ClassOffer{Price: config.ClassPrice, Owned: owned[unlock{KindClass, key}]}
 	}
 	done, err := readRecord(ctx, q, s.zone)
 	if err != nil {

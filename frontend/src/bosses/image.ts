@@ -1,29 +1,23 @@
-import { ART, type BossName, type Ink } from './art.js';
+import { ART, type BossName } from './art.js';
 
-const cache = new WeakMap<Ink, Map<string, string>>();
+const cache = new Map<string, string>();
 
 /** The boss as an image, in the colors of where it is shown. Without its splat, only the figure is left. */
 export function bossImage(boss: BossName, splat = true, where = document.documentElement): string {
-  return inkImage(ART[boss], `--boss-${boss}`, splat, where);
-}
-
-/** Any figure on a splat, by the custom property that holds its color. */
-export function inkImage(ink: Ink, tone: string, splat = true, where = document.documentElement): string {
   const style = getComputedStyle(where);
-  const color = style.getPropertyValue(tone).trim();
+  const color = style.getPropertyValue(`--boss-${boss}`).trim();
   const ground = style.getPropertyValue('--plate').trim();
-  const key = `${color} ${ground} ${splat}`;
-  const known = cache.get(ink) ?? new Map<string, string>();
-  cache.set(ink, known);
-  let url = known.get(key);
+  const key = `${boss} ${color} ${ground} ${splat}`;
+  let url = cache.get(key);
   if (!url) {
-    url = `data:image/svg+xml,${encodeURIComponent(draw(ink, color, ground, splat))}`;
-    known.set(key, url);
+    url = `data:image/svg+xml,${encodeURIComponent(draw(boss, color, ground, splat))}`;
+    cache.set(key, url);
   }
   return url;
 }
 
-function draw({ seed, splat: ink, layers }: Ink, color: string, ground: string, splat: boolean): string {
+function draw(boss: BossName, color: string, ground: string, splat: boolean): string {
+  const { seed, splat: ink, layers } = ART[boss];
   const mix = (percent: number, other: string) => `color-mix(in srgb,${color} ${percent}%,${other})`;
   const tones = { low: mix(26, ground), mid: mix(58, ground), high: mix(88, '#fff') };
   const paths = [...(splat ? [{ tone: 'low' as const, transform: undefined, d: ink }] : []), ...layers]
@@ -41,10 +35,8 @@ const bitmaps = new Map<string, Promise<string>>();
  * The boss as a flat bitmap for cards. The drawing's ink filter is slow, so it runs once here
  * instead of every time a card is painted.
  */
-export const bossBitmap = (boss: BossName, size: number): Promise<string> => inkBitmap(bossImage(boss), size);
-
-/** The same for any of these images. */
-export function inkBitmap(source: string, size: number): Promise<string> {
+export function bossBitmap(boss: BossName, size: number): Promise<string> {
+  const source = bossImage(boss);
   const pixels = Math.ceil(size * Math.max(window.devicePixelRatio, 1) * 1.25);
   const key = `${pixels} ${source}`;
   let bitmap = bitmaps.get(key);

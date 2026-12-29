@@ -65,7 +65,6 @@ func (s *Service) lookAround(ctx context.Context, _ json.RawMessage) agent.Resul
 		Rewards  []string        `json:"rewards"`
 		Refused  []string        `json:"turnedDown"`
 		Needs    []home.Target   `json:"needs"`
-		Dungeon  []thingNote     `json:"dungeon"`
 	}
 	notes.Themes = contents.Themes
 	for _, m := range contents.Medals {
@@ -123,9 +122,6 @@ func (s *Service) lookAround(ctx context.Context, _ json.RawMessage) agent.Resul
 		return fail(err)
 	}
 	if notes.Needs, err = house.Targets(); err != nil {
-		return fail(err)
-	}
-	if notes.Dungeon, err = thingNotes(ctx, s.db); err != nil {
 		return fail(err)
 	}
 	raw, err := json.Marshal(notes)
