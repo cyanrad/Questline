@@ -9,6 +9,7 @@ import (
 
 	"questline/core/config"
 	"questline/core/ledger"
+	"questline/core/store"
 )
 
 // moment is how a client writes a local time. Only the client knows where in the world its clock hangs.
@@ -21,6 +22,29 @@ func spent(until string) string {
 		WHEN b.day = substr(` + until + `, 1, 10)
 			THEN max(0, min(b.minutes, substr(` + until + `, 12, 2) * 60 + substr(` + until + `, 15, 2) - b.start))
 		ELSE 0 END), 0) FROM time_blocks b WHERE b.task_id = t.id)`
+}
+
+// overdue lists the unfinished tasks that already took longer than their estimate, and how long. What the user said about
+// a task is no news.
+func overdue(ctx context.Context, q store.Querier, until string) (map[int64]int, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT id, minutes FROM (SELECT t.id, t.expected_minutes, min(`+spent("?1")+`, ?2) AS minutes FROM tasks t
+			WHERE t.deleted_at IS NULL AND t.status <> 'done' AND t.spent_minutes IS NULL)
+		WHERE minutes > expected_minutes`, until, config.MaxTaskMinutes)
+	if err != nil {
+		return nil, fmt.Errorf("read the time of tasks: %w", err)
+	}
+	defer rows.Close()
+	took := map[int64]int{}
+	for rows.Next() {
+		var id int64
+		var minutes int
+		if err := rows.Scan(&id, &minutes); err != nil {
+			return nil, err
+		}
+		took[id] = minutes
+	}
+	return took, rows.Err()
 }
 
 // Finish marks a task as Done at a moment. It took what the user said, or else the time that the calendar has for it.

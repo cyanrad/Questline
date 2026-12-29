@@ -24,7 +24,10 @@ const (
 	maxRows = 5000
 )
 
-var errLogin = errors.New("their records ask for a login. The server needs an address that it can reach without one")
+var (
+	errLogin = errors.New("it asks for a login, which the server can't do. Use the address it has at home")
+	errDown  = errors.New("it is there, but doesn't work right now")
+)
 
 // Warehouse is where the records are.
 type Warehouse struct {
@@ -35,7 +38,8 @@ type Warehouse struct {
 // Open doesn't connect yet, so the warehouse may also start later.
 func Open(url string) *Warehouse {
 	return &Warehouse{url, &http.Client{
-		Timeout: patience,
+		Timeout:   patience,
+		Transport: line,
 		// Whoever sends us elsewhere wants somebody to log in, and nobody here can.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
@@ -43,51 +47,65 @@ func Open(url string) *Warehouse {
 
 type object = map[string]any
 
-// call uses a tool of the warehouse. It keeps no sessions, so there is nothing to begin or to end.
-func (w *Warehouse) call(ctx context.Context, tool string, arguments any) (string, error) {
-	body, err := json.Marshal(object{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": object{"name": tool, "arguments": arguments}})
+// ask puts one question to the warehouse. It keeps no sessions, so there is nothing to begin or to end.
+func (w *Warehouse) ask(ctx context.Context, method string, params, into any) error {
+	body, err := json.Marshal(object{"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
 	if err != nil {
-		return "", err
+		return err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
 	if err != nil {
-		return "", fmt.Errorf("ask for their records: %w", err)
+		return fmt.Errorf("ask for their records: %w", err)
 	}
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Accept", "application/json")
 	res, err := w.client.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("their records can't be reached: %w", err)
+		return fmt.Errorf("their records can't be reached: %w", err)
 	}
 	defer res.Body.Close()
 	switch {
 	case res.StatusCode >= 300 && res.StatusCode < 400, res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:
-		return "", errLogin
+		return errLogin
+	case res.StatusCode >= 500:
+		return fmt.Errorf("%w: %s", errDown, res.Status)
 	case res.StatusCode != http.StatusOK:
-		return "", fmt.Errorf("their records can't be reached: the server says %s", res.Status)
+		return fmt.Errorf("their records aren't there: %s", res.Status)
 	}
 	var reply struct {
-		Result struct {
-			Content []struct {
-				Text string `json:"text"`
-			} `json:"content"`
-			IsError bool `json:"isError"`
-		} `json:"result"`
-		Error *struct {
+		Result json.RawMessage `json:"result"`
+		Error  *struct {
 			Message string `json:"message"`
 		} `json:"error"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, maxAnswer)).Decode(&reply); err != nil {
-		return "", fmt.Errorf("read their records: %w", err)
+		return fmt.Errorf("read their records: %w", err)
 	}
 	if reply.Error != nil {
-		return "", errors.New(shorten(reply.Error.Message, 600))
+		return errors.New(shorten(reply.Error.Message, 600))
+	}
+	if err := json.Unmarshal(reply.Result, into); err != nil {
+		return fmt.Errorf("read their records: %w", err)
+	}
+	return nil
+}
+
+// call uses a tool of the warehouse.
+func (w *Warehouse) call(ctx context.Context, tool string, arguments any) (string, error) {
+	var result struct {
+		Content []struct {
+			Text string `json:"text"`
+		} `json:"content"`
+		IsError bool `json:"isError"`
+	}
+	if err := w.ask(ctx, "tools/call", object{"name": tool, "arguments": arguments}, &result); err != nil {
+		return "", err
 	}
 	var said strings.Builder
-	for _, c := range reply.Result.Content {
+	for _, c := range result.Content {
 		said.WriteString(c.Text)
 	}
-	if reply.Result.IsError {
+	if result.IsError {
 		return "", errors.New(shorten(said.String(), 600))
 	}
 	return said.String(), nil

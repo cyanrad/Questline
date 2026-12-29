@@ -11,10 +11,11 @@ import type { Reward as Mastery } from '../bindings/questline/core/mastery/model
 import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
-import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
+import { Status, type Input, type Task, type Worth } from '../bindings/questline/core/tasks/models.js';
 import { Chests, Home, Ideas, Mastery as Masteries, Planner, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/api/index.js';
 import type { SortKey } from './lib/sort.js';
 import { localDay, minute, moment, spent } from './planner/calendar.js';
+import { clock } from './ui/clock.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
@@ -30,14 +31,17 @@ export function messageOf(error: unknown): string {
 /** Everything the UI shows. Go owns the truth; this holds the latest copy of it. */
 class Game {
   ready = $state(false);
-  tasks = $state<Task[]>([]);
+  #listed = $state.raw<Task[]>([]);
+  /** What unfinished tasks are worth that already took longer than their estimate. */
+  #worth = $state.raw<Record<string, Worth | undefined>>({});
   projects = $state<Project[]>([]);
   tags = $state<Tag[]>([]);
   rewards = $state<Reward[]>([]);
   /** Everything ever bought, latest first. */
   purchases = $state<Purchase[]>([]);
   /** The levels each unfinished task would bring if it were finished next. */
-  gains = $state<Record<string, Gain[] | null | undefined>>({});
+  #gains = $state.raw<Record<string, Gain[] | null | undefined>>({});
+  gains = $derived({ ...this.#gains, ...Object.fromEntries(Object.entries(this.#worth).map(([id, w]) => [id, w!.gains])) });
   home = $state.raw<HomeState | null>(null);
   /** What skills give back at a level, claimed or not. */
   mastery = $state.raw<Mastery[]>([]);
@@ -66,6 +70,12 @@ class Game {
   sessions = $state.raw<Session[]>([]);
   /** The same for each task. */
   plans = $derived(Map.groupBy(this.sessions, (s) => s.taskId));
+  tasks = $derived(
+    this.#listed.map((t) => {
+      const worth = t.status === Status.Done ? undefined : this.#worth[t.id];
+      return worth ? { ...t, coins: worth.coins, shine: worth.shine, xp: worth.xp, boss: worth.boss } : t;
+    }),
+  );
 
   page = $state<Page>('tasks');
   /** A task that asked for a place in the calendar. */
@@ -100,7 +110,7 @@ class Game {
         void this.attempt(() => this.#refresh());
       }),
       // The calendar changed what finished tasks took.
-      Events.On('retimed', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
+      Events.On('retimed', () => void this.attempt(async () => void (this.#listed = (await Tasks.List()) ?? []))),
       Events.On('ideas', ({ data }) => (this.ideas = data ?? [])),
       // Something was done on another device.
       Events.On('changed', () => {
@@ -113,7 +123,7 @@ class Game {
     const midnight = setInterval(() => {
       if (this.home?.offers?.some((o) => o.endsAt <= Date.now())) void this.attempt(() => this.#refresh());
     }, 20_000);
-    offs.push(() => clearInterval(midnight));
+    offs.push(() => clearInterval(midnight), $effect.root(() => this.#appraise()));
     return () => offs.forEach((off) => off());
   }
 
@@ -132,7 +142,7 @@ class Game {
       this.purchases = purchases ?? [];
       if (this.award) this.#landed = balances;
       else this.balances = balances;
-      this.tasks = tasks ?? [];
+      this.#listed = tasks ?? [];
       this.ready = true;
     });
   }
@@ -141,12 +151,37 @@ class Game {
     const [projects, tags, gains, home] = await Promise.all([Projects.List(), Tags.List(), Tasks.Gains(), Home.State()]);
     this.projects = projects ?? [];
     this.tags = tags ?? [];
-    this.gains = gains ?? {};
+    this.#gains = gains ?? {};
     // Reading the home draws the offers of the day, and those change what these cost.
     const [mastery, chest] = await Promise.all([Masteries.List(), Chests.State()]);
     this.mastery = mastery ?? [];
     this.chest = chest;
     this.#settleIn(home);
+  }
+
+  /** Asks what tasks are worth now, whenever one that took longer than its estimate took even longer. */
+  #appraise(): void {
+    const overdue = $derived.by(() => {
+      const now = new Date(clock.minute);
+      const [today, at] = [localDay(now), minute(now)];
+      return this.#listed
+        .filter((t) => t.status !== Status.Done && t.spentMinutes === null)
+        .map((t) => [t.id, spent(this.plans.get(t.id), today, at), t.expectedMinutes])
+        .filter(([, took, expected]) => took > expected)
+        .join();
+    });
+    $effect(() => {
+      // Other things about a task change what it is worth too, and so do the levels of its skills.
+      void [this.#listed, this.#gains];
+      if (!overdue) {
+        this.#worth = {};
+        return;
+      }
+      let stale = false;
+      // A server that wasn't updated yet doesn't know this, and goes by the estimate.
+      Tasks.Worth(moment(new Date())).then((worth) => !stale && (this.#worth = worth ?? {}), () => {});
+      return () => (stale = true);
+    });
   }
 
   get popupOpen(): boolean {
@@ -231,7 +266,7 @@ class Game {
     await Tasks.Delete(id);
     const task = this.tasks.find((t) => t.id === id);
     if (task && (this.page === 'tasks' || this.openProject)) this.burning = [...this.burning, task];
-    this.tasks = this.tasks.filter((t) => t.id !== id);
+    this.#listed = this.#listed.filter((t) => t.id !== id);
   }
 
   /** Nothing is left of a card, or nobody is watching it burn any more. */
@@ -420,7 +455,7 @@ class Game {
   async removeTag(id: number, moves: Move[]): Promise<void> {
     await Tags.Delete(id, moves);
     // Its branches have new parents, and unfinished tasks let go of it.
-    this.tasks = (await Tasks.List()) ?? [];
+    this.#listed = (await Tasks.List()) ?? [];
     await this.#refresh();
   }
 
@@ -440,7 +475,7 @@ class Game {
   }
 
   #put(task: Task): void {
-    this.tasks = [task, ...this.tasks.filter((t) => t.id !== task.id)];
+    this.#listed = [task, ...this.#listed.filter((t) => t.id !== task.id)];
   }
 }
 

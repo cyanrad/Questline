@@ -25,6 +25,8 @@ export class Talk {
   messages = $state.raw<Message[]>([]);
   /** The conversation that is being answered, or 0. */
   busy = $state(0);
+  /** A message is on its way, and nobody has begun to answer it. */
+  sending = $state(false);
   choice = $state.raw<Choice | null>(null);
   /** What is being written. It stays when the user looks at something else in between. */
   draft = $state('');
@@ -96,13 +98,31 @@ export class Talk {
     else this.chats = state.chats ?? [];
   }
 
-  async say(text = this.draft): Promise<void> {
-    const images = this.images;
-    const state = await this.#line.Say(this.id, text, images);
-    await this.show(state);
+  /** Sends what is being written, or something else that leaves it alone. */
+  async say(text?: string): Promise<void> {
+    if (this.sending || this.busy) return;
+    this.sending = true;
+    try {
+      const state = await (text === undefined ? this.#sayDraft() : this.#line.Say(this.id, text, []));
+      await this.show(state);
+      // It may have given up before the server even got to say that it began.
+      if (state.messages?.at(-1)?.id === this.#ended) await this.open(state.id);
+    } finally {
+      this.sending = false;
+    }
+  }
+
+  /** The field is free for the next thought at once. What couldn't be sent comes back. */
+  async #sayDraft(): Promise<State> {
+    const [draft, images] = [this.draft, this.images];
     [this.draft, this.images] = ['', []];
-    // It may have given up before the server even got to say that it began.
-    if (state.messages?.at(-1)?.id === this.#ended) await this.open(state.id);
+    try {
+      return await this.#line.Say(this.id, draft, images);
+    } catch (e) {
+      this.draft = [draft, this.draft].filter(Boolean).join('\n');
+      this.images = [...images, ...this.images];
+      throw e;
+    }
   }
 
   async stop(): Promise<void> {

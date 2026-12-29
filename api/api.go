@@ -96,6 +96,15 @@ func (s *PlanAgent) Discard(ctx context.Context, id int64) error {
 	return s.core.Plans.Discard(ctx, id)
 }
 
+// Data is where the records of what the user did are, or empty.
+func (s *PlanAgent) Data(ctx context.Context) (string, error) { return s.core.Data(ctx) }
+
+// Connect looks for these records at an address and remembers it. It returns the whole address. An empty one
+// disconnects them.
+func (s *PlanAgent) Connect(ctx context.Context, address string) (string, error) {
+	return s.core.ConnectData(ctx, address)
+}
+
 func (s *Tasks) List(ctx context.Context) ([]tasks.Task, error) { return s.core.Tasks.List(ctx) }
 
 func (s *Tasks) Create(ctx context.Context, in tasks.Input) (tasks.Task, error) {
@@ -120,6 +129,11 @@ func (s *Tasks) Delete(ctx context.Context, id int64) error { return s.core.Task
 // Preview tells what a task would earn while it is being edited.
 func (s *Tasks) Preview(ctx context.Context, id int64, in tasks.Input) (tasks.Preview, error) {
 	return s.core.Tasks.Preview(ctx, id, in)
+}
+
+// Worth tells what unfinished tasks that took longer than their estimate are worth at a local moment.
+func (s *Tasks) Worth(ctx context.Context, until string) (map[int64]tasks.Worth, error) {
+	return s.core.Tasks.Worth(ctx, until)
 }
 
 // Gains lists the level-ups each unfinished task would bring.

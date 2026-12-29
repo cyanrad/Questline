@@ -2,6 +2,8 @@ package api
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -101,4 +103,44 @@ func TestPlannerCalls(t *testing.T) {
 	if status, body := f.call(`{"method":"Tasks.List","args":[]}`); status != 200 || !strings.Contains(body, `"status":"done"`) {
 		t.Fatal(status, body)
 	}
+}
+
+func TestConnectingData(t *testing.T) {
+	f := setup(t, &Access{})
+	data := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/mcp" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Write([]byte(`{"result":{"tools":[{"name":"query"},{"name":"search"},{"name":"describe_table"}]}}`))
+	}))
+	defer data.Close()
+	where := func(want string) {
+		t.Helper()
+		if status, body := f.call(`{"method":"PlanAgent.Data","args":[]}`); status != 200 || !strings.Contains(body, `"`+want+`"`) {
+			t.Error(status, body)
+		}
+	}
+	connect := func(address string) int {
+		status, _ := f.call(`{"method":"PlanAgent.Connect","args":["` + address + `"]}`)
+		return status
+	}
+	const ask = `{"method":"PlanAgent.Say","args":[0,"/data what did I do",[],{"today":"2026-12-29","now":600,"first":"2026-12-28","selected":[],"projects":[]}]}`
+	if status, body := f.call(ask); status != 422 || !strings.Contains(body, "connect your data first") {
+		t.Error(status, body)
+	}
+	where("")
+	if status := connect(data.URL); status != 200 {
+		t.Error(status)
+	}
+	where(data.URL + "/mcp")
+	// What doesn't work isn't remembered, and an empty address is how to disconnect.
+	if status := connect(data.URL + "/elsewhere"); status != 422 {
+		t.Error(status)
+	}
+	where(data.URL + "/mcp")
+	if status := connect(" "); status != 200 {
+		t.Error(status)
+	}
+	where("")
 }

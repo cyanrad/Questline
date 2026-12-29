@@ -74,6 +74,15 @@ type Task struct {
 	UpdatedAt int64       `json:"updatedAt"`
 }
 
+// Worth is what an unfinished task is expected to earn once it took longer than its estimate.
+type Worth struct {
+	Coins int64         `json:"coins"`
+	Shine int           `json:"shine"`
+	XP    int           `json:"xp"`
+	Boss  config.Boss   `json:"boss"`
+	Gains []ledger.Gain `json:"gains"`
+}
+
 // Preview is what a task would earn as it is being edited.
 type Preview struct {
 	Coins int64 `json:"coins"`
@@ -101,7 +110,7 @@ func (s *Service) List(ctx context.Context) ([]Task, error) {
 
 // Preview tells what a task would earn. A new task has ID 0.
 func (s *Service) Preview(ctx context.Context, id int64, in Input) (Preview, error) {
-	minutes := in.ExpectedMinutes
+	minutes := in.likely()
 	if in.Status == Done {
 		minutes = 0
 		if in.ActualMinutes != nil {
@@ -145,11 +154,64 @@ func (s *Service) Gains(ctx context.Context) (map[int64][]ledger.Gain, error) {
 	all := map[int64][]ledger.Gain{}
 	for _, t := range open {
 		bonus := config.XPBonus(config.LengthBonus(words.Count(t.Description)))
-		if gains := skills.Gains(t.ExpectedMinutes, bonus, t.TagIDs); len(gains) > 0 {
+		if gains := skills.Gains(t.likely(), bonus, t.TagIDs); len(gains) > 0 {
 			all[t.ID] = gains
 		}
 	}
 	return all, nil
+}
+
+// Worth tells what unfinished tasks are worth by a moment. Only those that the calendar says took longer than their
+// estimate are in it, because all others are still worth what List says.
+func (s *Service) Worth(ctx context.Context, until string) (map[int64]Worth, error) {
+	if _, err := time.Parse(moment, until); err != nil {
+		return nil, ErrMoment
+	}
+	all := map[int64]Worth{}
+	took, err := overdue(ctx, s.db, until)
+	if err != nil || len(took) == 0 {
+		return all, err
+	}
+	open, err := query(ctx, s.db, `WHERE t.deleted_at IS NULL AND t.status <> 'done'`)
+	if err != nil {
+		return nil, err
+	}
+	skills, err := ledger.ReadSkills(ctx, s.db)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range open {
+		minutes, ok := took[t.ID]
+		if !ok {
+			continue
+		}
+		t.SpentMinutes = &minutes
+		t.forecast()
+		w := Worth{Coins: t.Coins, Shine: t.Shine, XP: t.XP, Boss: t.Boss, Gains: []ledger.Gain{}}
+		if len(t.TagIDs) > 0 {
+			w.Gains = skills.Gains(minutes, config.XPBonus(t.Bonus), t.TagIDs)
+		}
+		all[t.ID] = w
+	}
+	return all, nil
+}
+
+// likely is how long an unfinished task will have taken at the end: its estimate, or what it already took if that is
+// longer.
+func (in *Input) likely() int {
+	if in.SpentMinutes != nil {
+		return max(in.ExpectedMinutes, *in.SpentMinutes)
+	}
+	return in.ExpectedMinutes
+}
+
+// forecast works out what an unfinished task is worth. Its bonus has to be known.
+func (t *Task) forecast() {
+	minutes := t.likely()
+	t.Coins = config.Coins(t.Importance, t.Impedance, minutes, t.Bonus)
+	t.Shine = config.Shine(t.Coins)
+	t.XP = xp(minutes, config.XPBonus(t.Bonus), t.TagIDs)
+	t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 }
 
 func xp(minutes, bonus int, tagIDs []int64) int {
@@ -428,15 +490,11 @@ func query(ctx context.Context, q store.Querier, where string, args ...any) ([]T
 		}
 		t.Coins, t.XP = earned.Int64, int(learned.Int64/config.XPScale)
 		t.Bonus = config.LengthBonus(words.Count(t.Description))
-		minutes := t.ExpectedMinutes
 		if t.Status == Done {
-			minutes = *t.ActualMinutes
+			t.Boss = config.BossFor(t.Importance, t.Impedance, *t.ActualMinutes)
 		} else {
-			t.Coins = config.Coins(t.Importance, t.Impedance, minutes, t.Bonus)
-			t.Shine = config.Shine(t.Coins)
-			t.XP = xp(minutes, config.XPBonus(t.Bonus), t.TagIDs)
+			t.forecast()
 		}
-		t.Boss = config.BossFor(t.Importance, t.Impedance, minutes)
 		list = append(list, t)
 	}
 	return list, rows.Err()

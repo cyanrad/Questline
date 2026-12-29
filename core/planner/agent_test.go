@@ -1,6 +1,7 @@
 package planner
 
 import (
+	"context"
 	"encoding/json"
 	"slices"
 	"strings"
@@ -25,7 +26,7 @@ type desk struct {
 
 func setup(t *testing.T) *desk {
 	d := &desk{T: t, Service: open(t), where: Where{Today: "2026-12-29", Now: 605, First: monday, Projects: []int64{1}}}
-	d.agent = NewAgent(d.db, nil, func(name string, data any) {
+	d.agent = NewAgent(d.db, func(context.Context) (Records, error) { return nil, nil }, func(name string, data any) {
 		if name != event.Plan {
 			t.Fatal(name)
 		}

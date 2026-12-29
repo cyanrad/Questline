@@ -60,8 +60,6 @@ type Options struct {
 	Emit   event.Emitter
 	// Command makes a program ready to run out of sight.
 	Command agent.Command
-	// Activity is the address of the records of what the user did, if there are any.
-	Activity string
 }
 
 // Open opens the database and builds every service on top of it.
@@ -88,11 +86,13 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		return nil, err
 	}
 	quick := agent.Quick{Agent: model}
-	var records planner.Records
-	if o.Activity != "" {
-		records = activity.Open(o.Activity)
-	}
-	plans := planner.NewAgent(db, records, o.Emit)
+	plans := planner.NewAgent(db, func(ctx context.Context) (planner.Records, error) {
+		address, err := settings.Data(ctx, db)
+		if err != nil || address == "" {
+			return nil, err
+		}
+		return activity.Open(address), nil
+	}, o.Emit)
 	planChat, err := chat.New(ctx, db, quick, plans, chat.Subject{Name: "planner", System: planner.System, Event: event.Planning, Made: chat.Plan}, attachments, o.Emit)
 	if err != nil {
 		db.Close()
@@ -116,6 +116,19 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		Settings:  settings.New(db),
 		db:        db,
 	}, nil
+}
+
+// Data is the address of the records of what the user did, or empty.
+func (c *Core) Data(ctx context.Context) (string, error) { return settings.Data(ctx, c.db) }
+
+// ConnectData remembers where these records are, if they can be read there. Without an address it forgets them.
+func (c *Core) ConnectData(ctx context.Context, typed string) (address string, err error) {
+	if strings.TrimSpace(typed) != "" {
+		if address, err = activity.Find(ctx, typed); err != nil {
+			return "", err
+		}
+	}
+	return address, settings.SaveData(ctx, c.db, address)
 }
 
 func (c *Core) Balances(ctx context.Context) (ledger.Balances, error) {

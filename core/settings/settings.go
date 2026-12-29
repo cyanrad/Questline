@@ -16,6 +16,7 @@ const (
 	// KeyAgent is who the user talks to, and KeyQuick who does small jobs for them.
 	KeyAgent = "agent"
 	KeyQuick = "quick-agent"
+	keyData  = "data"
 )
 
 // DefaultTheme is the one everybody starts with.
@@ -92,6 +93,16 @@ func set(ctx context.Context, q store.Querier, key string, value any) error {
 		return fmt.Errorf("save setting %s: %w", key, err)
 	}
 	return nil
+}
+
+// Data is the address of the records of what the user did. It is empty until they give one.
+func Data(ctx context.Context, q store.Querier) (address string, err error) {
+	err = get(ctx, q, keyData, &address)
+	return address, err
+}
+
+func SaveData(ctx context.Context, q store.Querier, address string) error {
+	return set(ctx, q, keyData, address)
 }
 
 // Agent reads who the user picked for something. It leaves the choice as it is if there was none.

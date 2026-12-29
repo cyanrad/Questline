@@ -22,18 +22,19 @@ type Agent struct {
 	db   *store.Store
 	emit event.Emitter
 	now  func() time.Time
-	// records are empty if the server doesn't know where they are.
-	records Records
+	// open finds the records of the user. There are none until they say where.
+	open func(context.Context) (Records, error)
 
 	mu sync.Mutex
-	// where is what the user had in front of them with their last message, and data tells whether that was about
-	// their records. There is only one answer at a time.
-	where Where
-	data  bool
+	// where is what the user had in front of them with their last message, records are those they had then, and data
+	// tells whether it was about them. There is only one answer at a time.
+	where   Where
+	records Records
+	data    bool
 }
 
-func NewAgent(db *store.Store, records Records, emit event.Emitter) *Agent {
-	return &Agent{db: db, records: records, emit: emit, now: time.Now}
+func NewAgent(db *store.Store, open func(context.Context) (Records, error), emit event.Emitter) *Agent {
+	return &Agent{db: db, open: open, emit: emit, now: time.Now}
 }
 
 // System tells the model how to behave.
@@ -46,7 +47,7 @@ How sure you are decides what you do:
 - They leave the choice to you ("organize my to-dos for today", "find time for the slides", "reschedule what I missed"): decide everything yourself and show it with propose_plan. Never ask for a list, an order, hours or permission first. They see it in the calendar and approve or discard it there.
 - You can't tell what they mean, for example because two blocks fit: ask one short question and change nothing.
 
-The calendar says what was planned, not what they did. When they want what they really did, such as "fill the empty blocks today" or "what did I do since 10", use read_activity and follow the rules that come with it. "Empty blocks" are the times of that day until now that have nothing in the calendar. Everything else doesn't need it: for "gym at 12" or a plan for later, never look. If you don't have read_activity, tell them that this server isn't connected to their data.
+The calendar says what was planned, not what they did. When they want what they really did, such as "fill the empty blocks today" or "what did I do since 10", use read_activity and follow the rules that come with it. "Empty blocks" are the times of that day until now that have nothing in the calendar. Everything else doesn't need it: for "gym at 12" or a plan for later, never look. If you don't have read_activity, tell them to connect their data first, with the button at the top of this conversation.
 
 When they answer an open plan with yes, use answer_plan. When they want it different, propose the whole plan again with that change. Put everything that belongs together into one call.
 
@@ -67,12 +68,16 @@ func (a *Agent) Around(ctx context.Context, w Where, text string) (said string, 
 	if err := w.check(); err != nil {
 		return "", err
 	}
+	records, err := a.open(ctx)
+	if err != nil {
+		return "", err
+	}
 	data := wantsData(text)
-	if data && a.records == nil {
+	if data && records == nil {
 		return "", errNoRecords
 	}
 	a.mu.Lock()
-	a.where, a.data = w, data
+	a.where, a.records, a.data = w, records, data
 	a.mu.Unlock()
 	err = a.db.Tx(ctx, func(tx *sql.Tx) error {
 		said, err = around(ctx, tx, w)
@@ -133,7 +138,7 @@ func (a *Agent) Tools(conversation string, made func(ids []int64)) []agent.Tool 
 	var chat int64
 	_, _ = fmt.Sscan(conversation, &chat) // It begins with the number of the conversation.
 	a.mu.Lock()
-	w, data := a.where, a.data
+	w, records, data := a.where, a.records, a.data
 	a.mu.Unlock()
 
 	// The model may correct itself before the user even looked. That is still the same plan.
@@ -202,10 +207,10 @@ func (a *Agent) Tools(conversation string, made func(ids []int64)) []agent.Tool 
 				return agent.Result{Text: said}
 			}},
 	}
-	if a.records == nil {
+	if records == nil {
 		return list
 	}
-	return append(list, a.dataTools(w, w.zone(a.now()), data, func() {
+	return append(list, a.dataTools(records, w, w.zone(a.now()), data, func() {
 		mu.Lock()
 		looked = true
 		mu.Unlock()

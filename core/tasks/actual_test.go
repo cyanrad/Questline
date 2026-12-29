@@ -115,3 +115,48 @@ func TestFinishRefusals(t *testing.T) {
 	f.took(f.finish(task.ID, "2026-12-29T12:00"), config.MaxTaskMinutes)
 	f.wantBalance(config.Coins(3, 3, config.MaxTaskMinutes, 0), 0)
 }
+
+func TestWorthFollowsTheTimeItTook(t *testing.T) {
+	f := setup(t)
+	const noon = "2026-12-29T12:00"
+	in := input(2)
+	in.ExpectedMinutes = 10
+	short := f.create(in)
+	in.ExpectedMinutes = 240
+	long := f.create(in)
+	f.session(short.ID, "2026-12-28", 600, 115)
+	f.session(short.ID, "2026-12-29", 700, 60) // 20 minutes of it went by.
+	f.session(long.ID, "2026-12-28", 780, 60)
+	worth, err := f.Worth(t.Context(), noon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The estimate holds until it is exceeded, so the long one is still worth all of it.
+	if len(worth) != 1 {
+		t.Fatalf("got %+v", worth)
+	}
+	got, want := worth[short.ID], f.finish(short.ID, noon)
+	if got.Coins != config.Coins(3, 3, 135, 0) || got.Coins != want.Coins || got.XP != 135 || got.XP != want.XP || got.Boss != want.Boss || got.Shine != config.Shine(got.Coins) || len(got.Gains) == 0 {
+		t.Errorf("it is worth %+v, and paid %+v", got, want)
+	}
+
+	// Once the user says how long it took, everybody can tell.
+	long.SpentMinutes = minutes(300)
+	if long = f.update(long); long.Coins != config.Coins(3, 3, 300, 0) || long.XP != 300 {
+		t.Errorf("it is worth %d and %d XP", long.Coins, long.XP)
+	}
+	if p, err := f.Preview(t.Context(), long.ID, long.Input); err != nil || p.Coins != long.Coins || p.XP != long.XP {
+		t.Errorf("the preview is %+v, %v", p, err)
+	}
+	long.SpentMinutes = minutes(30)
+	if long = f.update(long); long.Coins != config.Coins(3, 3, 240, 0) {
+		t.Errorf("less than the estimate made it %d", long.Coins)
+	}
+	f.session(long.ID, "2026-12-27", 0, 1000)
+	if worth, err = f.Worth(t.Context(), noon); err != nil || len(worth) != 0 {
+		t.Errorf("the calendar overruled the user: %+v, %v", worth, err)
+	}
+	if _, err := f.Worth(t.Context(), "noon"); !errors.Is(err, ErrMoment) {
+		t.Errorf("a wrong moment gave %v", err)
+	}
+}

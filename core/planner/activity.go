@@ -27,7 +27,7 @@ type Records interface {
 // dataWord at the start of a message says that it is about the records of the user.
 const dataWord = "/data"
 
-var errNoRecords = errors.New("this server doesn't know where your data is. Set QUESTLINE_ACTIVITY_URL on it")
+var errNoRecords = errors.New("connect your data first, at the top of the agent")
 
 func wantsData(text string) bool {
 	words := strings.Fields(text)
@@ -134,7 +134,7 @@ func (a *Agent) ownNames(ctx context.Context, tx *sql.Tx, w Where) (string, erro
 	return b.String(), err
 }
 
-func (a *Agent) readActivity(ctx context.Context, raw json.RawMessage, w Where, zone *time.Location) (string, error) {
+func (a *Agent) readActivity(ctx context.Context, records Records, raw json.RawMessage, w Where, zone *time.Location) (string, error) {
 	var in struct{ Day, From, To string }
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return "", err
@@ -171,7 +171,7 @@ func (a *Agent) readActivity(ctx context.Context, raw json.RawMessage, w Where, 
 		return "", errors.New("there is nothing between these times yet")
 	}
 	midnight := time.Date(day.Year(), day.Month(), day.Day(), 0, 0, 0, 0, zone)
-	did, err := a.records.Day(ctx, midnight, from, to)
+	did, err := records.Day(ctx, midnight, from, to)
 	if err != nil {
 		return "", err
 	}
@@ -196,7 +196,7 @@ func (a *Agent) readActivity(ctx context.Context, raw json.RawMessage, w Where, 
 
 // dataTools are for looking at the records. All but the first are only there when the user asks for them, and
 // looked is called when one of them worked.
-func (a *Agent) dataTools(w Where, zone *time.Location, asked bool, looked func()) []agent.Tool {
+func (a *Agent) dataTools(records Records, w Where, zone *time.Location, asked bool, looked func()) []agent.Tool {
 	text := func(help string) object { return object{"type": "string", "description": help} }
 	tool := func(name, description string, properties object, required string, use func(context.Context, json.RawMessage) (string, error)) agent.Tool {
 		return agent.Tool{Name: name, Description: description,
@@ -227,15 +227,15 @@ func (a *Agent) dataTools(w Where, zone *time.Location, asked bool, looked func(
 		"Reads what the user really did on a day, from the records of their computers and phone. Only for when that is what they ask about, such as filling empty blocks of the past, and never for adding, moving or planning something.",
 		object{"day": text("YYYY-MM-DD"), "from": text("HH:MM, if not all day"), "to": text("HH:MM, if not until now")}, "day",
 		func(ctx context.Context, raw json.RawMessage) (string, error) {
-			return a.readActivity(ctx, raw, w, zone)
+			return a.readActivity(ctx, records, raw, w, zone)
 		})}
 	if !asked {
 		return list
 	}
 	return append(list,
-		ask("search_data", "Finds tables and columns in the records of the user: apps, browsers, coding agents, messages, mail, meetings, notes, sleep, workouts, places and more.", "text", "One word", a.records.Search),
-		ask("describe_data", "Tells what is in a table, with examples.", "table", "Such as clean.fact_watch_workouts", a.records.Describe),
-		ask("query_data", "Reads the records with one DuckDB query, up to 200 rows. Describe a table before you use it. Clock times of meetings can be in UTC, so prefer epoch_s where there is one.", "sql", "One SELECT", a.records.Query),
+		ask("search_data", "Finds tables and columns in the records of the user: apps, browsers, coding agents, messages, mail, meetings, notes, sleep, workouts, places and more.", "text", "One word", records.Search),
+		ask("describe_data", "Tells what is in a table, with examples.", "table", "Such as clean.fact_watch_workouts", records.Describe),
+		ask("query_data", "Reads the records with one DuckDB query, up to 200 rows. Describe a table before you use it. Clock times of meetings can be in UTC, so prefer epoch_s where there is one.", "sql", "One SELECT", records.Query),
 	)
 }
 

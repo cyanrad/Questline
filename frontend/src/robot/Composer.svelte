@@ -5,7 +5,7 @@
   import ModelPicker from './ModelPicker.svelte';
   import type { Talk } from './talk.svelte.js';
 
-  let { talk, placeholder, label }: { talk: Talk; placeholder: string; label: string } = $props();
+  let { talk, placeholder, label, slim = false }: { talk: Talk; placeholder: string; label: string; slim?: boolean } = $props();
 
   const MOST_IMAGES = 6;
   /** Larger than this, a model sees no more of it. */
@@ -17,7 +17,7 @@
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
 
-  const ready = $derived(!talk.busy && !loading && (talk.draft.trim() !== '' || talk.images.length > 0));
+  const ready = $derived(!talk.busy && !talk.sending && !loading && (talk.draft.trim() !== '' || talk.images.length > 0));
 
   export const focus = (): void => field.focus();
 
@@ -99,6 +99,7 @@
     {placeholder}
     aria-label={label}
     {@attach start}
+    oninput={() => (error = '')}
     onpaste={(e) => {
       if (add(e.clipboardData?.files ?? [])) e.preventDefault();
     }}
@@ -109,7 +110,7 @@
     }}
   ></textarea>
   <div class="foot">
-    <ModelPicker {talk} onerror={(message) => (error = message)} />
+    <ModelPicker {talk} {slim} onerror={(message) => (error = message)} />
     <span class="actions">
       <IconButton icon="image" label="Attach a picture" onclick={() => picker.click()} />
       {#if talk.busy}
@@ -165,13 +166,13 @@
 
   .foot {
     display: flex;
-    /* Long names of models may leave no room for the rest. */
-    flex-wrap: wrap;
     align-items: center;
+    gap: 6px;
     padding: 2px 8px 7px 13px;
   }
 
   .actions {
+    flex: none;
     display: flex;
     gap: 2px;
     margin-left: auto;

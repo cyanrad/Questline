@@ -6,6 +6,7 @@
   import Face from '../robot/Face.svelte';
   import Feed from '../robot/Feed.svelte';
   import { planAgent } from './agent.svelte.js';
+  import DataLink from './DataLink.svelte';
   import PlanCard from './PlanCard.svelte';
 
   // Plans the calendar with the user. What it is sure about is done at once, and what it made up waits in a plan.
@@ -28,7 +29,10 @@
 
 <header>
   <strong>Agent</strong>
-  <Conversations talk={planAgent} opened={() => composer.focus()} />
+  <span>
+    <DataLink connected={() => composer.focus()} />
+    <Conversations talk={planAgent} opened={() => composer.focus()} />
+  </span>
 </header>
 {#if planAgent.messages.length}
   <Feed talk={planAgent} slim plan={card} />
@@ -36,14 +40,15 @@
   <div class="hello">
     <Face size={44} busy={planAgent.busy !== 0} />
     {#each STARTS as text (text)}
-      <button type="button" disabled={planAgent.busy !== 0} onclick={() => void game.attempt(() => planAgent.say(text))}>{text}</button>
+      <button type="button" disabled={planAgent.sending || planAgent.busy !== 0} onclick={() => void game.attempt(() => planAgent.say(text))}>{text}</button>
     {/each}
   </div>
 {/if}
-<div class="write"><Composer bind:this={composer} talk={planAgent} placeholder={planAgent.waiting ? 'Change something?' : 'Gym at 18:00 tomorrow'} label="Tell the agent what to plan" /></div>
+<div class="write"><Composer bind:this={composer} slim talk={planAgent} placeholder={planAgent.waiting ? 'Change something?' : 'Gym at 18:00 tomorrow'} label="Tell the agent what to plan" /></div>
 
 <style>
   header {
+    position: relative;
     flex: none;
     display: flex;
     align-items: center;
@@ -53,6 +58,10 @@
     border-bottom: 1px solid var(--edge);
     background: radial-gradient(circle 0.75px, var(--dots) 100%, transparent) 0 0 / 7px 7px;
     --list: 236px;
+  }
+
+  header span {
+    display: flex;
   }
 
   strong {

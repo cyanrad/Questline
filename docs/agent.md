@@ -63,8 +63,12 @@ Everything it makes is an idea until the user approves it.
 The agent in the time blocks can fill the calendar with what happened, not only with plans.
 
 - The records are in data-central, a server of its own that speaks the Model Context Protocol.
-  `QUESTLINE_ACTIVITY_URL` is its address, and without one the agent has no tools for it.
+  The user gives its address in the app, and without one the agent has no tools for it.
+  The server is what connects to it, so it checks the address before it remembers it.
+  `/mcp` at the end and `https://` at the start may be left out.
   Questline can't log in anywhere, so the address must work without Cloudflare Access.
+- Both servers may run on the same computer.
+  Its own address leads nowhere from inside a container, so `core/activity/find.go` then tries `host.containers.internal`.
 - The model never talks to data-central itself.
   It gets a few tools that only read, next to those for the calendar.
 - `read_activity` is always there.

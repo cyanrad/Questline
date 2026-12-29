@@ -116,7 +116,7 @@ func TestTrouble(t *testing.T) {
 		status     int
 		body, want string
 	}{
-		"login":   {302, "", "ask for a login"},
+		"login":   {302, "", "asks for a login"},
 		"down":    {502, "", "502"},
 		"page":    {200, "<html>", "read their records"},
 		"refused": {200, `{"error":{"message":"Invalid request"}}`, "Invalid request"},

@@ -79,7 +79,8 @@
 
   const estimate = preview(
     untrack(() => ({ coins: task?.coins ?? 0, bonus: task?.bonus ?? 0, words: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
-    () => Tasks.Preview(task?.id ?? 0, $state.snapshot(input)),
+    // What it took so far counts, whoever says so.
+    () => Tasks.Preview(task?.id ?? 0, { ...$state.snapshot(input), spentMinutes: done ? null : took }),
   );
 
   function setStatus(status: Status): void {

@@ -1,18 +1,22 @@
 <script lang="ts">
+  import { MediaQuery } from 'svelte/reactivity';
   import type { Effort, Provider } from '../../bindings/questline/core/agent/models.js';
   import { messageOf } from '../game.svelte.js';
   import IconButton from '../ui/IconButton.svelte';
   import type { Talk } from './talk.svelte.js';
 
-  // Who answers: provider, model and effort, the way Steel has it.
-  let { talk, onerror }: { talk: Talk; onerror: (message: string) => void } = $props();
+  // Who answers: provider, model and effort, the way Steel has it. Where there is little room, one button opens all of it.
+  let { talk, slim = false, onerror }: { talk: Talk; slim?: boolean; onerror: (message: string) => void } = $props();
+
+  const narrow = new MediaQuery('max-width: 640px');
+  const compact = $derived(slim || narrow.current);
 
   const TONES: Record<string, string> = {
     claude: '#fb923c', openai: '#34d399', low: '#a1a1aa', medium: '#4ade80', high: '#60a5fa', xhigh: '#c084fc', max: '#fb923c',
   };
   const EFFORTS: Record<string, string> = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'x High', max: 'Max' };
 
-  type Menu = 'provider' | 'model' | 'effort' | 'key';
+  type Menu = 'provider' | 'model' | 'effort' | 'key' | 'all';
   let open = $state<Menu | null>(null);
   let key = $state('');
   let root: HTMLElement;
@@ -22,7 +26,8 @@
   const model = $derived(provider?.models?.find((m) => m.id === choice?.model));
 
   async function attempt(action: () => Promise<void>): Promise<void> {
-    open = null;
+    // With everything in one menu, there may be more to choose.
+    if (open !== 'all') open = null;
     try {
       await action();
     } catch (e) {
@@ -48,6 +53,40 @@
   <button type="button" role="option" aria-selected={chosen} class={{ chosen }} style:--tone={tone} disabled={!!off} title={off || undefined} onclick={act}>{label}</button>
 {/snippet}
 
+{#snippet keyField(focused: boolean)}
+  <input
+    type="password"
+    autocomplete="off"
+    placeholder={provider!.hasKey ? 'Empty removes the key' : `${provider!.name} API key`}
+    aria-label="API key"
+    bind:value={key}
+    {@attach focused && focus}
+    onkeydown={(e) => {
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      void attempt(async () => {
+        await talk.saveKey(key);
+        key = '';
+        open = null;
+      });
+    }}
+  />
+{/snippet}
+
+{#snippet providers()}
+  {#each talk.providers as p (p.provider)}
+    {@render item(p.name, p === provider, TONES[p.provider], () => pick(p.provider), p.installed ? '' : `${p.provider === 'claude' ? 'Claude Code' : 'Codex'} isn't installed`)}
+  {/each}
+{/snippet}
+
+{#snippet models()}
+  {#each provider!.models ?? [] as m (m.id)}{@render item(m.name, m === model, 'var(--text)', () => pick(provider!.provider, m.id))}{/each}
+{/snippet}
+
+{#snippet efforts()}
+  {#each model!.efforts ?? [] as effort (effort)}{@render item(EFFORTS[effort], effort === choice!.effort, TONES[effort], () => pick(provider!.provider, model!.id, effort))}{/each}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div
   class="who"
@@ -59,14 +98,24 @@
     open = null;
   }}
 >
-  {#if choice && provider && model}
+  {#if choice && provider && model && compact}
+    <button type="button" class="trigger all" title="Who answers" style:--tone="var(--text-soft)" aria-haspopup="dialog" aria-expanded={open === 'all'} onclick={() => toggle('all')}>
+      <span>{model.name}</span><span style:color={TONES[choice.effort]}>{EFFORTS[choice.effort]}</span>
+    </button>
+    {#if open === 'all'}
+      <div class="menu everything" role="dialog" aria-label="Who answers">
+        <div class="side" role="listbox" aria-label="Provider">{@render providers()}</div>
+        <div role="listbox" aria-label="Model">{@render models()}</div>
+        <div class="side" role="listbox" aria-label="Effort">{@render efforts()}</div>
+        {@render keyField(false)}
+      </div>
+    {/if}
+  {:else if choice && provider && model}
     <span class="slot">
       <button type="button" class="trigger" style:--tone={TONES[provider.provider]} aria-haspopup="listbox" aria-expanded={open === 'provider'} onclick={() => toggle('provider')}>{provider.name}</button>
       {#if open === 'provider'}
         <div class="menu" role="listbox" aria-label="Provider">
-          {#each talk.providers as p (p.provider)}
-            {@render item(p.name, p === provider, TONES[p.provider], () => pick(p.provider), p.installed ? '' : `${p.provider === 'claude' ? 'Claude Code' : 'Codex'} isn't installed`)}
-          {/each}
+          {@render providers()}
         </div>
       {/if}
     </span>
@@ -75,7 +124,7 @@
       <button type="button" class="trigger" style:--tone="var(--text-soft)" aria-haspopup="listbox" aria-expanded={open === 'model'} onclick={() => toggle('model')}>{model.name}</button>
       {#if open === 'model'}
         <div class="menu" role="listbox" aria-label="Model">
-          {#each provider.models ?? [] as m (m.id)}{@render item(m.name, m === model, 'var(--text)', () => pick(provider.provider, m.id))}{/each}
+          {@render models()}
         </div>
       {/if}
     </span>
@@ -84,7 +133,7 @@
       <button type="button" class="trigger" style:--tone={TONES[choice.effort]} aria-haspopup="listbox" aria-expanded={open === 'effort'} onclick={() => toggle('effort')}>{EFFORTS[choice.effort]}</button>
       {#if open === 'effort'}
         <div class="menu" role="listbox" aria-label="Effort">
-          {#each model.efforts ?? [] as effort (effort)}{@render item(EFFORTS[effort], effort === choice.effort, TONES[effort], () => pick(provider.provider, model.id, effort))}{/each}
+          {@render efforts()}
         </div>
       {/if}
     </span>
@@ -92,22 +141,7 @@
       <IconButton icon="key" label={provider.hasKey ? 'Uses your API key' : 'Uses its own login. Click to set an API key'} lit={provider.hasKey} onclick={() => toggle('key')} />
       {#if open === 'key'}
         <div class="menu wide">
-          <input
-            type="password"
-            autocomplete="off"
-            placeholder={provider.hasKey ? 'Empty removes the key' : `${provider.name} API key`}
-            aria-label="API key"
-            bind:value={key}
-            {@attach focus}
-            onkeydown={(e) => {
-              if (e.key !== 'Enter') return;
-              e.preventDefault();
-              void attempt(async () => {
-                await talk.saveKey(key);
-                key = '';
-              });
-            }}
-          />
+          {@render keyField(true)}
         </div>
       {/if}
     </span>
@@ -116,6 +150,8 @@
 
 <style>
   .who {
+    position: relative;
+    min-width: 0;
     display: flex;
     align-items: center;
     gap: 5px;
@@ -145,6 +181,19 @@
 
   .trigger:is(:hover, :focus-visible, [aria-expanded='true']) {
     opacity: 1;
+  }
+
+  .all {
+    display: flex;
+    gap: 7px;
+    min-width: 0;
+    padding: 5px 3px;
+    white-space: nowrap;
+  }
+
+  .all span:first-child {
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .menu {
@@ -189,6 +238,36 @@
 
   .wide {
     width: 230px;
+  }
+
+  .everything {
+    width: 272px;
+    padding: 0;
+  }
+
+  .everything > div {
+    display: grid;
+    padding: 5px;
+    border-bottom: 1px solid var(--edge);
+  }
+
+  .everything > .side {
+    display: flex;
+  }
+
+  .side button {
+    flex: 1 1 auto;
+    padding: 5px 6px;
+    text-align: center;
+  }
+
+  .everything .chosen {
+    background: var(--tint);
+  }
+
+  .everything input {
+    padding: 10px 14px;
+    font-size: 13px;
   }
 
   input {

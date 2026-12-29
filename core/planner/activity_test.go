@@ -36,7 +36,7 @@ func (d *diary) Query(_ context.Context, sql string) (string, error) {
 
 func recorded(t *testing.T) (*desk, *diary) {
 	d, records := setup(t), &diary{}
-	d.agent.records = records
+	d.agent.open = func(context.Context) (Records, error) { return records, nil }
 	// It is 10:05 for the user, four hours ahead of UTC. Clocks are never quite the same.
 	d.agent.now = func() time.Time { return time.Date(2026, 12, 29, 6, 6, 10, 0, time.UTC) }
 	return d, records
@@ -155,7 +155,7 @@ func TestSlashData(t *testing.T) {
 	}
 
 	// A server without records says so, and has no tools for them.
-	d.agent.records = nil
+	d.agent.open = func(context.Context) (Records, error) { return nil, nil }
 	if _, err := d.agent.Around(t.Context(), d.where, d.says); err != errNoRecords {
 		t.Error(err)
 	}
