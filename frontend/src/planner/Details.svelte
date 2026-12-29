@@ -78,8 +78,20 @@
 </script>
 
 {#if task}
-  <div class={['card tiltable', { boss: task.boss }]} style:--rim={toneOf(project?.vertical ?? '')}>
-    {#if game.finishing?.id === task.id}<FinishingCard {task} />{:else}<Card {task} />{/if}
+  {const finishing = $derived(game.finishing?.id === task.id)}
+  <!-- A click anywhere on it opens the task, as on the board. The button inside is for the keyboard. -->
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div
+    class={['card tiltable', { boss: task.boss, opens: !finishing }]}
+    style:--rim={toneOf(project?.vertical ?? '')}
+    onclick={() => !finishing && (game.editing = task)}
+  >
+    {#if finishing}
+      <FinishingCard {task} />
+    {:else}
+      <button type="button" class="face" aria-label="Edit {task.title}"></button>
+      <Card {task} />
+    {/if}
   </div>
 {:else}
   <input
@@ -191,6 +203,26 @@
     background: var(--plate);
     box-shadow: var(--shadow-plate);
     container-type: inline-size;
+  }
+
+  .opens {
+    cursor: pointer;
+  }
+
+  .opens:not(.boss):hover {
+    border-color: var(--rim);
+  }
+
+  .face {
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    outline: 0;
+  }
+
+  .card:has(.face:focus-visible) {
+    outline: 1.5px solid var(--line-strong);
+    outline-offset: 2px;
   }
 
   .boss {
