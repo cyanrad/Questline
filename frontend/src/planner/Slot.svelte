@@ -1,6 +1,4 @@
 <script lang="ts">
-  import type { BossName } from '../bosses/art.js';
-  import { bossBitmap } from '../bosses/image.js';
   import { game, Status, type Project, type Task } from '../game.svelte.js';
   import { toneOf } from '../projects/verticals.js';
   import CardTimer from '../tasks/CardTimer.svelte';
@@ -8,52 +6,53 @@
   import Icon from '../ui/Icon.svelte';
   import { range, toneOfKind, type Block } from './calendar.ts';
 
-  let { block, task, project, height, slim, over, missed, check }: {
+  let { block, task, project, height, slim, missed, check }: {
     block: Block; task: Task | undefined; project: Project | undefined;
     /** In pixels. What fits decides what is shown. */
     height: number;
     /** Something else is beside it. */
     slim: boolean;
-    over: boolean; missed: boolean;
+    missed: boolean;
     check: () => void;
   } = $props();
 
-  const ART = 92;
   const LINE = 15.5;
 
   const done = $derived(task?.status === Status.Done);
   const running = $derived(task?.status === Status.InProgress);
-  const title = $derived(task?.title ?? block.title);
   /** Too low for anything below the title. */
   const flat = $derived(height < 40);
+  const timed = $derived(running && !flat && !slim);
+  /** How the task is doing, beside its coins. The timer already says that it runs. */
+  const mark = $derived(
+    done ? { icon: 'check' as const, tone: 'var(--status-done)', label: 'Done' }
+    : timed ? null
+    : running ? { icon: 'play' as const, tone: 'var(--status-in-progress)', label: 'In progress' }
+    : missed ? { icon: 'planner' as const, tone: 'var(--ember)', label: 'Missed' }
+    : null,
+  );
+  const title = $derived(task?.title ?? block.title);
   const lines = $derived(Math.max(1, Math.floor((height - (flat ? 4 : 30)) / LINE)));
-  const boss = $derived((task?.boss || null) as BossName | null);
 </script>
 
-<!-- A task lies on top of the day like its card on the board. Everything else is carved into it, because it is
-     only there to show what time is left. -->
 {#if task}
   <span
-    class={['task', { flat, slim, tiny: height < 18, done, running, missed, boss: boss && !done }]}
+    class={['block task', { flat, tiny: height < 18 }]}
     style:--tone={toneOf(project?.vertical ?? '')}
-    style:--boss={boss ? `var(--boss-${boss})` : undefined}
   >
-    {#if boss && !slim && height >= 52}
-      {#await bossBitmap(boss, ART) then src}<img {src} alt="" draggable="false" />{/await}
-    {/if}
     <span class={['title', { one: lines === 1 }]} style:--lines={lines}>{title}</span>
-    {#if running && !flat && !slim}
+    {#if timed}
       <span class="timer"><CardTimer {task} /></span>
     {/if}
     {#if !(slim && flat) && height >= 14}
       <span class="worth">
-        {#if done}<Icon name="check" size={10} />{/if}
+        {#if mark}<i style:color={mark.tone} title={mark.label}><Icon name={mark.icon} size={10} /></i>{/if}
         <Currency kind="coin" size={9} />{task.coins}
       </span>
     {/if}
   </span>
 {:else}
-  <span class={['plain', block.color, { flat, tiny: height < 18, over, checked: block.checked }]} style:--tone={toneOfKind(block.color)}>
+  <span class={['block plain', { flat, tiny: height < 18 }]} style:--tone={toneOfKind(block.color)}>
     <span class="caption">
       <span class={['title', { one: lines === 1 }]} style:--lines={lines}>{title}</span>
       {#if block.note && height >= 54}<span class="note">{block.note}</span>{/if}
@@ -77,19 +76,23 @@
 {/if}
 
 <style>
-  .task,
-  .plain {
+  /* The surface is solid and the same for all. Its color says what the time is for, and nothing else changes it. */
+  .block {
     position: absolute;
     inset: 0 0 1px;
     overflow: clip;
     display: flex;
     flex-direction: column;
     padding: 5px 7px;
+    border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--plate));
     border-radius: min(var(--radius-s), 8px);
+    background: color-mix(in srgb, var(--tone) 13%, var(--plate));
     text-align: left;
     font-size: 12px;
+    font-weight: 500;
     line-height: 1.29;
     pointer-events: none;
+    transition: border-color var(--quick);
   }
 
   .title {
@@ -149,34 +152,8 @@
     text-overflow: ellipsis;
   }
 
-  .task {
-    border: 1.5px solid color-mix(in srgb, var(--tone) 62%, transparent);
-    background: linear-gradient(color-mix(in srgb, var(--tone) 9%, transparent) 0 0), var(--plate);
-    box-shadow: var(--shadow-plate);
-    font-weight: 500;
-    transition: border-color var(--quick), box-shadow var(--quick);
-  }
-
-  :global(.slot:is(:hover, .open)) > .task:not(.done) {
+  :global(.slot:is(:hover, .open)) > .block {
     border-color: var(--tone);
-  }
-
-  .boss {
-    background: radial-gradient(130% 150% at 100% 100%, color-mix(in srgb, var(--boss) 30%, var(--plate)), var(--plate) 72%);
-  }
-
-  .boss .title,
-  .boss .worth {
-    text-shadow: 0 1px 3px var(--halo), 0 0 8px var(--halo);
-  }
-
-  img {
-    position: absolute;
-    right: -14px;
-    bottom: -20px;
-    width: 92px;
-    height: 92px;
-    opacity: 0.85;
   }
 
   .worth {
@@ -200,11 +177,6 @@
     font-size: 9.5px;
   }
 
-  .running {
-    border-color: var(--status-in-progress);
-    box-shadow: var(--shadow-plate), 0 0 12px color-mix(in srgb, var(--status-in-progress) 32%, transparent);
-  }
-
   .timer {
     position: absolute;
     right: 5px;
@@ -212,71 +184,16 @@
     pointer-events: auto;
   }
 
-  .missed {
-    border-style: dashed;
-    border-color: color-mix(in srgb, var(--ember) 70%, transparent);
-    background: var(--well);
-    box-shadow: none;
-  }
-
-  .missed .title {
-    color: var(--text-soft);
-  }
-
-  .done {
-    border-color: color-mix(in srgb, var(--tone) 26%, transparent);
-    background: color-mix(in srgb, var(--plate) 70%, var(--well));
-    box-shadow: none;
-  }
-
-  .done .title {
-    color: var(--text-soft);
-  }
-
-  .done .worth :global(svg:first-child) {
-    color: var(--status-done);
-  }
-
-  .done img {
-    filter: var(--defeated);
-    opacity: 0.5;
-  }
-
-  .plain {
-    background: color-mix(in srgb, var(--tone) 8%, transparent);
-    box-shadow: inset 0 1px 2px color-mix(in srgb, var(--recess) 45%, transparent);
-    color: color-mix(in srgb, var(--tone) 42%, var(--text-soft));
-    transition: background var(--quick);
-  }
-
-  :global(.slot:is(:hover, .open)) > .plain {
-    background: color-mix(in srgb, var(--tone) 15%, transparent);
-  }
-
-  /* Perforated, like the head of a column on the board. */
-  .rest {
-    background: radial-gradient(circle 0.75px, color-mix(in srgb, var(--tone) 24%, transparent) 100%, transparent) 0 0 / 7px 7px,
-      color-mix(in srgb, var(--tone) 5%, transparent);
-  }
-
-  :global(.slot:is(:hover, .open)) > .rest {
-    background: radial-gradient(circle 0.75px, color-mix(in srgb, var(--tone) 34%, transparent) 100%, transparent) 0 0 / 7px 7px,
-      color-mix(in srgb, var(--tone) 11%, transparent);
-  }
-
-  .over:not(.checked) {
-    opacity: 0.6;
-  }
-
-  .checked {
-    background: color-mix(in srgb, var(--tone) 17%, transparent);
+  .worth i {
+    display: grid;
   }
 
   .note {
     display: block;
     margin-top: 2px;
-    color: var(--text-faint);
+    color: var(--text-soft);
     font-size: 11px;
+    font-weight: 400;
     white-space: pre-line;
   }
 

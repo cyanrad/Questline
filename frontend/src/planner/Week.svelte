@@ -279,7 +279,7 @@
                 style:left="{(lane * 100) / count}%"
                 style:width="calc({100 / count}% - {lane < count - 1 ? 2 : 0}px)"
               >
-                <Slot block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1} over={false} missed={false} check={() => {}} />
+                <Slot block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1} missed={false} check={() => {}} />
               </div>
             {:else}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -299,7 +299,7 @@
                 {:else}
                   <Slot
                     block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1}
-                    over={over(b)} missed={missed(b, task)} check={() => save([put({ ...b, checked: !b.checked })])}
+                    missed={missed(b, task)} check={() => save([put({ ...b, checked: !b.checked })])}
                   />
                 {/if}
                 {#if b.id !== draft?.id}
@@ -489,9 +489,8 @@
     border-radius: min(var(--radius-s), 8px);
   }
 
-  .proposed > :global(.task) {
+  .proposed > :global(.block) {
     border-color: transparent;
-    box-shadow: none;
   }
 
   .leaving {
