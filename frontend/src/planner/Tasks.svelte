@@ -1,12 +1,16 @@
 <script lang="ts">
-  import { game, Status, type Project, type Task } from '../game.svelte.js';
+  import { game, Status, type Task } from '../game.svelte.js';
   import { formatDuration } from '../lib/duration.js';
+  import { asSortKey, type SortKey } from '../lib/sort.js';
   import { toneOf } from '../projects/verticals.js';
+  import CardTimer from '../tasks/CardTimer.svelte';
+  import SortMenu from '../tasks/SortMenu.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
-  import StatusGlyph from '../ui/StatusGlyph.svelte';
+  import { STATUSES } from '../ui/StatusGlyph.svelte';
   import { spoken, time, upcoming } from './calendar.ts';
+  import { arrange, minutesOf } from './tray.ts';
 
   let { today, now, pick, plan, look }: {
     today: string; now: number;
@@ -15,116 +19,128 @@
     look: (day: string, start: number) => void;
   } = $props();
 
-  const FOLDED = 'planner.folded';
+  const CLOSED = 'planner.closed';
+  const SORT = 'planner.sort';
   const PAGE = 60;
+
   let query = $state('');
-  let done = $state(false);
   let limit = $state(PAGE);
-  let folded = $state<string[]>(JSON.parse(localStorage.getItem(FOLDED) ?? '[]'));
+  let sort = $state(asSortKey(localStorage.getItem(SORT) ?? undefined));
+  let closed = $state<string[]>(JSON.parse(localStorage.getItem(CLOSED) ?? '["done"]'));
+  let search: HTMLInputElement;
 
-  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
   const projects = $derived(new Map(game.shownProjects.map((p) => [p.id, p])));
+  const words = $derived(query.toLowerCase().split(/\s+/).filter(Boolean));
+  /** What is looked for is shown wherever it is. */
+  const isOpen = (status: string) => words.length > 0 || !closed.includes(status);
 
-  /** Missed ones need a decision, so they come first. */
-  const SECTIONS = ['Missed', 'Unplanned', 'Planned', 'Done'] as const;
-
-  interface Row { task: Task; project: Project; when: string; at: number }
-
-  const sections = $derived.by(() => {
-    const rows = new Map(SECTIONS.map((s) => [s as string, [] as Row[]]));
-    for (const task of game.tasks) {
+  const found = $derived(
+    game.tasks.filter((task) => {
       const project = projects.get(task.projectId);
-      if (!project || (task.status === Status.Done && !done)) continue;
+      if (!project) return false;
       const name = `${task.title} ${project.title}`.toLowerCase();
-      if (!words.every((w) => name.includes(w))) continue;
-      const plan = upcoming(game.plans.get(task.id), today, now);
-      const section = task.status === Status.Done ? 'Done' : !plan ? 'Unplanned' : plan.missed && task.status !== Status.InProgress ? 'Missed' : 'Planned';
-      rows.get(section)!.push({
-        task, project,
-        when: plan ? `${spoken(plan.session.day, today)} ${time(plan.session.start)}` : '',
-        at: plan ? new Date(`${plan.session.day}T00:00:00`).getTime() / 60_000 + plan.session.start : 0,
-      });
-    }
+      return words.every((w) => name.includes(w));
+    }),
+  );
+  const sections = $derived.by(() => {
     let room = limit;
-    return SECTIONS.flatMap((name) => {
-      const list = rows.get(name)!;
-      if (!list.length) return [];
-      if (name === 'Unplanned') list.sort((a, b) => b.task.coins - a.task.coins);
-      else if (name === 'Done') list.sort((a, b) => b.task.updatedAt - a.task.updatedAt);
-      else list.sort((a, b) => a.at - b.at);
-      const some = list.slice(0, room);
-      if (!folded.includes(name)) room -= some.length;
-      // The project whose task comes first comes first.
-      return [{ name, count: list.length, groups: [...Map.groupBy(some, (r) => r.project).entries()] }];
+    return arrange(found, sort).map((s) => {
+      const shown = isOpen(s.status) ? s.tasks.slice(0, room) : [];
+      room -= shown.length;
+      return { ...s, shown, label: STATUSES.find((x) => x.value === s.status)!.label };
     });
   });
-  const total = $derived(sections.reduce((n, s) => n + (folded.includes(s.name) ? 0 : s.count), 0));
+  const more = $derived(sections.some((s) => isOpen(s.status) && s.shown.length < s.tasks.length));
 
-  function fold(key: string): void {
-    folded = folded.includes(key) ? folded.filter((k) => k !== key) : [...folded, key];
-    localStorage.setItem(FOLDED, JSON.stringify(folded));
+  function toggle(status: string): void {
+    closed = closed.includes(status) ? closed.filter((s) => s !== status) : [...closed, status];
+    localStorage.setItem(CLOSED, JSON.stringify(closed));
   }
+
+  function order(key: SortKey): void {
+    sort = key;
+    localStorage.setItem(SORT, key);
+  }
+
+  function clear(): void {
+    query = '';
+    search.focus();
+  }
+
+  /** A button on a block neither opens the block nor picks it up. */
+  const alone = (action: () => void) => (e: MouseEvent) => {
+    e.stopPropagation();
+    action();
+  };
 </script>
 
 <header>
-  <input type="search" placeholder="Find a task" aria-label="Find a task" bind:value={query} />
-  <IconButton icon="check" label={done ? 'Hide finished tasks' : 'Show finished tasks'} lit={done} aria-pressed={done} tone="var(--status-done)" onclick={() => (done = !done)} />
+  <input
+    type="search" placeholder="Find a task" aria-label="Find a task" bind:this={search} bind:value={query}
+    onkeydown={(e) => {
+      if (e.key !== 'Escape' || !query) return;
+      e.preventDefault();
+      clear();
+    }}
+  />
+  {#if query}<IconButton icon="close" label="Clear" onclick={clear} />{/if}
+  <SortMenu value={sort} onchange={order} />
   <IconButton icon="add" label="New task (Ctrl+N)" onclick={() => (game.editing = 'new')} />
 </header>
 <div class="list">
-  {#each sections as s (s.name)}
-    <button type="button" class={['section', s.name]} aria-expanded={!folded.includes(s.name)} onclick={() => fold(s.name)}>{s.name}<span>{s.count}</span></button>
-    {#if !folded.includes(s.name)}
-      {#each s.groups as [project, rows] (project.id)}
-        {const key = $derived(`${s.name} ${project.id}`)}
-        <button type="button" class="project" style:--tone={toneOf(project.vertical)} aria-expanded={!folded.includes(key)} onclick={() => fold(key)}>
-          <span>{project.title}</span>{#if folded.includes(key)}<b>{rows.length}</b>{/if}
+  {#each sections as s (s.status)}
+    <section>
+      <h2>
+        <button type="button" aria-expanded={isOpen(s.status)} disabled={words.length > 0} onclick={() => toggle(s.status)}>
+          <i><Icon name="right" size={9} /></i>{s.label}<b>{s.tasks.length}</b>
+          {#if s.status !== Status.Done}<span>{formatDuration(s.minutes)}</span>{/if}
         </button>
-        {#if !folded.includes(key)}
-          {#each rows as { task, when } (task.id)}
-            <!-- Dragged onto the week it gets a time, and a click opens it, as on the board. -->
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div
-              class={['row', { still: task.status === Status.Done }]}
-              data-task={task.id}
-              onpointerdown={(e) => task.status !== Status.Done && pick(e, task)}
-              onclick={(e) => (task.status === Status.Done || !e.detail || (e as unknown as PointerEvent).pointerType === 'touch') && (game.editing = task)}
-            >
-              <button type="button" class="face" aria-label={task.title}></button>
-              <StatusGlyph status={task.status} />
-              <span class="title">{task.title}</span>
-              <span class="coins"><Currency kind="coin" size={9} />{task.coins}</span>
-              <span class="under">
-                {formatDuration(task.actualMinutes ?? task.expectedMinutes)}
-                {#if when}
+      </h2>
+      {#each s.shown as task (task.id)}
+        {const project = $derived(projects.get(task.projectId))}
+        {const done = $derived(task.status === Status.Done)}
+        {const next = $derived(done ? null : upcoming(game.plans.get(task.id), today, now))}
+        <!-- It looks like the block that it becomes. Dragged onto the week it gets a time, and a click opens it, as on the board. -->
+        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <div
+          class={['block', { done }]}
+          style:--tone={toneOf(project?.vertical ?? '')}
+          data-task={task.id}
+          onpointerdown={(e) => !done && pick(e, task)}
+          onclick={(e) => (done || !e.detail || (e as unknown as PointerEvent).pointerType === 'touch') && (game.editing = task)}
+        >
+          <button type="button" class="face" aria-label={task.title}></button>
+          <span class="top">
+            <span class="title">{task.title}</span>
+            <span class="length">{formatDuration(minutesOf(task))}</span>
+          </span>
+          <span class="foot">
+            <span class="coins"><Currency kind="coin" size={9} />{task.coins}</span>
+            <span class="project" title={project?.title}>{project?.title}</span>
+            {#if !done}
+              <span class="side">
+                {#if task.status === Status.InProgress}
+                  <CardTimer {task} />
+                {:else if next}
                   <button
-                    type="button" class="when" title="Show it in the week"
-                    onpointerdown={(e) => e.stopPropagation()}
-                    onclick={(e) => {
-                      e.stopPropagation();
-                      const at = upcoming(game.plans.get(task.id), today, now)!.session;
-                      look(at.day, at.start);
-                    }}
-                  >{when}</button>
+                    type="button" class={['when', { missed: next.missed }]} title={next.missed ? 'Missed. Show it in the week' : 'Show it in the week'}
+                    onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => look(next.session.day, next.session.start))}
+                  >{spoken(next.session.day, today)} {time(next.session.start)}</button>
                 {/if}
-              </span>
-              {#if task.status !== Status.Done}
                 <button
                   type="button" class="plan" title="Plan it into the next free time" aria-label="Plan {task.title} into the next free time"
-                  onpointerdown={(e) => e.stopPropagation()}
-                  onclick={(e) => {
-                    e.stopPropagation();
-                    plan(task);
-                  }}
+                  onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => plan(task))}
                 ><Icon name="planner" size={13} /></button>
-              {/if}
-            </div>
-          {/each}
-        {/if}
+              </span>
+            {/if}
+          </span>
+        </div>
       {/each}
-    {/if}
+    </section>
+  {:else}
+    <p>{query ? 'No task or project has that name.' : 'No tasks yet.'}</p>
   {/each}
-  {#if total > limit}<button type="button" class="all" onclick={() => (limit += PAGE)}>Show more</button>{/if}
+  {#if more}<button type="button" class="more" onclick={() => (limit += PAGE)}>Show more</button>{/if}
 </div>
 
 <style>
@@ -151,80 +167,104 @@
     color: var(--text-faint);
   }
 
+  input::-webkit-search-cancel-button {
+    display: none;
+  }
+
+  /* The bar has its place even while there is nothing to scroll, so that nothing moves when a section opens. */
   .list {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
-    padding: 4px 8px 12px;
+    scrollbar-gutter: stable;
+    scroll-padding-top: 40px;
+    padding: 0 4px 12px 10px;
     user-select: none;
   }
 
-  .section,
-  .project {
-    display: flex;
-    justify-content: space-between;
-    width: 100%;
-    padding: 0 7px;
-    text-align: left;
+  /* What the headings cover the tasks with. The panel is not the same everywhere. */
+  .list,
+  section {
+    background: inherit;
   }
 
-  .section {
-    margin-top: 10px;
-    padding-bottom: 5px;
-    color: var(--text-soft);
+  section {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  /* It stays while its tasks scroll by. */
+  h2 {
+    position: sticky;
+    z-index: 1;
+    top: 0;
+    margin: 0;
+    background: inherit;
     font-size: 12px;
     font-weight: 600;
   }
 
-  .section span,
-  .project b {
-    color: var(--text-faint);
-    font-weight: 500;
+  h2 button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    height: 36px;
+    padding: 4px 10px 0 1px;
+    color: var(--text-soft);
+    text-align: left;
   }
 
-  .section:hover {
+  h2 button:disabled {
+    cursor: default;
+  }
+
+  h2 button:hover:enabled {
     color: var(--text);
   }
 
-  .Missed {
-    color: var(--ember);
-  }
-
-  .project {
-    padding-block: 5px 2px;
-    color: color-mix(in srgb, var(--tone) 82%, var(--text));
-    font-size: 11.5px;
-    font-weight: 500;
-  }
-
-  .project span {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  [aria-expanded='false'] {
-    opacity: 0.65;
-  }
-
-  .row {
-    position: relative;
+  h2 i {
     display: grid;
-    grid-template-columns: 14px minmax(0, 1fr) auto;
-    column-gap: 9px;
-    padding: 6px 7px;
-    border-radius: var(--radius-s);
-    font-size: 13px;
+    color: var(--text-faint);
+    transition: transform var(--quick);
+  }
+
+  [aria-expanded='true'] i {
+    transform: rotate(90deg);
+  }
+
+  h2 :is(b, span) {
+    color: var(--text-faint);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+  }
+
+  h2 span {
+    margin-left: auto;
+  }
+
+  /* The same surface as in the week. */
+  .block {
+    flex: none;
+    position: relative;
+    padding: 6px 7px 5px 9px;
+    border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--plate));
+    border-radius: min(var(--radius-s), 8px);
+    background: color-mix(in srgb, var(--tone) 13%, var(--plate));
+    font-size: 12px;
     line-height: 1.35;
+    font-variant-numeric: tabular-nums;
     cursor: grab;
+    transition: border-color var(--quick);
   }
 
-  .still {
+  .block:hover {
+    border-color: var(--tone);
+  }
+
+  .done {
     cursor: pointer;
-  }
-
-  .row:hover {
-    background: var(--tint);
   }
 
   .face {
@@ -234,45 +274,71 @@
     cursor: inherit;
   }
 
-  .row > :global(svg) {
-    margin-top: 2px;
+  .top {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 2px;
   }
 
   .title {
+    min-width: 0;
     overflow-wrap: anywhere;
+    font-size: 13px;
     font-weight: 500;
   }
 
-  .still .title {
+  .length {
+    flex: none;
+    padding: 1px 2px 0 0;
     color: var(--text-soft);
+  }
+
+  .foot,
+  .side {
+    display: flex;
+    align-items: center;
+    min-height: 22px;
+  }
+
+  .foot {
+    gap: 8px;
   }
 
   .coins {
     display: flex;
     align-items: center;
     gap: 4px;
-    height: 18px;
     color: var(--coin);
-    font-size: 12px;
     font-weight: 600;
-    font-variant-numeric: tabular-nums;
   }
 
-  .under {
-    grid-column: 2;
-    color: var(--text-faint);
-    font-size: 12px;
-    font-variant-numeric: tabular-nums;
+  .project {
+    min-width: 0;
+    overflow: hidden;
+    color: var(--text-soft);
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  .side {
+    flex: none;
+    position: relative;
+    margin-left: auto;
+    gap: 6px;
+  }
+
+  .side > :global(button:not(.plan)) {
+    margin: 0;
   }
 
   .when {
-    position: relative;
-    margin-left: 7px;
+    padding-right: 2px;
     color: var(--text-soft);
   }
 
-  .Missed ~ .row .when {
-    color: var(--text-soft);
+  .when.missed {
+    color: var(--ember);
   }
 
   .when:hover {
@@ -281,42 +347,59 @@
   }
 
   .plan {
-    position: absolute;
-    right: 1px;
-    bottom: 1px;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 24px;
+    width: 24px;
+    height: 22px;
+    margin-right: -3px;
+    border-radius: 5px;
     color: var(--text-soft);
-    opacity: 0;
-  }
-
-  .row:hover .plan,
-  .plan:focus-visible {
-    opacity: 1;
   }
 
   .plan:hover {
+    background: var(--tint);
     color: var(--ember);
   }
 
-  .all {
+  p {
+    margin: 48px 0;
+    color: var(--text-faint);
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .more {
     display: block;
-    margin: 10px auto 0;
+    margin: 12px auto 0;
     color: var(--text-soft);
     font-size: 12px;
   }
 
+  .more:hover {
+    color: var(--text);
+  }
+
   @media (hover: none) {
-    .plan {
-      width: 40px;
-      height: 34px;
-      opacity: 1;
+    .list {
+      padding-right: 10px;
     }
 
-    .row {
-      padding-block: 9px;
+    h2 button {
+      height: 44px;
+    }
+
+    .foot,
+    .side {
+      min-height: 32px;
+    }
+
+    .plan {
+      width: 40px;
+      height: 32px;
+    }
+
+    .when {
+      height: 32px;
     }
   }
 </style>
