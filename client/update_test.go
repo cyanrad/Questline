@@ -114,6 +114,34 @@ func TestUpdates(t *testing.T) {
 	look("", "")
 }
 
+// A release that comes out while the app is open is found as soon as somebody returns to it.
+func TestWakeLooksAgain(t *testing.T) {
+	s := &shelf{version: "0.1.6"}
+	server := httptest.NewServer(s)
+	defer server.Close()
+	v, from := Version, releases
+	defer func() { Version, releases = v, from }()
+	Version, releases = "0.1.6", server.URL
+
+	f := setup(t, "")
+	if got := f.State().Version; got != "0.1.6" {
+		t.Errorf("the screen shows version %q", got)
+	}
+	u := NewUpdates(f.Client, t.TempDir(), "questline.exe", nil)
+	if err := u.look(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	u.Wake()
+	if len(u.wake) != 0 {
+		t.Error("looks again right after it did")
+	}
+	u.looked = u.looked.Add(-2 * updateFresh)
+	u.Wake()
+	if len(u.wake) != 1 {
+		t.Error("doesn't look again")
+	}
+}
+
 func TestNoUpdatesWithoutAVersion(t *testing.T) {
 	u := NewUpdates(setup(t, "").Client, t.TempDir(), "questline.exe", nil)
 	u.Run(context.Background(), func(err error) { t.Error(err) }) // It returns right away.

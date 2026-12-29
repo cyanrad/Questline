@@ -79,12 +79,17 @@
     {#if game.medal}
       <img class="medal" {@attach depict(`medal-${game.medal.key}`)} alt={game.medal.name} title={game.medal.name} draggable="false" />
     {/if}
-    <span class={['server', { fresh: connection.state.update }]}><IconButton
-      icon="server"
-      label={connection.state.update ? `Server (version ${connection.state.update} of the app is ready)` : 'Server'}
-      lit={connection.settings}
-      onclick={() => (connection.settings = true)}
-    /></span>
+    <!-- It restarts the app, which would end a run in the dungeon. -->
+    {#if connection.state.update && game.page !== 'dungeon'}
+      <button
+        type="button"
+        class="update"
+        title={`Restart as version ${connection.state.update}`}
+        disabled={connection.updating}
+        onclick={() => void game.attempt(connection.update)}
+      >{connection.updating ? 'Updating' : 'Update'}</button>
+    {/if}
+    <IconButton icon="server" label="Server" lit={connection.settings} onclick={() => (connection.settings = true)} />
     {#if !phone}
     <IconButton icon="minimise" label="Minimize" onclick={() => Window.Minimise()} />
     <IconButton
@@ -145,9 +150,32 @@
     margin-left: 8px;
   }
 
-  [data-tab],
-  .server {
+  [data-tab] {
     position: relative;
+  }
+
+  .update {
+    align-self: center;
+    height: 24px;
+    margin-right: 6px;
+    padding: 0 10px;
+    border: 1px solid color-mix(in srgb, var(--ember) 45%, transparent);
+    border-radius: var(--radius-s);
+    background: color-mix(in srgb, var(--ember) 12%, transparent);
+    color: var(--ember);
+    font-size: 12.5px;
+    font-weight: 500;
+    transition: border-color var(--quick), background var(--quick);
+  }
+
+  .update:is(:hover, :focus-visible):enabled {
+    border-color: var(--ember);
+    background: color-mix(in srgb, var(--ember) 20%, transparent);
+  }
+
+  .update:disabled {
+    opacity: 0.6;
+    cursor: default;
   }
 
   /* Something new is waiting there. */
@@ -162,14 +190,6 @@
     background: var(--ember);
     box-shadow: 0 0 6px var(--ember);
     pointer-events: none;
-  }
-
-  /* Buttons for fingers are larger than what is drawn on them. */
-  @media (hover: none) {
-    .server.fresh::after {
-      top: 8px;
-      right: 7px;
-    }
   }
 
   /* Small windows need every pixel between the pages and the balances. */
@@ -229,8 +249,15 @@
     }
 
     /* There isn't room for both. */
-    .left:has(.filter) ~ .controls .medal {
+    .left:has(.filter) ~ .controls .medal,
+    .controls:has(.update) .medal {
       display: none;
+    }
+
+    .update {
+      height: 30px;
+      margin-right: 0;
+      padding: 0 8px;
     }
 
     nav {

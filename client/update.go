@@ -27,7 +27,9 @@ var (
 
 const (
 	// How often to look for a newer release.
-	updateEvery = 30 * time.Minute
+	updateEvery = 10 * time.Minute
+	// How long a look counts when somebody comes back to the app.
+	updateFresh = time.Minute
 	// How long a download may take.
 	updateTime = 20 * time.Minute
 	// An app is far smaller than this.
@@ -106,10 +108,11 @@ func (u *Updates) Run(ctx context.Context, failed func(error)) {
 	}
 }
 
-// Wake looks again if it has been a while. A phone that slept has no idea how long it did.
+// Wake looks again unless it just did, because somebody is looking at the app now. The timer isn't enough: it
+// stands still while a computer or a phone sleeps.
 func (u *Updates) Wake() {
 	u.mu.Lock()
-	due := time.Since(u.looked) > updateEvery
+	due := time.Since(u.looked) > updateFresh
 	u.mu.Unlock()
 	if due {
 		select {

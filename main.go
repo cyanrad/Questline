@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"questline/client"
 	"questline/platform"
@@ -118,6 +119,7 @@ func run() error {
 		window.Hide()
 		e.Cancel()
 	})
+	window.OnWindowEvent(events.Common.WindowFocus, func(*application.WindowEvent) { updates.Wake() })
 
 	if err := syncAutostart(app, config.Autostart); err != nil {
 		app.Logger.Error("start at login", "error", err)
@@ -139,7 +141,7 @@ func run() error {
 
 	tray := app.SystemTray.New()
 	tray.SetIcon(trayIcon)
-	tray.SetTooltip(appName)
+	tray.SetTooltip(strings.TrimSpace(appName + " " + client.Version))
 	tray.SetMenu(menu)
 	tray.OnClick(show)
 

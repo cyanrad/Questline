@@ -20,15 +20,30 @@ wails3 task check   # go vet, Go tests, svelte-check, frontend tests
 The release build starts at login by default.
 Turn that off from the tray menu.
 
+A released app looks for a newer version every ten minutes, and when you return to its window.
+It installs one by itself while the window is closed.
+While the window is open, **Update** appears at the top and restarts the app when you press it.
+
 ## Time blocks
 
 Open **Time blocks** with **Ctrl+B**. Click an empty spot or drag out a span, then choose a task, type `Project - New task`, or pick a kind of personal time such as rest, travel or a meeting. On a phone, tap a day in the header and tap the calendar to plan or edit.
 
 **Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
 
-**Ask the Agent.** Open the robot beside **Tasks**. “Put a time box on 12:05” adds a 30-minute block today, which you can undo. “Organize my to-do tasks for today” fits visible to-dos into free time in order of importance. Review the dashed blocks, select a time to see it on the calendar, then **Approve** or **Discard**. You can ask for changes before approving. A batch is one undo step. Previews expire after ten minutes or when the calendar changes.
+**Ask the Agent.** Open the robot beside **Tasks**, and tell it what you want in your own words.
 
-These two common requests work locally. For other wording and follow-up questions the panel uses the robot’s selected model. It receives recent planner messages, the local date and time, calendar titles and times, and scheduling details for visible open tasks. Descriptions and notes stay out of the prompt. The agent asks about ambiguous requests. Only a single clear booking at a matching explicit time can skip review.
+- When you say exactly what and when, such as "Put a time box on 12:05", it happens at once.
+- When you leave the choice to the agent, such as "Organize my to-dos for today", it shows a plan.
+  The plan is drawn on the calendar with dashed outlines, and nothing changes until you press **Approve** or say so.
+  You can also ask for changes first.
+- When it can't tell what you mean, it asks.
+
+It can add, move, resize, rename and remove blocks, and it knows repeats and habits.
+Everything it does at once is one undo step.
+A plan stays valid while you edit something else, and turns stale when its own blocks change.
+
+The agent needs Claude Code or Codex, like the robot, but remembers its own choice of model.
+It gets to see the date and time, the titles and times on the calendar, and your open tasks without their descriptions.
 
 **Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. The thin lines beside each day show when timers ran. The bar under the date compares that time with scheduled task minutes.
 

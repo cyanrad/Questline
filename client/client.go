@@ -63,6 +63,8 @@ type State struct {
 	Message string   `json:"message"`
 	// LoggedIn tells whether there is a login that could be ended.
 	LoggedIn bool `json:"loggedIn"`
+	// Version is that of this app, which a build that isn't a release doesn't have.
+	Version string `json:"version"`
 	// Update is a newer version of this app that only has to be installed, if there is one.
 	Update string `json:"update"`
 }
@@ -118,7 +120,7 @@ func New(config *Config, tokens Tokens, uptime func() (total, slept time.Duratio
 		// A redirect is never followed blindly, because the login goes along with every request.
 		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
-	c.state = State{Servers: slices.Clone(config.Servers), Status: None}
+	c.state = State{Servers: slices.Clone(config.Servers), Status: None, Version: Version}
 	if len(config.Servers) > 0 {
 		if list, err := addresses(config.Servers[0]); err == nil {
 			c.use(list[0])

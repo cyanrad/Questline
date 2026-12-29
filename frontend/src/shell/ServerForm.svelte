@@ -77,8 +77,9 @@
     <button type="button" class="logout" onclick={() => void run('login', connection.logout)}>Log out of Cloudflare</button>
   {/if}
   {#if link.update}
-    <button type="button" class="update" disabled={!!busy} onclick={() => void run('update', connection.update)}>Update to {link.update}</button>
+    <button type="button" class="update" disabled={!!busy || connection.updating} onclick={() => void run('update', connection.update)}>Update to {link.update}</button>
   {/if}
+  {#if link.version}<small>Version {link.version}</small>{/if}
 </form>
 
 <style>
@@ -191,6 +192,11 @@
     justify-self: start;
     color: var(--text-faint);
     font-size: 13px;
+  }
+
+  small {
+    color: var(--text-faint);
+    font-size: 12.5px;
   }
 
   .logout:hover {
