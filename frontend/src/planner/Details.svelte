@@ -1,4 +1,10 @@
+<script lang="ts" module>
+  /** The block that was just made repeatable. It opens again as a repeat, and its days are what comes next. */
+  let made = '';
+</script>
+
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { game, Status, type Input, type Task } from '../game.svelte.js';
   import { touch } from '../lib/phone.js';
   import Card from '../tasks/Card.svelte';
@@ -8,9 +14,11 @@
   import DurationInput from '../ui/DurationInput.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import {
-    DAYS, forget, fresh, KINDS, occurrence, put, remove, repeat, revise, revisedFrom, spoken, time, weekDays, weekday, weekly,
+    DAYS, forget, fresh, occurrence, put, remove, repeat, revise, revisedFrom, spoken, time, weekDays, weekday, weekly,
     type Block, type Change,
   } from './calendar.ts';
+  import Kinds from './Kinds.svelte';
+  import Switch from './Switch.svelte';
   import When from './When.svelte';
 
   // Everything about a block, right beside it. What is changed here is saved at once and can be undone.
@@ -28,7 +36,8 @@
   } = $props();
 
   /** Changes count for all the others from here on. */
-  let all = $state(false);
+  let all = $state(untrack(() => block.id === made));
+  made = '';
   let converting = $state(false);
   let cron = $state(false);
 
@@ -42,20 +51,22 @@
     else save([put({ ...block, ...patch })]);
   }
 
-  function toggleDay(day: number): void {
+  function toggleRepeat(): void {
     if (!rule) {
-      const chosen = [...new Set([weekday(block.day), day])].sort();
-      const changes = repeat(block, chosen);
-      save(changes, occurrence(changes[1].block.id, block.day));
+      const changes = repeat(block, [weekday(block.day)]);
+      made = occurrence(changes[1].block.id, block.day);
+      save(changes, made);
       return;
     }
+    const single = { ...fresh(block.day, block.start, block.minutes), title: block.title, note: block.note, color: block.color };
+    save([{ action: 'stop', block: { ...rule, day: from } }, forget(block), put(single)], single.id);
+  }
+
+  function toggleDay(rule: Block, day: number): void {
     const next = days!.includes(day) ? days!.filter((d) => d !== day) : [...days!, day].sort();
     if (next.length) save(revise(block, rule, today, { cron: weekly(block.start, next) }));
-    else {
-      // Without a day it is a single block again.
-      const single = { ...fresh(block.day, block.start, block.minutes), title: block.title, note: block.note, color: block.color };
-      save([{ action: 'stop', block: { ...rule, day: from } }, forget(block), put(single)], single.id);
-    }
+    // Without a day it is a single block again.
+    else toggleRepeat();
   }
 
   function setCron(node: HTMLInputElement): void {
@@ -108,19 +119,14 @@
     }}
     onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
   />
-  <div class="kinds" role="radiogroup" aria-label="Kind">
-    {#each Object.entries(KINDS) as [kind, tone] (kind)}
-      <button type="button" role="radio" style:--tone={tone} title={kind} aria-label={kind} aria-checked={kind === block.color} onclick={() => kind !== block.color && change({ color: kind })}></button>
-    {/each}
-    <span>{block.color}</span>
-  </div>
+  <Kinds value={block.color} onpick={(color) => change({ color })} />
 {/if}
 
 {#if rule}
-  <div class="scope well">
-    <button type="button" aria-pressed={!all} onclick={() => (all = false)}>Only this one</button>
-    <button type="button" aria-pressed={all} onclick={() => (all = true)}>All from {spoken(from, today).replace(/^To/, 'to')}</button>
-  </div>
+  <Switch
+    options={[{ value: false, label: 'Only this one' }, { value: true, label: `All from ${spoken(from, today).replace(/^To/, 'to')}` }]}
+    value={all} onpick={(value) => (all = value)}
+  />
 {/if}
 
 {#if !rule || !all || days}
@@ -128,25 +134,26 @@
 {/if}
 
 {#if !task && (rule ? all : !block.series)}
-  <div class="repeat">
-    {#if days && !cron}
-      {#each DAYS as day, i}
-        <button type="button" class="day" aria-label="Every {day}" aria-pressed={!!rule && days.includes(i)} onclick={() => toggleDay(i)}>{day[0]}</button>
-      {/each}
-    {:else}
-      <input
-        class="well cron" type="text" spellcheck="false" aria-label="Repeat" title="Minute, hour, day of the month, month, weekday"
-        value={rule?.cron} onchange={(e) => setCron(e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
-      />
-    {/if}
-    {#if rule}
+  <button type="button" class="repeatable" aria-pressed={!!rule} onclick={toggleRepeat}><i></i>Repeatable</button>
+  {#if rule}
+    <div class="repeat">
+      {#if days && !cron}
+        {#each DAYS as day, i}
+          <button type="button" class="day" aria-label="Every {day}" aria-pressed={days.includes(i)} onclick={() => toggleDay(rule, i)}>{day[0]}</button>
+        {/each}
+      {:else}
+        <input
+          class="well cron" type="text" spellcheck="false" aria-label="Repeat" title="Minute, hour, day of the month, month, weekday"
+          value={rule.cron} onchange={(e) => setCron(e.currentTarget)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
+        />
+      {/if}
       {#if days}<button type="button" class="more" aria-pressed={cron} title="Repeat by a cron expression" onclick={() => (cron = !cron)}>cron</button>{/if}
       <IconButton
         icon="hobby" label={rule.minimum ? 'A habit' : 'Make it a habit'} lit={!!rule.minimum} aria-pressed={!!rule.minimum} tone="var(--status-done)"
         onclick={() => save(revise(block, rule, today, { minimum: rule.minimum ? 0 : block.minutes }))}
       />
-    {/if}
-  </div>
+    </div>
+  {/if}
   {#if rule?.minimum}
     {#key rule.minimum}
       <label class="least" onchange={(e) => e.stopPropagation()}>
@@ -240,62 +247,32 @@
     font-stretch: var(--title-stretch);
   }
 
-  .kinds {
+  /* A lamp and what it stands for. */
+  .repeatable {
     display: flex;
     align-items: center;
-    margin: -6px 0 -4px -6px;
-  }
-
-  .kinds span {
-    margin-left: 6px;
+    gap: 8px;
+    width: fit-content;
     color: var(--text-soft);
-    font-size: 12px;
-    text-transform: capitalize;
+    font-size: 13px;
   }
 
-  .kinds button {
-    display: grid;
-    place-items: center;
-    width: 24px;
-    height: 26px;
+  .repeatable:is(:hover, [aria-pressed='true']) {
+    color: var(--text);
   }
 
-  .kinds button::before {
-    content: '';
-    width: 11px;
-    height: 11px;
+  .repeatable i {
+    width: 10px;
+    height: 10px;
     border-radius: 50%;
-    background: color-mix(in srgb, var(--tone) 38%, var(--led-off));
+    background: var(--led-off);
+    box-shadow: inset 0 1px 1px var(--recess), 0 0 0 1px var(--line-strong);
     transition: background var(--quick), box-shadow var(--quick);
   }
 
-  .kinds button:hover::before {
-    background: var(--tone);
-  }
-
-  .kinds button[aria-checked='true']::before {
-    background: var(--tone);
-    box-shadow: 0 0 0 2px var(--panel), 0 0 0 3.5px var(--tone);
-  }
-
-  .scope {
-    display: flex;
-    padding: 2px;
-  }
-
-  .scope button {
-    flex: 1;
-    padding: 4px 0;
-    border-radius: max(var(--radius-s) - 3px, 0px);
-    color: var(--text-soft);
-    font-size: 12px;
-    font-weight: 500;
-  }
-
-  .scope button[aria-pressed='true'] {
-    background: var(--plate);
-    box-shadow: inset 0 1px var(--bevel), var(--shadow-plate);
-    color: var(--text);
+  .repeatable[aria-pressed='true'] i {
+    background: var(--led);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--led) 60%, transparent);
   }
 
   .repeat {
@@ -411,9 +388,8 @@
       height: 34px;
     }
 
-    .kinds button {
-      width: 36px;
-      height: 38px;
+    .repeatable {
+      min-height: 36px;
     }
   }
 </style>

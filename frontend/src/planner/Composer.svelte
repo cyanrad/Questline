@@ -4,7 +4,9 @@
   import { toneOf } from '../projects/verticals.js';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
-  import { KINDS, named, upcoming, type Block } from './calendar.ts';
+  import { named, upcoming, type Block } from './calendar.ts';
+  import Kinds from './Kinds.svelte';
+  import Switch from './Switch.svelte';
   import When from './When.svelte';
 
   // Asks what some time is for. A task that exists, one that is made up on the spot, or anything else.
@@ -20,6 +22,12 @@
   } = $props();
 
   const MOST = 5;
+  const TABS = [{ value: false, label: 'Task' }, { value: true, label: 'Block' }];
+  /** It is for something other than a task. */
+  let other = $state(false);
+  const loose = $derived(habit || other);
+  const prompt = $derived(habit ? 'Name the habit' : other ? 'What is this time for?' : 'Find or name a task');
+  let field: HTMLInputElement;
   let text = $state('');
   let active = $state(0);
   let busy = $state(false);
@@ -28,7 +36,7 @@
   const projects = $derived(new Map(game.projects.map((p) => [p.id, p])));
   const words = $derived(text.toLowerCase().split(/[\s-]+/).filter(Boolean));
   const matches = $derived.by(() => {
-    if (habit) return [];
+    if (loose) return [];
     const onShow = new Set(game.shownProjects.map((p) => p.id));
     // What has no time yet comes first, and then what is worth the most.
     const waiting = (t: Task) => {
@@ -52,7 +60,7 @@
       const project = projects.get(t.projectId) ?? null;
       return { key: `t${t.id}`, title: t.title, project, name: project?.title ?? '', coins: t.coins, run: () => pick(t) };
     });
-    if (habit || !text.trim()) return list;
+    if (loose || !text.trim()) return list;
     const { project, prefix, title } = named(text, game.projects);
     // Most likely it belongs with the task before it.
     const latest = game.tasks.reduce<Task | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null);
@@ -82,8 +90,14 @@
     } else if (e.key === 'Enter') {
       e.preventDefault();
       if (options[active]) void run(options[active].run);
-      else if (habit && text.trim()) void run(() => plain('life', text.trim()));
+      else if (loose && text.trim()) void run(() => plain(habit ? 'life' : draft.color, text.trim()));
     }
+  }
+
+  function turn(to: boolean): void {
+    other = to;
+    active = 0;
+    if (!touch) field.focus({ preventScroll: true });
   }
 
   const focus = (node: HTMLElement): void => {
@@ -91,11 +105,13 @@
   };
 </script>
 
+{#if !habit}<Switch options={TABS} value={other} onpick={turn} />{/if}
 <input
   class="what"
   type="text"
-  placeholder={habit ? 'Name the habit' : 'What is this time for?'}
-  aria-label={habit ? 'Name the habit' : 'What is this time for?'}
+  placeholder={prompt}
+  aria-label={prompt}
+  bind:this={field}
   autocomplete="off"
   bind:value={text}
   oninput={() => (active = 0)}
@@ -120,11 +136,7 @@
     {/each}
   </ul>
 {/if}
-<div class="kinds">
-  {#each Object.entries(KINDS) as [kind, tone] (kind)}
-    <button type="button" style:--tone={tone} disabled={busy || (habit && !text.trim())} onclick={() => void run(() => plain(kind, text.trim()))}>{kind}</button>
-  {/each}
-</div>
+{#if loose}<Kinds disabled={busy || (habit && !text.trim())} onpick={(kind) => void run(() => plain(kind, text.trim()))} />{/if}
 <When block={draft} onpick={move} />
 {#if error}<p role="alert">{error}</p>{/if}
 
@@ -201,43 +213,9 @@
     color: var(--status-done);
   }
 
-  .kinds {
-    display: grid;
-    grid-template-columns: repeat(6, auto);
-    justify-content: space-between;
-    padding-top: 10px;
-    border-top: 1px solid var(--line);
-  }
-
-  .kinds button {
-    padding: 3px 5px;
-    border-radius: 5px;
-    color: color-mix(in srgb, var(--tone) 60%, var(--text-soft));
-    font-size: 12px;
-    font-weight: 500;
-    text-transform: capitalize;
-  }
-
-  .kinds button:hover:enabled {
-    background: color-mix(in srgb, var(--tone) 18%, transparent);
-    color: var(--text);
-  }
-
-  .kinds button:disabled {
-    opacity: 0.45;
-    cursor: default;
-  }
-
   p {
     margin: 0;
     color: var(--danger);
     font-size: 12px;
-  }
-
-  @media (hover: none) {
-    .kinds button {
-      padding: 9px 6px;
-      font-size: 13px;
-    }
   }
 </style>
