@@ -1,6 +1,6 @@
-import type { Block, Change, Habit, Session, Stretch, View } from '../../bindings/questline/core/planner/models.js';
+import type { Block, Change, Habit, Session, View } from '../../bindings/questline/core/planner/models.js';
 
-export type { Block, Change, Habit, Session, Stretch, View };
+export type { Block, Change, Habit, Session, View };
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 /** Everything snaps to this many minutes. */
@@ -17,6 +17,7 @@ export const toneOfKind = (kind: string): string => KINDS[kind] ?? 'var(--danger
 
 const pad = (n: number) => String(n).padStart(2, '0');
 export const time = (m: number): string => `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+export const moment = (d: Date): string => `${localDay(d)}T${time(minute(d))}`;
 export const minute = (d: Date): number => d.getHours() * 60 + d.getMinutes();
 export const localDay = (d: Date): string => `${String(d.getFullYear()).padStart(4, '0')}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 /** Noon, because a day on which the clocks change doesn't have 24 hours. */
@@ -145,12 +146,22 @@ export function stretch(b: Block, edge: 'top' | 'bottom', by: number): Block {
   return { ...b, start, minutes: end(b) - start };
 }
 
+/** How much of the time that is set aside for a task went by. Go counts the same way, and has the last word. */
+export function spent(sessions: Session[] | undefined, today: string, now: number): number {
+  return (sessions ?? []).reduce((n, s) => n + (s.day < today ? s.minutes : s.day === today ? clamp(now - s.start, 0, s.minutes) : 0), 0);
+}
+
+/** How long somebody worked on an unfinished task. Unless it is in progress, the sessions that went by were missed. */
+export function worked(task: { status: string; spentMinutes: number | null }, sessions: Session[] | undefined, today: string, now: number): number {
+  return task.spentMinutes ?? (task.status === 'in_progress' ? spent(sessions, today, now) : 0);
+}
+
 /**
  * How long the next session of a task should be: what is left of its estimate after the time it already took and
- * the sessions that are still ahead. One that was missed took no time.
+ * the sessions that are still ahead.
  */
-export function remaining(expected: number, measured: number, sessions: Session[], today: string, now: number): number {
-  let left = expected - measured;
+export function remaining(expected: number, worked: number, sessions: Session[], today: string, now: number): number {
+  let left = expected - worked;
   for (const s of sessions) {
     if (s.day > today) left -= s.minutes;
     else if (s.day === today) left -= Math.max(0, end(s) - Math.max(now, s.start));
@@ -158,8 +169,8 @@ export function remaining(expected: number, measured: number, sessions: Session[
   return Math.max(0, left);
 }
 
-export function suggested(expected: number, measured: number, sessions: Session[], today: string, now: number): number {
-  const left = remaining(expected, measured, sessions, today, now);
+export function suggested(expected: number, worked: number, sessions: Session[], today: string, now: number): number {
+  const left = remaining(expected, worked, sessions, today, now);
   return clamp(Math.ceil((left || Math.min(expected, 30)) / STEP) * STEP, STEP, FULL_DAY);
 }
 
@@ -215,20 +226,6 @@ export function layout(blocks: Block[]): { block: Block; lane: number; count: nu
   }
   close();
   return items;
-}
-
-/** The part of some work that falls on a day, in minutes of that day. */
-export function workOn(day: string, work: Stretch[]): { taskId: number; start: number; end: number }[] {
-  const first = new Date(day + 'T00:00:00');
-  const next = new Date(plus(day, 1) + 'T00:00:00').getTime();
-  // By the clock on the wall, so that it lines up with the hours on days when the clocks change too.
-  const at = (ms: number) => {
-    const d = new Date(ms);
-    return minute(d) + d.getSeconds() / 60;
-  };
-  return work.filter((w) => w.until > first.getTime() && w.since < next).map((w) => ({
-    taskId: w.taskId, start: w.since <= first.getTime() ? 0 : at(w.since), end: w.until >= next ? FULL_DAY : at(w.until),
-  }));
 }
 
 export function weekly(start: number, days: number[]): string {

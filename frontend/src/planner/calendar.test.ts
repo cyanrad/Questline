@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   carry, copyAt, firstGap, foresee, forget, fresh, layers, layout, monday, named, occurrence, outlook, parseClock, plus, put, range, remove, repeat, revise,
-  room, spoken, stretch, suggested, upcoming, weekDays, weekly, workOn, type Block,
+  room, spent, spoken, stretch, suggested, upcoming, weekDays, weekly, worked, type Block,
 } from './calendar.ts';
 
 const day = '2026-12-28';
@@ -75,6 +75,16 @@ test('the next session is as long as what is left', () => {
   assert.equal(suggested(2400, 0, [], day, 310), 1440);
 });
 
+test('what went by of the sessions is what a task took', () => {
+  const all = [session('2026-12-27', 540, 60), session(day, 600, 60), session(day, 900, 30), session('2026-12-29', 540, 45)];
+  assert.deepEqual([540, 625, 700, 1440].map((now) => spent(all, day, now)), [60, 85, 120, 150]);
+  assert.equal(spent(undefined, day, 0), 0);
+  // It was missed if nobody is working on it, and the user always knows better.
+  assert.equal(worked({ status: 'in_progress', spentMinutes: null }, all, day, 625), 85);
+  assert.equal(worked({ status: 'todo', spentMinutes: null }, all, day, 625), 0);
+  assert.equal(worked({ status: 'todo', spentMinutes: 20 }, all, day, 625), 20);
+});
+
 test('a session is only missed once all of them are over', () => {
   const both = [session(day, 540, 60), session('2026-12-29', 540, 60)];
   assert.deepEqual(upcoming(both, day, 599), { session: both[0], missed: false });
@@ -93,14 +103,6 @@ test('a task finds the first gap that is long enough', () => {
   assert.equal(firstGap(blocks, [day], day, 541, 60), null);
   assert.equal(room(blocks, day, 570), 30);
   assert.equal(room(blocks, day, 1300), 140);
-});
-
-test('work is cut at midnight', () => {
-  const at = (text: string) => new Date(text).getTime();
-  const work = [{ taskId: 1, since: at('2026-12-28T23:30:00'), until: at('2026-12-29T00:45:30') }];
-  assert.deepEqual(workOn(day, work), [{ taskId: 1, start: 1410, end: 1440 }]);
-  assert.deepEqual(workOn(plus(day, 1), work), [{ taskId: 1, start: 0, end: 45.5 }]);
-  assert.deepEqual(workOn(plus(day, 2), work), []);
 });
 
 test('weekdays use the Sunday 0 of cron, and anything else is left alone', () => {

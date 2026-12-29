@@ -114,11 +114,6 @@ var (
 // A pearl takes roughly five hours of work.
 var TierPrices = [...]int64{0, 5, 10, 15, 25, 40, 60}
 
-// TimerMinutes rounds what a timer shows to the nearest minute, which is what a finished task is paid for.
-func TimerMinutes(ms int64) int {
-	return int((ms + time.Minute.Milliseconds()/2) / time.Minute.Milliseconds())
-}
-
 // MasteryPrice returns the pearls it takes to claim what a skill gives at a level.
 func MasteryPrice(level int) int64 { return 3 + int64(level/2) }
 

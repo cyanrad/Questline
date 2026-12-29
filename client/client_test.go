@@ -193,12 +193,6 @@ func TestPassingOn(t *testing.T) {
 	if status, _, _ := get("GET", "/api/hello", ""); status != 404 {
 		t.Errorf("the screen could ask for anything: %d", status)
 	}
-	// It tells once for how long the computer has been on.
-	f.until("the report", func() bool {
-		server.mu.Lock()
-		defer server.mu.Unlock()
-		return strings.Contains(strings.Join(server.calls, " "), `"args":[3540000],"method":"Computer.Back"`)
-	})
 }
 
 func TestComingBack(t *testing.T) {
@@ -209,15 +203,6 @@ func TestComingBack(t *testing.T) {
 	server.events <- "cut"
 	f.reach(Offline)
 	f.reach(Online)
-	back := 0
-	for _, c := range server.calls {
-		if strings.Contains(c, "Computer.Back") {
-			back++
-		}
-	}
-	if back != 1 {
-		t.Errorf("it said %d times that it was started", back)
-	}
 }
 
 func TestLoggingIn(t *testing.T) {
@@ -386,7 +371,7 @@ func TestLoggingInByLink(t *testing.T) {
 	server := newFar(t)
 	server.token = "proof"
 	f := setup(t, server.URL)
-	f.awake.uptime = nil
+	f.uptime = nil
 	f.run()
 	f.reach(Login)
 	browser := make(chan string, 1)
@@ -408,14 +393,6 @@ func TestLoggingInByLink(t *testing.T) {
 	f.reach(Online)
 	if err := again.Handover(state, "proof"); err == nil {
 		t.Error("the same link worked twice")
-	}
-	f.mu.Lock()
-	seen := f.awake.told
-	f.mu.Unlock()
-	server.mu.Lock()
-	defer server.mu.Unlock()
-	if seen || strings.Contains(strings.Join(server.calls, " "), "Computer.") || server.seen.Get(phoneHeader) == "" {
-		t.Errorf("a phone passes for a computer: %v", server.calls)
 	}
 	select {
 	case <-ended:
@@ -494,24 +471,6 @@ func TestAsleep(t *testing.T) {
 		if got := asleep(c.up, c.slept); got != c.want {
 			t.Errorf("%s: %v, want %v", name, got, c.want)
 		}
-	}
-}
-
-// Sleep that the server couldn't be told about right away is told later, once.
-func TestOwedSleep(t *testing.T) {
-	server := newFar(t)
-	f := setup(t, server.URL)
-	f.awake.owed = time.Minute
-	server.token = "closed"
-	f.report(t.Context())
-	if f.awake.owed != time.Minute || f.awake.told {
-		t.Errorf("it forgot what it owes: %+v", &f.awake)
-	}
-	server.token = ""
-	f.report(t.Context())
-	f.report(t.Context())
-	if got := strings.Count(strings.Join(server.calls, " "), "Computer.Slept"); got != 1 || f.awake.owed != 0 {
-		t.Errorf("told %d times", got)
 	}
 }
 

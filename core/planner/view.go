@@ -17,15 +17,6 @@ type View struct {
 	Rules    []Block   `json:"rules"`
 	Sessions []Session `json:"sessions"`
 	Habits   []Habit   `json:"habits"`
-	Work     []Stretch `json:"work"`
-}
-
-// Stretch is a time during which the timer of a task really ran, in milliseconds. One that is still running is
-// only on its task.
-type Stretch struct {
-	TaskID int64 `json:"taskId"`
-	Since  int64 `json:"since"`
-	Until  int64 `json:"until"`
 }
 
 // The task drawer can find a task's other sessions without fetching every week.
@@ -181,9 +172,6 @@ func view(ctx context.Context, tx *sql.Tx, first, today string) (View, error) {
 	if err := rows.Err(); err != nil {
 		return View{}, err
 	}
-	if v.Work, err = readWork(ctx, tx, start); err != nil {
-		return View{}, err
-	}
 	for _, versions := range rules {
 		for _, r := range versions {
 			for i := range 7 {
@@ -222,28 +210,6 @@ func (s *Service) Sessions(ctx context.Context) ([]Session, error) {
 			return nil, err
 		}
 		list = append(list, a)
-	}
-	return list, rows.Err()
-}
-
-// readWork reads a day more on both sides of the week, because only the client knows where in the world its
-// midnight is.
-func readWork(ctx context.Context, tx *sql.Tx, start time.Time) ([]Stretch, error) {
-	rows, err := tx.QueryContext(ctx, `
-		SELECT w.task_id, w.since, w.until FROM work w JOIN tasks t ON t.id = w.task_id AND t.deleted_at IS NULL
-		WHERE w.until > ? AND w.since < ? ORDER BY w.since`,
-		start.AddDate(0, 0, -1).UnixMilli(), start.AddDate(0, 0, 8).UnixMilli())
-	if err != nil {
-		return nil, fmt.Errorf("read work: %w", err)
-	}
-	defer rows.Close()
-	var list []Stretch
-	for rows.Next() {
-		var w Stretch
-		if err := rows.Scan(&w.TaskID, &w.Since, &w.Until); err != nil {
-			return nil, err
-		}
-		list = append(list, w)
 	}
 	return list, rows.Err()
 }

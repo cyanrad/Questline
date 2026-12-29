@@ -5,7 +5,6 @@
   import { formatDuration } from '../lib/duration.js';
   import { asSortKey } from '../lib/sort.js';
   import { toneOf } from '../projects/verticals.js';
-  import CardTimer from '../tasks/CardTimer.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
@@ -117,11 +116,10 @@
           </span>
           <span class="middle">
             <span class="project" title={project?.title}>{project?.title}</span>
-            {#if task.status === Status.InProgress}
-              <CardTimer {task} />
-            {:else if next}
+            {#if next}
+              {const missed = $derived(next.missed && task.status !== Status.InProgress)}
               <button
-                type="button" class={['when', { missed: next.missed }]} title={next.missed ? 'Missed. Show it in the week' : 'Show it in the week'}
+                type="button" class={['when', { missed }]} title={missed ? 'Missed. Show it in the week' : 'Show it in the week'}
                 onpointerdown={(e) => e.stopPropagation()} onclick={alone(() => look(next.session.day, next.session.start))}
               >{spoken(next.session.day, today)} {time(next.session.start)}</button>
             {/if}
@@ -308,11 +306,6 @@
     justify-content: space-between;
   }
 
-  .middle > :global(button) {
-    flex: none;
-    margin: 0;
-  }
-
   /* The splat lies in the corner, below everything, and what is written over it stays readable. */
   .arena {
     position: absolute;
@@ -371,6 +364,7 @@
   }
 
   .when {
+    flex: none;
     position: relative;
     padding-right: 2px;
     color: var(--text-soft);

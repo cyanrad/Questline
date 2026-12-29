@@ -28,7 +28,7 @@ While the window is open, **Update** appears at the top and restarts the app whe
 
 Open **Time blocks** with **Ctrl+B**. Click an empty spot or drag out a span, then choose a task or type `Project - New task`. Under **Block**, pick a color for personal time such as rest, travel or a meeting. On a phone, tap a day in the header and tap the calendar to plan or edit.
 
-**Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. The list is divided by status and sorted like the columns of the board, and finds tasks by their own name or their project's. Questline subtracts time already worked and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
+**Plan a task.** Drag it from **Tasks** onto the week, or use the calendar button in the list or task editor to find the next free slot. The list is divided by status and sorted like the columns of the board, and finds tasks by their own name or their project's. Questline subtracts the time it already took and time still booked from the estimate. Automatic scheduling looks between 08:00 and 22:00 this week and next. You can split a task across days or open a one-off personal block and choose **Make it a task**.
 
 **Ask the Agent.** Open the robot beside **Tasks**, and tell it what you want in your own words.
 
@@ -45,13 +45,13 @@ A plan stays valid while you edit something else, and turns stale when its own b
 The agent needs Claude Code or Codex, like the robot, but remembers its own choice of model.
 It gets to see the date and time, the titles and times on the calendar, and your open tasks without their descriptions.
 
-**Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. The thin lines beside each day show when timers ran. The bar under the date compares that time with scheduled task minutes.
+**Work from the calendar.** Open a session to start or finish the same task you see on the board. Removing a session keeps the task. Board cards show the next session and flag missed plans. The week counts a task's coins once, on its last scheduled day. What a task took is the sum of its sessions up to now, or up to when it was finished, and changing them later corrects what it earned. Type another number into the task to overrule the calendar.
 
 **Repeat a block.** Open a personal block, select **Repeatable** and choose weekdays. Select **Only this one** to make an exception or **All from** to change the series. For more complex schedules, switch to five-field cron, such as `0 8,18 * * MON-FRI`. Choose **Make it a habit** and set the daily minimum. Check off sessions on the calendar to add their minutes together. **Habits** shows twelve weeks of history, streaks and the last 30 days.
 
 Drag a block to move it, pull an edge to resize it, or open it for exact times and notes. Ctrl+scroll zooms. Ctrl+click selects multiple blocks. Delete removes them and Ctrl+C then Ctrl+V copies them to the pointer. Copies keep task links and become independent of repeats. Ctrl+Z and Ctrl+Y undo and redo calendar edits while the planner is open. Changes from another device clear that history.
 
-Update the server and client together. The server stores local dates and five-minute intervals in SQLite and expands repeats on demand. Timer history starts with this update. Completed stretches shorter than a minute are omitted from the calendar.
+Update the server and client together. The server stores local dates and five-minute intervals in SQLite and expands repeats on demand.
 
 ## The robot
 

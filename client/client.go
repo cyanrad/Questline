@@ -26,7 +26,6 @@ const (
 
 	markHeader   = "X-Questline"
 	clientHeader = "X-Questline-Client"
-	phoneHeader  = "X-Questline-Phone"
 
 	// The server says something at least every 20 seconds. When it doesn't, the connection is dead.
 	pulse   = 25 * time.Second
@@ -104,7 +103,8 @@ type Client struct {
 	again context.CancelFunc
 	// change wakes up whoever waits before the next try.
 	change chan struct{}
-	awake  awake
+	// uptime tells how long this computer is on, and how much of that it slept. A phone has none.
+	uptime func() (total, slept time.Duration)
 	// look is how often a preferred address is tried while another is in use.
 	look time.Duration
 	// heard is when the server last said something, by the clock on the wall. Any other stands still while a
@@ -112,11 +112,11 @@ type Client struct {
 	heard time.Time
 }
 
-// New reads which server to use. Nothing is sent before Run. Without an uptime this is a phone: it sleeps all
-// day long, which says nothing about whether somebody works.
+// New reads which server to use. Nothing is sent before Run. Without an uptime this is a phone, which sleeps
+// all day long.
 func New(config *Config, tokens Tokens, uptime func() (total, slept time.Duration), emit func(name string, data any)) *Client {
 	c := &Client{
-		config: config, tokens: tokens, emit: emit, id: rand.Text(), change: make(chan struct{}, 1), awake: awake{uptime: uptime}, look: lookAgain,
+		config: config, tokens: tokens, emit: emit, id: rand.Text(), change: make(chan struct{}, 1), uptime: uptime, look: lookAgain,
 		// A redirect is never followed blindly, because the login goes along with every request.
 		http: &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }},
 	}
@@ -175,8 +175,6 @@ func (c *Client) restart() {
 	}
 }
 
-func (c *Client) phone() bool { return c.awake.uptime == nil }
-
 // Wake checks on the connection after the app was out of sight. It may have been frozen in the meantime, and
 // finding out that nobody is there any more would take a while.
 func (c *Client) Wake() {
@@ -193,7 +191,7 @@ func (c *Client) Moved() { c.restart() }
 
 // Run keeps the connection until the context ends.
 func (c *Client) Run(ctx context.Context) {
-	if !c.phone() {
+	if c.uptime != nil {
 		go c.watchSleep(ctx)
 	}
 	wait, asked := firstWait, true
@@ -274,9 +272,6 @@ func (c *Client) request(ctx context.Context, server *url.URL, method, path stri
 	}
 	r.Header.Set(markHeader, "1")
 	r.Header.Set(clientHeader, c.id)
-	if c.phone() {
-		r.Header.Set(phoneHeader, "1")
-	}
 	c.mu.Lock()
 	token := ""
 	current := c.server != nil && c.server.Host == server.Host
@@ -391,9 +386,6 @@ func (c *Client) listen(ctx context.Context, server *url.URL, connected func()) 
 			first = false
 			connected()
 			c.set(Online, "")
-			if !c.phone() {
-				go c.report(ctx)
-			}
 		}
 		line = strings.TrimRight(line, "\r\n")
 		if n, ok := strings.CutPrefix(line, "event: "); ok {

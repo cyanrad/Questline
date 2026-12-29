@@ -1,7 +1,6 @@
 <script lang="ts">
   import { game, Status, type Project, type Task } from '../game.svelte.js';
   import { toneOf } from '../projects/verticals.js';
-  import CardTimer from '../tasks/CardTimer.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import { range, toneOfKind, type Block } from './calendar.ts';
@@ -22,11 +21,9 @@
   const running = $derived(task?.status === Status.InProgress);
   /** Too low for anything below the title. */
   const flat = $derived(height < 40);
-  const timed = $derived(running && !flat && !slim);
-  /** How the task is doing, beside its coins. The timer already says that it runs. */
+  /** How the task is doing, beside its coins. */
   const mark = $derived(
     done ? { icon: 'check' as const, tone: 'var(--status-done)', label: 'Done' }
-    : timed ? null
     : running ? { icon: 'play' as const, tone: 'var(--status-in-progress)', label: 'In progress' }
     : missed ? { icon: 'planner' as const, tone: 'var(--ember)', label: 'Missed' }
     : null,
@@ -41,9 +38,6 @@
     style:--tone={toneOf(project?.vertical ?? '')}
   >
     <span class={['title', { one: lines === 1 }]} style:--lines={lines}>{title}</span>
-    {#if timed}
-      <span class="timer"><CardTimer {task} /></span>
-    {/if}
     {#if !(slim && flat) && height >= 14}
       <span class="worth">
         {#if mark}<i style:color={mark.tone} title={mark.label}><Icon name={mark.icon} size={10} /></i>{/if}
@@ -175,13 +169,6 @@
 
   .tiny .worth {
     font-size: 9.5px;
-  }
-
-  .timer {
-    position: absolute;
-    right: 5px;
-    bottom: 4px;
-    pointer-events: auto;
   }
 
   .worth i {

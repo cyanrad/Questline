@@ -93,7 +93,7 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 	}
 	return &Core{
 		Tasks:     tasks.New(db, o.Emit),
-		Planner:   planner.New(db),
+		Planner:   planner.New(db, o.Emit),
 		Plans:     plans,
 		PlanChat:  planChat,
 		PlanAgent: quick,

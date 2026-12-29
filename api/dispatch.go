@@ -35,7 +35,7 @@ var quiet = map[string]bool{
 	"Ideas.List": true, "Ideas.Painted": true,
 	"Robot.Latest": true, "Robot.Open": true, "Robot.Delete": true, "Robot.Say": true, "Robot.Stop": true, "Robot.Attach": true,
 	"Robot.Providers": true, "Robot.Choice": true, "Robot.Choose": true, "Robot.SaveKey": true,
-	"Player.Balances": true, "Computer.Slept": true, "Computer.Back": true,
+	"Player.Balances": true,
 }
 
 // methods finds everything that can be called, by names like "Tasks.List".

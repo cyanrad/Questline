@@ -5,11 +5,10 @@
   import { game, messageOf, Status, type Input, type Project, type Task } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
   import { NARROW } from '../lib/phone.js';
-  import { timerMinutes } from '../lib/timer.js';
   import { clock } from '../ui/clock.js';
   import IconButton from '../ui/IconButton.svelte';
   import {
-    copyAt, firstGap, foresee, fresh, localDay, minute, monday, occurrence, outlook, plus, put, remove, room, short, suggested,
+    copyAt, firstGap, foresee, fresh, localDay, minute, monday, occurrence, outlook, plus, put, remove, room, short, suggested, worked,
     type Block, type Change, type View,
   } from './calendar.ts';
   import { planAgent, type Plan } from './agent.svelte.js';
@@ -154,7 +153,8 @@
   }
 
   function session(task: Task, day: string, start: number): Block {
-    const minutes = suggested(task.expectedMinutes, timerMinutes(task, Date.now()), game.plans.get(task.id) ?? [], today, current);
+    const sessions = game.plans.get(task.id) ?? [];
+    const minutes = suggested(task.expectedMinutes, worked(task, sessions, today, current), sessions, today, current);
     return fresh(day, start, minutes, task.id);
   }
 
@@ -263,7 +263,7 @@
     const project = typeof home === 'string' ? await game.createProject(home) : home;
     const input: Input = {
       projectId: project.id, title, description: '', importance: 3, impedance: 3, status: Status.Todo,
-      expectedMinutes: block.minutes, actualMinutes: null, tagIds: [],
+      expectedMinutes: block.minutes, actualMinutes: null, spentMinutes: null, countedUntil: null, tagIds: [],
     };
     await inTurn(async () => {
       const revision = view!.revision;
@@ -408,7 +408,7 @@
   <div class="body">
     <Week
       bind:this={week} bind:selected bind:hover
-      {plans} {days} shown={narrow.current ? [anchor] : days} {today} {now} {blocks} work={view?.work ?? []} {tasks} {projects}
+      {plans} {days} shown={narrow.current ? [anchor] : days} {today} now={current} {blocks} {tasks} {projects}
       openId={openId ?? null} draft={draft?.block ?? null}
       open={(b) => open(b)}
       compose={(block, drawn) => {

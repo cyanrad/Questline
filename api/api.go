@@ -5,7 +5,6 @@ package api
 import (
 	"context"
 	"encoding/base64"
-	"time"
 
 	"questline/core"
 	"questline/core/agent"
@@ -111,14 +110,9 @@ func (s *Tasks) Move(ctx context.Context, id int64, status tasks.Status, actualM
 	return s.core.Tasks.Move(ctx, id, status, actualMinutes)
 }
 
-// RunTimer starts or pauses a task's timer.
-func (s *Tasks) RunTimer(ctx context.Context, id int64, run bool) (tasks.Task, error) {
-	return s.core.Tasks.RunTimer(ctx, id, run)
-}
-
-// SetTimer makes a task's timer show a number of minutes. 0 resets it.
-func (s *Tasks) SetTimer(ctx context.Context, id int64, minutes int) (tasks.Task, error) {
-	return s.core.Tasks.SetTimer(ctx, id, minutes)
+// Finish marks a task as Done at a local moment, and takes what it took from the calendar.
+func (s *Tasks) Finish(ctx context.Context, id int64, until string) (tasks.Task, error) {
+	return s.core.Tasks.Finish(ctx, id, until)
 }
 
 func (s *Tasks) Delete(ctx context.Context, id int64) error { return s.core.Tasks.Delete(ctx, id) }
@@ -354,24 +348,4 @@ func (s *Player) SaveHidden(ctx context.Context, verticals []string) error {
 
 func (s *Player) SaveSort(ctx context.Context, sort map[string]string) error {
 	return s.core.Settings.SaveSort(ctx, sort)
-}
-
-// Computer is what a client tells about the computer it runs on, because the server is on another one.
-type Computer struct{ api *Server }
-
-// Slept tells that the computer slept for some milliseconds, which running timers then skip.
-func (c *Computer) Slept(ctx context.Context, ms int64) error {
-	if c.api.hub.others(clientOf(ctx)) {
-		return nil // Somebody is at another computer, and that one was awake.
-	}
-	return c.api.core.Tasks.Skip(ctx, time.Duration(ms)*time.Millisecond)
-}
-
-// Back tells that a client was started, and for how many milliseconds its computer has been awake. When that
-// is less than nobody was seen for, the computer was off or asleep for the rest.
-func (c *Computer) Back(ctx context.Context, awake int64) error {
-	if c.api.hub.others(clientOf(ctx)) {
-		return nil
-	}
-	return c.api.core.Tasks.Back(ctx, time.Duration(awake)*time.Millisecond)
 }

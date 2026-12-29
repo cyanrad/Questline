@@ -5,18 +5,18 @@
   import { toneOf } from '../projects/verticals.js';
   import Currency from '../ui/Currency.svelte';
   import {
-    carry, clamp, DAYS, end, fresh, layers, minute, put, range, snap, spoken, stretch, time, upcoming, workOn,
-    type Block, type Change, type Outlook, type Stretch,
+    carry, clamp, DAYS, end, fresh, layers, put, range, snap, spoken, stretch, time, upcoming,
+    type Block, type Change, type Outlook,
   } from './calendar.ts';
   import Slot from './Slot.svelte';
 
   let {
-    days, shown, today, now, blocks, work, tasks, projects, openId, draft, selected = $bindable(), hover = $bindable(),
+    days, shown, today, now, blocks, tasks, projects, openId, draft, selected = $bindable(), hover = $bindable(),
     open, compose, save, session, dismissed, pickDay, plans,
   }: {
     /** The whole week, and the part of it that there is room for. */
     days: string[]; shown: string[];
-    today: string; now: Date; blocks: Block[]; work: Stretch[]; tasks: Map<number, Task>; projects: Map<number, Project>;
+    today: string; now: number; blocks: Block[]; tasks: Map<number, Task>; projects: Map<number, Project>;
     /** The block that is being looked at. */
     openId: string | null;
     /** A block that is still being named. */
@@ -35,7 +35,6 @@
   const [LEAST, MOST] = [34, 240];
   let zoom = $state(clamp(Number(localStorage.getItem(ZOOM)) || 76, LEAST, MOST));
   const px = $derived(zoom / 60);
-  const current = $derived(minute(now));
 
   let scroller: HTMLDivElement;
   let grid: HTMLDivElement;
@@ -57,12 +56,10 @@
     const ids = new Set([...moving, ...(draft ? [draft] : [])].map((b) => b.id));
     return [...blocks.filter((b) => !ids.has(b.id)), ...moving, ...(draft && !moving.some((b) => b.id === draft.id) ? [draft] : [])];
   });
-  const running = $derived([...tasks.values()].filter((t) => t.runningSince !== null));
   const proposed = $derived(new Set(plans.proposed));
   const columns = $derived(days.map((day) => {
     const mine = visible.filter((b) => b.day === day);
     const planned = mine.filter((b) => b.taskId && b.id !== draft?.id);
-    const stretches = [...work, ...running.map((t) => ({ taskId: t.id, since: t.runningSince!, until: Math.max(now.getTime(), t.runningSince! + 1) }))];
     // A task pays once, on the day that it is planned to be finished.
     const due = [...new Set(planned.map((b) => b.taskId))].flatMap((id) => {
       const task = tasks.get(id);
@@ -71,7 +68,6 @@
     return {
       day,
       items: layers(visible, plans, day),
-      work: workOn(day, stretches),
       minutes: planned.reduce((n, b) => n + b.minutes, 0),
       coins: due.reduce((n, t) => n + t.coins, 0),
       cleared: due.length > 0 && due.every((t) => t.status === Status.Done),
@@ -79,9 +75,9 @@
   }));
   const inView = $derived(columns.filter((c) => shown.includes(c.day)));
 
-  const over = (b: Block) => b.day < today || (b.day === today && end(b) <= current);
+  const over = (b: Block) => b.day < today || (b.day === today && end(b) <= now);
   const missed = (b: Block, task: Task | undefined) =>
-    !!task && over(b) && (task.status === Status.Todo || task.status === Status.Blocked) && !!upcoming(game.plans.get(task.id), today, current)?.missed;
+    !!task && over(b) && (task.status === Status.Todo || task.status === Status.Blocked) && !!upcoming(game.plans.get(task.id), today, now)?.missed;
   const hidden = (b: Block) => !!b.taskId && !game.shownProjects.some((p) => p.id === tasks.get(b.taskId)?.projectId);
 
   /** Scrolls to a moment, a third of the way down. */
@@ -204,7 +200,7 @@
   }
 
   onMount(() => {
-    reveal(days.includes(today) ? current : 540);
+    reveal(days.includes(today) ? now : 540);
     // Svelte listens to the wheel passively, and then the page would zoom too.
     scroller.addEventListener('wheel', onwheel, { passive: false });
     return cancel;
@@ -217,7 +213,6 @@
   <div class="head">
     <i></i>
     {#each columns as c, i (c.day)}
-      {const share = $derived(c.minutes ? Math.min(c.work.reduce((n, w) => n + w.end - w.start, 0) / c.minutes, 1) : 0)}
       <button
         type="button"
         class={['date', { today: c.day === today, past: c.day < today, away: !shown.includes(c.day), only: shown.length === 1 }]}
@@ -231,7 +226,6 @@
             <span title="Planned for tasks">{formatDuration(c.minutes)}</span>
             {#if c.coins}<span class={['coins', { cleared: c.cleared }]} title={c.cleared ? 'Earned' : 'To earn'}><Currency kind="coin" size={9} />{c.coins}</span>{/if}
           </span>
-          <i class="bar" title="Worked, out of what was planned"><i style:transform="scaleX({share})"></i></i>
         {/if}
       </button>
     {/each}
@@ -254,19 +248,10 @@
           onclick={(e) => {
             if (!fingered(e)) return;
             const y = e.clientY - grid.getBoundingClientRect().top;
-            const start = e.detail ? clamp(Math.floor(y / px / 15) * 15, 0, 1425) : c.day === today ? Math.min(snap(current), 1425) : 540;
+            const start = e.detail ? clamp(Math.floor(y / px / 15) * 15, 0, 1425) : c.day === today ? Math.min(snap(now), 1425) : 540;
             compose(fresh(c.day, start, 30), false);
           }}
         ></button>
-        {#each c.work as w}
-          <i
-            class={['work', { live: c.day === today && w.end >= current - 1 && tasks.get(w.taskId)?.runningSince }]}
-            style:--tone={toneOf(projects.get(tasks.get(w.taskId)?.projectId ?? 0)?.vertical ?? '')}
-            style:top="{w.start * px}px"
-            style:height="{Math.max((w.end - w.start) * px, 2)}px"
-            title="{tasks.get(w.taskId)?.title ?? ''} {time(Math.floor(w.start))}-{time(Math.floor(w.end))}"
-          ></i>
-        {/each}
         <div class="slots">
           {#each c.items as { block: b, lane, count } (b.id)}
             {const height = $derived(b.minutes * px)}
@@ -311,7 +296,7 @@
             {/if}
           {/each}
         </div>
-        {#if c.day === today}<div class="now" style:top="{Math.round(current * px)}px"></div>{/if}
+        {#if c.day === today}<div class="now" style:top="{Math.round(now * px)}px"></div>{/if}
       </div>
     {/each}
   </div>
@@ -407,24 +392,6 @@
   .cleared {
     color: var(--coin);
     text-shadow: 0 0 8px color-mix(in srgb, var(--coin) 60%, transparent);
-  }
-
-  /* Fills up with what was really worked. */
-  .bar {
-    position: absolute;
-    inset: auto 9px 3px;
-    height: 2px;
-    border-radius: 1px;
-    overflow: hidden;
-    background: var(--led-off);
-  }
-
-  .bar > i {
-    display: block;
-    height: 100%;
-    background: var(--status-done);
-    transform-origin: left;
-    transition: transform 300ms ease;
   }
 
   .hours {
@@ -585,26 +552,6 @@
 
   .bottom {
     bottom: -1px;
-  }
-
-  /* When the timer of a task really ran, beside what was planned. */
-  .work {
-    position: absolute;
-    z-index: 1;
-    pointer-events: none;
-    left: 2px;
-    width: 4px;
-    border-radius: 2px;
-    background: var(--tone);
-    box-shadow: 0 0 6px color-mix(in srgb, var(--tone) 70%, transparent);
-  }
-
-  .live {
-    animation: breathe 2.4s ease-in-out infinite;
-  }
-
-  @keyframes breathe {
-    50% { opacity: 0.45; }
   }
 
   .now {

@@ -2,6 +2,7 @@
   import { untrack } from 'svelte';
   import { Tasks } from '../../bindings/questline/api/index.js';
   import { game, messageOf, Status, type Gain, type Input, type Task } from '../game.svelte.js';
+  import { formatDuration } from '../lib/duration.js';
   import DurationInput from '../ui/DurationInput.svelte';
   import EditForm from '../ui/EditForm.svelte';
   import Editor from '../ui/Editor.svelte';
@@ -11,9 +12,9 @@
   import { preview } from '../ui/preview.svelte.js';
   import { STATUSES } from '../ui/StatusGlyph.svelte';
   import StatusPicker from '../ui/StatusPicker.svelte';
-  import { timerMinutes } from '../lib/timer.js';
-  import { range, short, type Block } from '../planner/calendar.js';
-  import TimerField from './TimerField.svelte';
+  import { clock } from '../ui/clock.js';
+  import IconButton from '../ui/IconButton.svelte';
+  import { localDay, minute, moment, range, short, spent, type Block } from '../planner/calendar.js';
 
   const MAX_TAGS = 3;
 
@@ -25,7 +26,7 @@
 
   function initial(): Input {
     if (task) {
-      const { id: _id, coins: _coins, bonus: _bonus, shine: _shine, boss: _boss, xp: _xp, timerMs: _timer, runningSince: _since, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
+      const { id: _id, coins: _coins, bonus: _bonus, shine: _shine, boss: _boss, xp: _xp, createdAt: _created, updatedAt: _updated, ...input } = $state.snapshot(task);
       return { ...input, tagIds: input.tagIds ?? [] };
     }
     // A new task most likely belongs to the open project, or else with the task created before it.
@@ -41,6 +42,8 @@
       status: block?.checked ? Status.Done : Status.Todo,
       expectedMinutes: block?.minutes ?? 0,
       actualMinutes: block?.checked ? block.minutes : null,
+      spentMinutes: null,
+      countedUntil: null,
       tagIds: [],
     };
   }
@@ -48,23 +51,31 @@
   const before = untrack(initial);
   let form = $state<Input>(structuredClone(before));
   let expected = $state<number | null>(before.expectedMinutes || null);
-  let actual = $state<number | null>(before.actualMinutes);
 
   let error = $state('');
   let projectPicker = $state<ReturnType<typeof Picker>>();
 
   const done = $derived(form.status === Status.Done);
-  /** The task as it is now. Its timer runs on whatever the form says. */
-  const live = $derived(task && game.tasks.find((t) => t.id === task.id));
-  let timer = $state<ReturnType<typeof TimerField>>();
+  const now = $derived(new Date(clock.minute));
+  const sessions = $derived(conversion ? [conversion.block] : task ? game.plans.get(task.id) : undefined);
+  /** What the calendar says it took. A finished task doesn't grow any more. */
+  const counted = $derived(before.countedUntil ? before.actualMinutes! : spent(sessions, localDay(now), minute(now)));
+  /** How long it took, if the user says so. Otherwise the calendar does. */
+  let said = $state<number | null>(
+    untrack(() => (before.countedUntil || (conversion && counted) ? null : (before.actualMinutes ?? before.spentMinutes))),
+  );
+  const took = $derived(said ?? (counted || null));
   const project = $derived(game.projects.find((p) => p.id === form.projectId) ?? null);
   const tags = $derived(game.tags.filter((t) => form.tagIds!.includes(t.id)));
   const input = $derived<Input>({
     ...form,
     expectedMinutes: expected ?? 0,
-    actualMinutes: done ? actual : null,
+    actualMinutes: done ? took : null,
+    spentMinutes: done ? null : said || null,
+    countedUntil: done && said === null ? (before.countedUntil ?? moment(now)) : null,
   });
-  const dirty = $derived(JSON.stringify(input) !== JSON.stringify(before));
+  // Until when the calendar counts for a block that becomes a task is nothing that the user changed.
+  const dirty = $derived(JSON.stringify(conversion ? { ...input, countedUntil: null } : input) !== JSON.stringify(before));
 
   const estimate = preview(
     untrack(() => ({ coins: task?.coins ?? 0, bonus: task?.bonus ?? 0, words: 0, xp: task?.xp ?? 0, gains: [] as Gain[] | null })),
@@ -72,17 +83,20 @@
   );
 
   function setStatus(status: Status): void {
-    // Finishing takes the time from the timer, or else from the estimate. Reopening turns the time it
+    // Finishing takes the time from the calendar, or else from the estimate. Reopening turns the time it
     // really took into the new estimate, but changing your mind about finishing changes nothing.
-    if (status === Status.Done) actual ??= (live && timerMinutes(live, Date.now())) || expected;
-    else if (before.status === Status.Done && done) expected = actual ?? expected;
-    else if (done) actual = null;
+    if (status === Status.Done) {
+      if (before.status === Status.Done) said = before.countedUntil ? null : before.actualMinutes;
+      else if (!took) said = expected;
+    } else if (before.status === Status.Done) {
+      if (done) expected = took || expected;
+      said = null;
+    } else if (done) said = before.spentMinutes;
     form.status = status;
   }
 
   async function storeTask(allowUnchanged = false): Promise<Task> {
     await projectPicker?.commit();
-    await timer?.commit();
     if (allowUnchanged && task && !dirty) return task;
     return game.save(task?.id ?? null, $state.snapshot(input));
   }
@@ -106,10 +120,12 @@
     const copy = $state.snapshot(input);
     await game.save(null, {
       ...copy,
-      // A copy earns nothing and no timer runs on it. Only being blocked comes along.
+      // A copy earns nothing and took no time. Only being blocked comes along.
       status: copy.status === Status.Blocked ? Status.Blocked : Status.Todo,
       expectedMinutes: copy.actualMinutes ?? copy.expectedMinutes,
       actualMinutes: null,
+      spentMinutes: null,
+      countedUntil: null,
       // A finished task may still name skills that are gone.
       tagIds: copy.tagIds!.filter((id) => game.tags.some((t) => t.id === id)),
     });
@@ -189,13 +205,19 @@
   <div class="row measures">
     <LedSlider bind:value={form.importance} rating="importance" label="Importance" />
     <LedSlider bind:value={form.impedance} rating="impedance" label="Impedance" />
-    {#if done}
-      <DurationInput bind:minutes={actual} label="Actual duration" tone="var(--status-done)" />
-    {:else}
-      <DurationInput bind:minutes={expected} label="Expected duration" />
-      {#if live && live.status !== Status.Done && (live.status === Status.InProgress || live.timerMs > 0)}
-        <TimerField bind:this={timer} task={live} onerror={(e) => (error = e)} />
-      {/if}
+    {#if !done}<DurationInput bind:minutes={expected} label="Expected duration" />{/if}
+    {#if done || (task && form.status === Status.InProgress) || took}
+      <span class="took">
+        <!-- An empty field is still something that the user said. -->
+        <DurationInput
+          bind:minutes={() => took, (minutes) => (said = minutes ?? 0)}
+          label={said === null ? 'Actual duration, from the calendar' : 'Actual duration'}
+          placeholder="0m" tone={done ? 'var(--status-done)' : 'var(--status-in-progress)'}
+        />
+        {#if said !== null && counted}
+          <IconButton icon="planner" label="Take it from the calendar ({formatDuration(counted)})" onclick={() => (said = null)} />
+        {/if}
+      </span>
     {/if}
     <Estimate
       kind="coin"
@@ -222,6 +244,12 @@
   .measures {
     flex-wrap: wrap;
     row-gap: 12px;
+  }
+
+  .took {
+    display: flex;
+    align-items: center;
+    gap: 2px;
   }
 
   .project {

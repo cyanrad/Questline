@@ -3,8 +3,13 @@ package planner
 import (
 	"errors"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
+	"questline/core/config"
+	"questline/core/event"
+	"questline/core/ledger"
 	"questline/core/store"
 	"questline/core/tasks"
 )
@@ -16,7 +21,7 @@ func open(t *testing.T) *Service {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return New(db)
+	return New(db, func(string, any) {})
 }
 
 const monday = "2026-12-28"
@@ -141,7 +146,7 @@ func TestSessionsFollowBoardWithoutWritingToIt(t *testing.T) {
 		t.Fatal(v)
 	}
 	list, err := taskService.List(ctx)
-	if err != nil || len(list) != 1 || list[0].Status != tasks.Todo || list[0].RunningSince != nil {
+	if err != nil || len(list) != 1 || list[0].Status != tasks.Todo {
 		t.Fatal(list, err)
 	}
 	if err := taskService.Delete(ctx, task.ID); err != nil {
@@ -207,23 +212,85 @@ func TestScheduleAndWork(t *testing.T) {
 		t.Fatal(sessions, err)
 	}
 
-	at := func(day string) int64 {
-		d, _ := date(day)
-		return d.UnixMilli()
-	}
-	for _, since := range []int64{at("2026-12-20"), at("2026-12-29"), at("2027-01-09")} {
-		if _, err := s.db.Exec("INSERT INTO work (task_id, since, until) VALUES (?, ?, ?)", task.ID, since, since+60_000); err != nil {
-			t.Fatal(err)
-		}
-	}
-	want := Stretch{task.ID, at("2026-12-29"), at("2026-12-29") + 60_000}
-	if v := week(t, s, monday); len(v.Work) != 1 || v.Work[0] != want {
-		t.Fatal(v.Work)
-	}
 	if err := board.Delete(ctx, task.ID); err != nil {
 		t.Fatal(err)
 	}
-	if v := week(t, s, monday); len(v.Work) != 0 || len(v.Sessions) != 0 {
+	if v := week(t, s, monday); len(v.Sessions) != 0 {
 		t.Fatal(v)
 	}
+}
+
+func TestFinishedTasksFollowTheCalendar(t *testing.T) {
+	d := setup(t)
+	ctx := t.Context()
+	var heard []string
+	d.Service.emit = func(name string, _ any) { heard = append(heard, name) }
+	board := tasks.New(d.db, func(string, any) {})
+	id := d.task(1, "Slides", 3, 60)
+	a := Block{ID: "a", TaskID: id, Day: monday, Start: 540, Minutes: 60}
+	b := Block{ID: "b", TaskID: id, Day: "2026-12-29", Start: 540, Minutes: 60}
+	apply(t, d.Service, 0, Change{a, "put"}, Change{b, "put"})
+	task, err := board.Finish(ctx, id, "2026-12-29T09:20")
+	if err != nil || *task.ActualMinutes != 80 {
+		t.Fatal(task, err)
+	}
+	took := func(want int) {
+		t.Helper()
+		list, err := board.List(ctx)
+		if err != nil || *list[0].ActualMinutes != want {
+			t.Fatalf("it took %d, want %d (%v)", *list[0].ActualMinutes, want, err)
+		}
+		balances, err := ledger.ReadBalances(ctx, d.db)
+		if err != nil || balances.Coins != config.Coins(3, 2, want, 0) || balances.Coins != list[0].Coins {
+			t.Fatal("it earned something else", balances, list[0].Coins, err)
+		}
+	}
+	if len(heard) != 0 {
+		t.Fatal(heard)
+	}
+	a.Minutes = 30
+	undo := apply(t, d.Service, 1, Change{a, "put"})
+	took(50)
+	if !slices.Equal(heard, []string{event.Retimed, event.Balances}) {
+		t.Fatal(heard)
+	}
+	apply(t, d.Service, 2, undo...)
+	took(80)
+	b.Minutes = 90 // Only what is after the end of the task grows.
+	apply(t, d.Service, 3, Change{b, "put"})
+	took(80)
+	apply(t, d.Service, 4, Change{a, "remove"})
+	took(20)
+	apply(t, d.Service, 5, Change{b, "remove"}) // It did take some time.
+	took(20)
+	apply(t, d.Service, 6, Change{Block{ID: "c", Title: "Rest", Color: "rest", Day: monday, Minutes: 60}, "put"})
+	if len(heard) != 6 {
+		t.Fatal("something was announced for nothing", heard)
+	}
+}
+
+func TestTheAgentKnowsWhatIsLeft(t *testing.T) {
+	d := setup(t)
+	id := d.task(1, "Slides", 3, 120)
+	apply(t, d.Service, 0, Change{Block{ID: "a", TaskID: id, Day: monday, Start: 540, Minutes: 30}, "put"},
+		Change{Block{ID: "b", TaskID: id, Day: "2026-12-29", Start: 600, Minutes: 30}, "put"})
+	board := tasks.New(d.db, func(string, any) {})
+	left := func(want string) {
+		t.Helper()
+		if told, _ := d.turn(); !strings.Contains(told, want+" minutes left") {
+			t.Fatalf("not %s minutes left in %s", want, told)
+		}
+	}
+	left("120") // Nobody works on it, so the session was missed.
+	task, err := board.Move(t.Context(), id, tasks.InProgress, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left("85")
+	said := 100
+	task.SpentMinutes = &said
+	if _, err := board.Update(t.Context(), id, task.Input); err != nil {
+		t.Fatal(err)
+	}
+	left("20")
 }

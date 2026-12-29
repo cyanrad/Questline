@@ -9,6 +9,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"questline/core/tasks"
 )
 
 // Where is what the user has in front of them while they talk to the agent. The time is theirs, because the server
@@ -157,9 +159,9 @@ func writeDays(ctx context.Context, tx *sql.Tx, b *strings.Builder, from, to str
 // writeTasks writes down what there is to do. Descriptions stay where they are.
 func writeTasks(ctx context.Context, tx *sql.Tx, b *strings.Builder, w Where, sessions []Session) error {
 	rows, err := tx.QueryContext(ctx, `SELECT t.id, p.id, p.title, t.title, t.status, t.importance,
-		t.expected_minutes, t.timer_ms + max(0, ?1 - coalesce(t.timer_since, ?1))
+		t.expected_minutes, t.spent_minutes
 		FROM tasks t JOIN projects p ON p.id = t.project_id
-		WHERE t.deleted_at IS NULL AND t.status <> 'done' ORDER BY t.importance DESC, t.id`, time.Now().UnixMilli())
+		WHERE t.deleted_at IS NULL AND t.status <> 'done' ORDER BY t.importance DESC, t.id`)
 	if err != nil {
 		return fmt.Errorf("read tasks: %w", err)
 	}
@@ -167,10 +169,11 @@ func writeTasks(ctx context.Context, tx *sql.Tx, b *strings.Builder, w Where, se
 	b.WriteString("Open tasks:\n")
 	count := 0
 	for rows.Next() {
-		var id, project, ms int64
+		var id, project int64
+		var said *int
 		var importance, expected int
 		var home, title, status string
-		if err := rows.Scan(&id, &project, &home, &title, &status, &importance, &expected, &ms); err != nil {
+		if err := rows.Scan(&id, &project, &home, &title, &status, &importance, &expected, &said); err != nil {
 			return err
 		}
 		if !slices.Contains(w.Projects, project) {
@@ -180,14 +183,21 @@ func writeTasks(ctx context.Context, tx *sql.Tx, b *strings.Builder, w Where, se
 			b.WriteString("  and more that matter less\n")
 			break
 		}
-		left := max(0, expected-int((ms+30_000)/60_000))
-		ahead := 0
+		ahead, behind := 0, 0
 		var planned, missed []string
 		for _, s := range sessions {
 			if s.TaskID != id {
 				continue
 			}
 			end := s.Start + s.Minutes
+			// Unless somebody works on the task, a session that went by was missed.
+			if status == string(tasks.InProgress) {
+				if s.Day < w.Today {
+					behind += s.Minutes
+				} else if s.Day == w.Today {
+					behind += min(s.Minutes, max(0, w.Now-s.Start))
+				}
+			}
 			at := saidDay(s.Day) + " " + span(s.Start, s.Minutes)
 			switch {
 			case s.Day > w.Today:
@@ -200,6 +210,10 @@ func writeTasks(ctx context.Context, tx *sql.Tx, b *strings.Builder, w Where, se
 				missed = append(missed, at)
 			}
 		}
+		if said != nil {
+			behind = *said
+		}
+		left := max(0, expected-behind)
 		fmt.Fprintf(b, "  task %d %q of %q, %s, importance %d of 5, %d minutes left", id, title, home, strings.ReplaceAll(status, "_", " "), importance, left)
 		if len(planned) > 0 {
 			b.WriteString(", planned " + strings.Join(planned, " and "))

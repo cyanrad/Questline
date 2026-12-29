@@ -14,15 +14,12 @@ import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js
 import { Status, type Input, type Task } from '../bindings/questline/core/tasks/models.js';
 import { Chests, Home, Ideas, Mastery as Masteries, Planner, Player, Projects, Rewards, Tags, Tasks } from '../bindings/questline/api/index.js';
 import type { SortKey } from './lib/sort.js';
-import { elapsed, timerMinutes } from './lib/timer.js';
+import { localDay, minute, moment, spent } from './planner/calendar.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
 
 export type Page = 'tasks' | 'planner' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot';
-
-/** A task can take at most a week. Go enforces it; this only decides when to ask. */
-const MAX_MINUTES = 7 * 24 * 60;
 
 /** Go errors are lowercase by convention. Show them as a sentence. */
 export function messageOf(error: unknown): string {
@@ -102,8 +99,8 @@ class Game {
         // Whatever moved a balance also moved ticket counts or skill levels.
         void this.attempt(() => this.#refresh());
       }),
-      // The computer slept, and the timers skipped it.
-      Events.On('timers', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
+      // The calendar changed what finished tasks took.
+      Events.On('retimed', () => void this.attempt(async () => void (this.tasks = (await Tasks.List()) ?? []))),
       Events.On('ideas', ({ data }) => (this.ideas = data ?? [])),
       // Something was done on another device.
       Events.On('changed', () => {
@@ -204,18 +201,17 @@ class Game {
     return task;
   }
 
-  /** Moves a card. Done takes its actual duration from the timer, and only asks if there is nothing on it. */
+  /** Moves a card. Done takes its actual duration from the calendar, and only asks if there is nothing in it. */
   async move(task: Task, status: Status): Promise<void> {
     if (task.status === status) return;
-    const now = Date.now();
     if (status === Status.Done) {
-      const minutes = timerMinutes(task, now);
-      if (minutes < 1 || minutes > MAX_MINUTES) this.finishing = task;
-      else await this.attempt(async () => this.#put(await Tasks.Move(task.id, status, null)));
+      const now = new Date();
+      if (!(task.spentMinutes ?? spent(this.plans.get(task.id), localDay(now), minute(now)))) this.finishing = task;
+      else await this.attempt(async () => this.#put(await Tasks.Finish(task.id, moment(now))));
       return;
     }
     // Show the move at once; the reply replaces this guess.
-    this.#put({ ...task, status, timerMs: elapsed(task, now), runningSince: status === Status.InProgress ? now : null });
+    this.#put({ ...task, status });
     await this.attempt(async () => {
       try {
         this.#put(await Tasks.Move(task.id, status, null));
@@ -229,15 +225,6 @@ class Game {
   async finish(task: Task, minutes: number): Promise<void> {
     this.#put(await Tasks.Move(task.id, Status.Done, minutes));
     this.finishing = null;
-  }
-
-  async runTimer(id: number, run: boolean): Promise<void> {
-    this.#put(await Tasks.RunTimer(id, run));
-  }
-
-  /** Makes a task's timer show a number of minutes. 0 resets it. */
-  async setTimer(id: number, minutes: number): Promise<void> {
-    this.#put(await Tasks.SetTimer(id, minutes));
   }
 
   async remove(id: number): Promise<void> {

@@ -12,13 +12,35 @@ import (
 	"strings"
 	"time"
 
+	"questline/core/event"
+	"questline/core/ledger"
 	"questline/core/store"
 	"questline/core/tasks"
 )
 
-type Service struct{ db *store.Store }
+type Service struct {
+	db   *store.Store
+	emit event.Emitter
+}
 
-func New(db *store.Store) *Service { return &Service{db} }
+func New(db *store.Store, emit event.Emitter) *Service { return &Service{db, emit} }
+
+// write changes the calendar, and finished tasks follow it.
+func write(ctx context.Context, db *store.Store, emit event.Emitter, action func(*sql.Tx) error) error {
+	var paid *ledger.Balances
+	err := db.Tx(ctx, func(tx *sql.Tx) (err error) {
+		if err = action(tx); err != nil {
+			return err
+		}
+		paid, err = tasks.Follow(ctx, tx, time.Now().UnixMilli())
+		return err
+	})
+	if err == nil && paid != nil {
+		emit(event.Retimed, true)
+		emit(event.Balances, *paid)
+	}
+	return err
+}
 
 // A rule has Cron and an exclusive Until (empty while active). Occurrences
 // are virtual until touched. Their identity follows the original day and
@@ -189,7 +211,7 @@ func (s *Service) Apply(ctx context.Context, revision int64, changes []Change) (
 		return nil, errors.New("no blocks selected")
 	}
 	var undo []Change
-	err := s.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := write(ctx, s.db, s.emit, func(tx *sql.Tx) error {
 		if err := advance(ctx, tx, revision); err != nil {
 			return err
 		}

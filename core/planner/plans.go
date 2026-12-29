@@ -134,7 +134,7 @@ func (a *Agent) Preview(ctx context.Context, id int64, first, today string) ([]B
 // Approve carries out a plan.
 func (a *Agent) Approve(ctx context.Context, id int64) error {
 	var done Planned
-	err := a.db.Tx(ctx, func(tx *sql.Tx) (err error) {
+	err := write(ctx, a.db, a.emit, func(tx *sql.Tx) (err error) {
 		if done.Plan, err = openPlan(ctx, tx, id); err != nil {
 			return err
 		}
@@ -197,7 +197,7 @@ func (a *Agent) edit(ctx context.Context, chat int64, w Where, edits []Edit, pro
 	var warnings []string
 	var news []Planned
 	now := Planned{Plan: Plan{ChatID: chat, Status: Done}, Undo: []Change{}}
-	err := a.db.Tx(ctx, func(tx *sql.Tx) error {
+	err := write(ctx, a.db, a.emit, func(tx *sql.Tx) error {
 		names, err := titles(ctx, tx)
 		if err != nil {
 			return err

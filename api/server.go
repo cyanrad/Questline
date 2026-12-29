@@ -28,8 +28,6 @@ const (
 	MarkHeader = "X-Questline"
 	// ClientHeader tells clients apart.
 	ClientHeader = "X-Questline-Client"
-	// PhoneHeader is only there when the app runs on a phone.
-	PhoneHeader = "X-Questline-Phone"
 	// Changed is announced to everybody else when a client changed something, so that they read it again.
 	Changed = "changed"
 
@@ -37,8 +35,6 @@ const (
 	maxBody = 20 << 20
 	// How often a quiet connection says that it is still there. Cloudflare ends those that say nothing for 100 seconds.
 	pingEvery = 20 * time.Second
-	// How often it is noted that somebody is there.
-	seenEvery = time.Minute
 )
 
 // Server answers for the core over HTTP.
@@ -60,7 +56,7 @@ func (e Events) Emit() event.Emitter { return e.hub.emit }
 // New serves a core. The events have to be those that the core was opened with.
 func New(c *core.Core, events Events, access *Access, log *slog.Logger) *Server {
 	s := &Server{core: c, hub: events.hub, access: access, log: log}
-	s.methods = methods(&Tasks{c}, &Planner{c}, &PlanAgent{c}, &Projects{c}, &Tags{c}, &Rewards{c}, &Home{c}, &Mastery{c}, &Chests{c}, &Ideas{c}, &Robot{c}, &Player{c}, &Computer{s})
+	s.methods = methods(&Tasks{c}, &Planner{c}, &PlanAgent{c}, &Projects{c}, &Tags{c}, &Rewards{c}, &Home{c}, &Mastery{c}, &Chests{c}, &Ideas{c}, &Robot{c}, &Player{c})
 	return s
 }
 
@@ -173,21 +169,10 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Accel-Buffering", "no") // So that a proxy passes them on right away.
-	who := listener{clientOf(r.Context()), r.Header.Get(PhoneHeader) != ""}
-	events := s.hub.listen(who)
-	// Only a computer counts as being there, because timers skip the time that it wasn't.
-	seen := func() {
-		if !who.phone {
-			s.seen()
-		}
-	}
-	defer func() {
-		s.hub.leave(events)
-		seen()
-	}()
-	ping, still := time.NewTicker(pingEvery), time.NewTicker(seenEvery)
+	events := s.hub.listen(clientOf(r.Context()))
+	defer s.hub.leave(events)
+	ping := time.NewTicker(pingEvery)
 	defer ping.Stop()
-	defer still.Stop()
 	say := func(text string) bool {
 		_ = out.SetWriteDeadline(time.Now().Add(pingEvery))
 		_, err := fmt.Fprint(w, text)
@@ -200,8 +185,6 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 		select {
 		case <-r.Context().Done():
 			return
-		case <-still.C:
-			seen()
 		case <-ping.C:
 			if !say(": ping\n\n") {
 				return
@@ -211,13 +194,6 @@ func (s *Server) serveEvents(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-	}
-}
-
-// seen notes that somebody is there. The next one who comes can then tell how long nobody was.
-func (s *Server) seen() {
-	if err := s.core.Tasks.Seen(context.Background()); err != nil {
-		s.log.Error("note that somebody is there", "error", err)
 	}
 }
 

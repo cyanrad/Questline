@@ -16,8 +16,6 @@ const (
 	// KeyAgent is who the user talks to, and KeyQuick who does small jobs for them.
 	KeyAgent = "agent"
 	KeyQuick = "quick-agent"
-	// KeySeen is when somebody was last there.
-	KeySeen = "beat"
 )
 
 // DefaultTheme is the one everybody starts with.

@@ -193,7 +193,6 @@ func TestEvents(t *testing.T) {
 	}
 }
 
-// Somebody who doesn't listen fast enough holds up nobody else.
 // Somebody at the computer sees what was changed on the phone, but nobody hears about their own changes.
 func TestOthersHearOfChanges(t *testing.T) {
 	f := setup(t, &Access{})
@@ -226,21 +225,10 @@ func TestQuietCallsExist(t *testing.T) {
 	}
 }
 
-func TestPhonesAreNotComputers(t *testing.T) {
-	h := newHub()
-	h.listen(listener{client: "pocket", phone: true})
-	if h.others("desk") {
-		t.Error("a phone passes for a computer")
-	}
-	h.listen(listener{client: "laptop"})
-	if !h.others("desk") || h.others("laptop") {
-		t.Error("the other computer is missing")
-	}
-}
-
+// Somebody who doesn't listen fast enough holds up nobody else.
 func TestSlowListener(t *testing.T) {
 	h := newHub()
-	slow := h.listen(listener{client: "slow"})
+	slow := h.listen("slow")
 	for range backlog + 5 {
 		h.emit("x", 1)
 	}
@@ -248,45 +236,6 @@ func TestSlowListener(t *testing.T) {
 		t.Error("it is still there")
 	}
 	h.leave(slow) // Must not close it again.
-}
-
-// The sleep of one computer doesn't matter while somebody is at another.
-func TestSleepOfOneOfTwo(t *testing.T) {
-	f := setup(t, &Access{})
-	// The moment from which the timer would show the same without any break.
-	since := func() (at int64) {
-		t.Helper()
-		_, body := f.call(`{"method":"Tasks.List","args":[]}`)
-		var list struct {
-			Result []struct {
-				RunningSince int64 `json:"runningSince"`
-				TimerMS      int64 `json:"timerMs"`
-			} `json:"result"`
-		}
-		if err := json.Unmarshal([]byte(body), &list); err != nil || len(list.Result) != 1 {
-			t.Fatalf("tasks are %s", body)
-		}
-		return list.Result[0].RunningSince - list.Result[0].TimerMS
-	}
-	f.call(`{"method":"Projects.Create","args":[{"title":"P","importance":3,"scale":2,"status":"todo","vertical":"work"}]}`)
-	if status, body := f.call(`{"method":"Tasks.Create","args":[{"projectId":1,"title":"T","importance":1,"impedance":1,"status":"in_progress","expectedMinutes":30}]}`); status != 200 {
-		t.Fatal(body)
-	}
-	time.Sleep(1200 * time.Millisecond)
-	before := since()
-	_, stop := f.listen("other")
-	f.until("the other", func() bool { return f.api.hub.count() == 1 })
-	slept := func() {
-		f.send("POST", "/api/call", `{"method":"Computer.Slept","args":[1000]}`, map[string]string{ClientHeader: "mine"})
-	}
-	if slept(); since() != before {
-		t.Error("the timer skipped time that somebody was awake")
-	}
-	stop()
-	f.until("the other to leave", func() bool { return f.api.hub.count() == 0 })
-	if slept(); since() != before+1000 {
-		t.Errorf("the timer moved by %d ms", since()-before)
-	}
 }
 
 // team is a pretend Cloudflare, with a key of its own.

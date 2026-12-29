@@ -6,7 +6,7 @@ const every = (ms: number) =>
     return () => clearInterval(timer);
   });
 
-// Four times a second, so that no timer is ever seen to skip one.
+// Four times a second, so that no second is ever seen to be skipped.
 const subscribe = every(250);
 const glance = every(10_000);
 

@@ -6,7 +6,7 @@ import "questline/core/config"
 const (
 	Balances = "balances"
 	Awarded  = "awarded"
-	Timers   = "timers"   // Running timers skipped some time.
+	Retimed  = "retimed"  // The calendar changed what finished tasks took.
 	Ideas    = "ideas"    // The robot made something.
 	Paint    = "paint"    // The robot wants to see something it drew.
 	Chat     = "chat"     // The robot said more.

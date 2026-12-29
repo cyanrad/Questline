@@ -18,7 +18,7 @@ func init() {
 	// Registering the payload types gives the frontend typed events.
 	application.RegisterEvent[ledger.Balances](event.Balances)
 	application.RegisterEvent[event.Award](event.Awarded)
-	application.RegisterEvent[int64](event.Timers)
+	application.RegisterEvent[bool](event.Retimed)
 	application.RegisterEvent[[]ideas.Idea](event.Ideas)
 	application.RegisterEvent[event.Painting](event.Paint)
 	application.RegisterEvent[chat.Message](event.Chat)
@@ -44,6 +44,5 @@ func All() []application.Service {
 		// Vite bundles every screen on every platform, even what the phone hides.
 		// Only desktop registers these local services at runtime.
 		application.NewService(&client.LocalRules{}),
-		application.NewService(&api.Computer{}),
 	}
 }

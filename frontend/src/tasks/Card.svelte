@@ -12,7 +12,6 @@
   import Icon from '../ui/Icon.svelte';
   import Leds from '../ui/Leds.svelte';
   import Sheen from '../ui/Sheen.svelte';
-  import CardTimer from './CardTimer.svelte';
 
   let { task }: { task: Task } = $props();
 
@@ -46,7 +45,6 @@
 {/if}
 <span class="top">
   <span class="title">{task.title}</span>
-  {#if task.status === Status.InProgress}<CardTimer {task} />{/if}
 </span>
 {#if gains.length}
   <span class="gains">
