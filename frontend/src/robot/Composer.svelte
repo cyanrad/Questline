@@ -3,7 +3,9 @@
   import { touch } from '../lib/phone.js';
   import IconButton from '../ui/IconButton.svelte';
   import ModelPicker from './ModelPicker.svelte';
-  import { robot } from './robot.svelte.js';
+  import type { Talk } from './talk.svelte.js';
+
+  let { talk, placeholder, label }: { talk: Talk; placeholder: string; label: string } = $props();
 
   const MOST_IMAGES = 6;
   /** Larger than this, a model sees no more of it. */
@@ -15,7 +17,7 @@
   let field: HTMLTextAreaElement;
   let picker: HTMLInputElement;
 
-  const ready = $derived(!robot.busy && !loading && (robot.draft.trim() !== '' || robot.images.length > 0));
+  const ready = $derived(!talk.busy && !loading && (talk.draft.trim() !== '' || talk.images.length > 0));
 
   export const focus = (): void => field.focus();
 
@@ -45,10 +47,10 @@
     const images = [...files].filter((f) => f.type.startsWith('image/'));
     if (!images.length) return false;
     void attempt(async () => {
-      if (robot.images.length + images.length > MOST_IMAGES) throw new Error(`at most ${MOST_IMAGES} pictures at once`);
+      if (talk.images.length + images.length > MOST_IMAGES) throw new Error(`at most ${MOST_IMAGES} pictures at once`);
       loading++;
       try {
-        for (const file of images) await robot.attach(await shrink(file));
+        for (const file of images) await talk.attach(await shrink(file));
       } finally {
         loading--;
       }
@@ -57,7 +59,7 @@
   }
 
   function send(): void {
-    if (ready) void attempt(() => robot.say());
+    if (ready) void attempt(() => talk.say());
   }
 
   const start = (node: HTMLElement): void => {
@@ -80,10 +82,10 @@
     add(e.dataTransfer?.files ?? []);
   }}
 >
-  {#if robot.images.length}
+  {#if talk.images.length}
     <div class="images">
-      {#each robot.images as name (name)}
-        <button type="button" title="Take it out" aria-label="Take out this picture" onclick={() => (robot.images = robot.images.filter((n) => n !== name))}>
+      {#each talk.images as name (name)}
+        <button type="button" title="Take it out" aria-label="Take out this picture" onclick={() => (talk.images = talk.images.filter((n) => n !== name))}>
           <img src="/attached/{name}" alt="" />
         </button>
       {/each}
@@ -91,11 +93,11 @@
   {/if}
   <textarea
     bind:this={field}
-    bind:value={robot.draft}
+    bind:value={talk.draft}
     rows="1"
     maxlength="8000"
-    placeholder="What should I make?"
-    aria-label="Tell the robot what to make"
+    {placeholder}
+    aria-label={label}
     {@attach start}
     onpaste={(e) => {
       if (add(e.clipboardData?.files ?? [])) e.preventDefault();
@@ -107,11 +109,11 @@
     }}
   ></textarea>
   <div class="foot">
-    <ModelPicker onerror={(message) => (error = message)} />
+    <ModelPicker {talk} onerror={(message) => (error = message)} />
     <span class="actions">
       <IconButton icon="image" label="Attach a picture" onclick={() => picker.click()} />
-      {#if robot.busy}
-        <IconButton icon="stop" label="Stop" tone="var(--danger)" lit onclick={() => void robot.stop()} />
+      {#if talk.busy}
+        <IconButton icon="stop" label="Stop" tone="var(--danger)" lit onclick={() => void talk.stop()} />
       {:else}
         <IconButton icon="send" label="Send (Enter)" lit={ready} disabled={!ready} onclick={send} />
       {/if}
@@ -163,14 +165,16 @@
 
   .foot {
     display: flex;
+    /* Long names of models may leave no room for the rest. */
+    flex-wrap: wrap;
     align-items: center;
-    justify-content: space-between;
     padding: 2px 8px 7px 13px;
   }
 
   .actions {
     display: flex;
     gap: 2px;
+    margin-left: auto;
   }
 
   .images {

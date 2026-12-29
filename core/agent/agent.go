@@ -156,7 +156,7 @@ func (a *Agent) Status() ([]Status, error) {
 // Choice returns who the user picked, or else the best model of the first provider that is installed.
 func (a *Agent) Choice(ctx context.Context) (Choice, error) {
 	var saved Choice
-	if err := settings.Agent(ctx, a.db, &saved); err != nil {
+	if err := settings.Agent(ctx, a.db, settings.KeyAgent, &saved); err != nil {
 		return saved, err
 	}
 	if saved.check() == nil {
@@ -177,7 +177,34 @@ func (a *Agent) Choose(ctx context.Context, c Choice) error {
 	if err := c.check(); err != nil {
 		return err
 	}
-	return settings.SaveAgent(ctx, a.db, c)
+	return settings.SaveAgent(ctx, a.db, settings.KeyAgent, c)
+}
+
+// Quick is the same agent for small jobs that the user waits for. It remembers a choice of its own.
+type Quick struct{ *Agent }
+
+// Choice returns who the user picked, or else a faster model from whoever they talk to otherwise.
+func (q Quick) Choice(ctx context.Context) (Choice, error) {
+	var saved Choice
+	if err := settings.Agent(ctx, q.db, settings.KeyQuick, &saved); err != nil {
+		return saved, err
+	}
+	if saved.check() == nil {
+		return saved, nil
+	}
+	main, err := q.Agent.Choice(ctx)
+	if err != nil {
+		return main, err
+	}
+	m, _ := makerOf(main.Provider)
+	return Choice{m.provider, m.models[1].ID, Low}, nil
+}
+
+func (q Quick) Choose(ctx context.Context, c Choice) error {
+	if err := c.check(); err != nil {
+		return err
+	}
+	return settings.SaveAgent(ctx, q.db, settings.KeyQuick, c)
 }
 
 // SaveKey keeps an API key. An empty one removes it.

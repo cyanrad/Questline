@@ -392,7 +392,7 @@ func TestRewards(t *testing.T) {
 	if _, err := f.Dismiss(t.Context(), ids[0]); err != nil {
 		t.Fatal(err)
 	}
-	decided, err := f.Decided(t.Context(), 0)
+	decided, err := f.Decided(t.Context(), 1, 0)
 	if err != nil || len(decided) != 2 || !strings.Contains(decided[0], "Hades II) was approved") || !strings.Contains(decided[1], "turned down") {
 		t.Errorf("decided %q, %v", decided, err)
 	}

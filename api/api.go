@@ -31,10 +31,6 @@ func (s *Planner) View(ctx context.Context, first, today string) (planner.View, 
 	return s.core.Planner.View(ctx, first, today)
 }
 
-func (s *Planner) Suggest(ctx context.Context, request planner.Request) (planner.Suggestion, error) {
-	return s.core.Planner.Suggest(ctx, s.core.Agent, request)
-}
-
 func (s *Planner) Apply(ctx context.Context, revision int64, changes []planner.Change) ([]planner.Change, error) {
 	return s.core.Planner.Apply(ctx, revision, changes)
 }
@@ -49,6 +45,57 @@ func (s *Planner) Schedule(ctx context.Context, revision int64, slot planner.Blo
 
 func (s *Planner) Convert(ctx context.Context, revision int64, block planner.Block, in tasks.Input) (tasks.Task, error) {
 	return planner.Convert(ctx, s.core.Tasks, revision, block, in)
+}
+
+// PlanAgent is who the user talks to about their calendar. It talks the way Robot does.
+type PlanAgent struct{ core *core.Core }
+
+func (s *PlanAgent) Latest(ctx context.Context) (chat.State, error) {
+	return s.core.PlanChat.Latest(ctx)
+}
+
+func (s *PlanAgent) Open(ctx context.Context, id int64) (chat.State, error) {
+	return s.core.PlanChat.Open(ctx, id)
+}
+
+func (s *PlanAgent) Delete(ctx context.Context, id int64) (chat.State, error) {
+	return s.core.PlanChat.Delete(ctx, id)
+}
+
+// Say sends a message together with what the user has in front of them. The answer arrives with events.
+func (s *PlanAgent) Say(ctx context.Context, id int64, text string, images []string, where planner.Where) (chat.State, error) {
+	around, err := s.core.Plans.Around(ctx, where)
+	if err != nil {
+		return chat.State{}, err
+	}
+	return s.core.PlanChat.Say(ctx, id, text, images, around)
+}
+
+func (s *PlanAgent) Stop() { s.core.PlanChat.Stop() }
+
+func (s *PlanAgent) Choice(ctx context.Context) (agent.Choice, error) {
+	return s.core.PlanAgent.Choice(ctx)
+}
+
+func (s *PlanAgent) Choose(ctx context.Context, choice agent.Choice) error {
+	return s.core.PlanAgent.Choose(ctx, choice)
+}
+
+func (s *PlanAgent) Plans(ctx context.Context, chat int64) ([]planner.Plan, error) {
+	return s.core.Plans.Plans(ctx, chat)
+}
+
+// Preview shows a week as it would be with a plan that is still open.
+func (s *PlanAgent) Preview(ctx context.Context, id int64, first, today string) ([]planner.Block, error) {
+	return s.core.Plans.Preview(ctx, id, first, today)
+}
+
+func (s *PlanAgent) Approve(ctx context.Context, id int64) error {
+	return s.core.Plans.Approve(ctx, id)
+}
+
+func (s *PlanAgent) Discard(ctx context.Context, id int64) error {
+	return s.core.Plans.Discard(ctx, id)
 }
 
 func (s *Tasks) List(ctx context.Context) ([]tasks.Task, error) { return s.core.Tasks.List(ctx) }
@@ -286,7 +333,7 @@ func (s *Robot) Delete(ctx context.Context, id int64) (chat.State, error) {
 
 // Say sends a message. The answer arrives with events.
 func (s *Robot) Say(ctx context.Context, id int64, text string, images []string) (chat.State, error) {
-	return s.core.Chat.Say(ctx, id, text, images)
+	return s.core.Chat.Say(ctx, id, text, images, "")
 }
 
 func (s *Robot) Stop() { s.core.Chat.Stop() }

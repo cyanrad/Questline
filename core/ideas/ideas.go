@@ -412,8 +412,9 @@ func refused(ctx context.Context, q store.Querier) ([]string, error) {
 	return names, nil
 }
 
-// Decided says in words what the user decided since a moment, for whoever made the suggestions.
-func (s *Service) Decided(ctx context.Context, since int64) ([]string, error) {
+// Decided says in words what the user decided since a moment, for whoever made the suggestions. Ideas hang on the
+// same wall no matter which conversation they come from.
+func (s *Service) Decided(ctx context.Context, _, since int64) ([]string, error) {
 	found, err := records(ctx, s.db, `WHERE decided_at > ? ORDER BY decided_at, id`, since)
 	if err != nil {
 		return nil, err

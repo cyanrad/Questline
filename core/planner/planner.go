@@ -193,54 +193,62 @@ func (s *Service) Apply(ctx context.Context, revision int64, changes []Change) (
 		if err := advance(ctx, tx, revision); err != nil {
 			return err
 		}
-		for _, change := range changes {
-			b := change.Block
-			old, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+" FROM time_blocks WHERE id=?", b.ID))
-			exists := err == nil
-			if err != nil && !errors.Is(err, sql.ErrNoRows) {
-				return err
-			}
-			if exists {
-				undo = append(undo, Change{old, "put"})
-				if _, err := tx.ExecContext(ctx, "DELETE FROM time_blocks WHERE id=?", old.ID); err != nil {
-					return err
-				}
-			} else {
-				undo = append(undo, Change{Block{ID: b.ID}, "remove"})
-			}
-			switch change.Action {
-			case "remove":
-				// An occurrence that was never touched has nothing to remove. It follows its repeat already.
-				if !exists {
-					undo = undo[:len(undo)-1]
-				}
-				continue
-			case "revise", "stop":
-				if old.Cron == "" || old.Until != "" || b.Series != old.Series || b.Day < old.Day || b.Cron == "" {
-					return errors.New("choose a date in the current repeat")
-				}
-				if b.Day > old.Day {
-					old.Until, old.ID = b.Day, old.Series+"~"+old.Day
-					if err := insert(ctx, tx, old); err != nil {
-						return err
-					}
-					undo = append(undo, Change{Block{ID: old.ID}, "remove"})
-				}
-				if change.Action == "stop" {
-					continue
-				}
-			case "put":
-			default:
-				return errors.New("unknown calendar action")
-			}
-			if err := insert(ctx, tx, b); err != nil {
-				return err
-			}
-		}
-		return nil
+		var err error
+		undo, err = change(ctx, tx, changes)
+		return err
 	})
 	if err != nil {
 		return nil, err
+	}
+	return undo, nil
+}
+
+// change makes changes one after the other, and returns those that take them back.
+func change(ctx context.Context, tx *sql.Tx, changes []Change) ([]Change, error) {
+	undo := []Change{}
+	for _, change := range changes {
+		b := change.Block
+		old, err := scan(tx.QueryRowContext(ctx, "SELECT "+columns+" FROM time_blocks WHERE id=?", b.ID))
+		exists := err == nil
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		if exists {
+			undo = append(undo, Change{old, "put"})
+			if _, err := tx.ExecContext(ctx, "DELETE FROM time_blocks WHERE id=?", old.ID); err != nil {
+				return nil, err
+			}
+		} else {
+			undo = append(undo, Change{Block{ID: b.ID}, "remove"})
+		}
+		switch change.Action {
+		case "remove":
+			// An occurrence that was never touched has nothing to remove. It follows its repeat already.
+			if !exists {
+				undo = undo[:len(undo)-1]
+			}
+			continue
+		case "revise", "stop":
+			if old.Cron == "" || old.Until != "" || b.Series != old.Series || b.Day < old.Day || b.Cron == "" {
+				return nil, errors.New("choose a date in the current repeat")
+			}
+			if b.Day > old.Day {
+				old.Until, old.ID = b.Day, old.Series+"~"+old.Day
+				if err := insert(ctx, tx, old); err != nil {
+					return nil, err
+				}
+				undo = append(undo, Change{Block{ID: old.ID}, "remove"})
+			}
+			if change.Action == "stop" {
+				continue
+			}
+		case "put":
+		default:
+			return nil, errors.New("unknown calendar action")
+		}
+		if err := insert(ctx, tx, b); err != nil {
+			return nil, err
+		}
 	}
 	slices.Reverse(undo)
 	return undo, nil

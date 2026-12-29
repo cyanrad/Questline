@@ -51,9 +51,10 @@ type PartKind string
 const (
 	Text    PartKind = "text"
 	Thought PartKind = "thought"
-	// Tool is something being made. Once it is there, an Idea follows.
+	// Tool is something being made. Once it is there, an Idea or a Plan follows.
 	Tool PartKind = "tool"
 	Idea PartKind = "idea"
+	Plan PartKind = "plan"
 )
 
 // Part is one piece of an answer, in the order in which it came.
@@ -64,7 +65,8 @@ type Part struct {
 	Text   string `json:"text"`
 	Done   bool   `json:"done"`
 	Failed bool   `json:"failed"`
-	Idea   int64  `json:"idea"`
+	// Idea is the number of what was made, which is an Idea or a Plan.
+	Idea int64 `json:"idea"`
 }
 
 type Role string
@@ -113,14 +115,24 @@ type Talker interface {
 // Maker has the tools, and knows what became of what they made.
 type Maker interface {
 	Tools(conversation string, made func(ids []int64)) []agent.Tool
-	Decided(ctx context.Context, since int64) ([]string, error)
+	Decided(ctx context.Context, chat, since int64) ([]string, error)
+}
+
+// Subject is what a set of conversations is about. Each one has its own list, tools and event.
+type Subject struct {
+	Name   string
+	System string
+	// Event announces what is said.
+	Event string
+	// Made is what its tools make.
+	Made PartKind
 }
 
 type Service struct {
-	db     *store.Store
-	talker Talker
-	maker  Maker
-	system string
+	db      *store.Store
+	talker  Talker
+	maker   Maker
+	subject Subject
 	// folder is where attached pictures are kept.
 	folder string
 	emit   event.Emitter
@@ -133,9 +145,10 @@ type Service struct {
 }
 
 // New opens the conversations. Whatever was being said when the app was closed ends there.
-func New(ctx context.Context, db *store.Store, talker Talker, maker Maker, system, folder string, emit event.Emitter) (*Service, error) {
-	s := &Service{db: db, talker: talker, maker: maker, system: system, folder: folder, emit: emit, now: time.Now}
-	_, err := db.ExecContext(ctx, `UPDATE chat_messages SET trouble = ?, ended_at = ? WHERE ended_at IS NULL`, interrupted, s.now().UnixMilli())
+func New(ctx context.Context, db *store.Store, talker Talker, maker Maker, subject Subject, folder string, emit event.Emitter) (*Service, error) {
+	s := &Service{db: db, talker: talker, maker: maker, subject: subject, folder: folder, emit: emit, now: time.Now}
+	_, err := db.ExecContext(ctx, `UPDATE chat_messages SET trouble = ?, ended_at = ?
+		WHERE ended_at IS NULL AND chat_id IN (SELECT id FROM chats WHERE about = ?)`, interrupted, s.now().UnixMilli(), subject.Name)
 	if err != nil {
 		return nil, fmt.Errorf("open the conversations: %w", err)
 	}
@@ -178,14 +191,15 @@ func (s *Service) Delete(ctx context.Context, id int64) (State, error) {
 	if busy {
 		return State{}, ErrBusy
 	}
-	if _, err := s.db.ExecContext(ctx, `UPDATE chats SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`, s.now().UnixMilli(), id); err != nil {
+	if _, err := s.db.ExecContext(ctx, `UPDATE chats SET deleted_at = ? WHERE id = ? AND about = ? AND deleted_at IS NULL`, s.now().UnixMilli(), id, s.subject.Name); err != nil {
 		return State{}, fmt.Errorf("delete conversation: %w", err)
 	}
 	return s.Latest(ctx)
 }
 
-// Say sends a message to the robot and returns right away. What it answers is announced with event.Chat.
-func (s *Service) Say(ctx context.Context, id int64, text string, images []string) (State, error) {
+// Say sends a message to the robot and returns right away. What it answers is announced with the event of the subject.
+// It is also told how things are around the user right now, which isn't kept.
+func (s *Service) Say(ctx context.Context, id int64, text string, images []string, around string) (State, error) {
 	text = strings.TrimSpace(text)
 	if text == "" && len(images) == 0 {
 		return State{}, ErrEmpty
@@ -214,22 +228,25 @@ func (s *Service) Say(ctx context.Context, id int64, text string, images []strin
 	if s.busy != 0 {
 		return State{}, ErrBusy
 	}
-	turn := agent.Turn{Choice: choice, System: s.system, Images: attached}
+	turn := agent.Turn{Choice: choice, System: s.subject.System, Images: attached}
 	var answer Message
 	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
 		now := s.now().UnixMilli()
 		if id == 0 {
-			err := tx.QueryRowContext(ctx, `INSERT INTO chats (title, created_at, updated_at) VALUES (?, ?, ?) RETURNING id`, titleOf(text), now, now).Scan(&id)
+			err := tx.QueryRowContext(ctx, `INSERT INTO chats (about, title, created_at, updated_at) VALUES (?, ?, ?, ?) RETURNING id`, s.subject.Name, titleOf(text), now, now).Scan(&id)
 			if err != nil {
 				return fmt.Errorf("start conversation: %w", err)
 			}
-		} else if res, err := tx.ExecContext(ctx, `UPDATE chats SET updated_at = ? WHERE id = ? AND deleted_at IS NULL`, now, id); err != nil {
+		} else if res, err := tx.ExecContext(ctx, `UPDATE chats SET updated_at = ? WHERE id = ? AND about = ? AND deleted_at IS NULL`, now, id, s.subject.Name); err != nil {
 			return fmt.Errorf("go on with a conversation: %w", err)
 		} else if n, err := res.RowsAffected(); err != nil || n == 0 {
 			return errors.Join(err, ErrNotFound)
 		}
 		if turn.Session, turn.Prompt, err = s.prompt(ctx, tx, id, choice.Provider, text); err != nil {
 			return err
+		}
+		if around != "" {
+			turn.Prompt = around + "\n\n" + turn.Prompt
 		}
 		if _, err := insert(ctx, tx, Message{ChatID: id, Role: User, Parts: []Part{{Kind: Text, ID: "said", Text: text, Done: true}}, Images: images, CreatedAt: now, EndedAt: &now}); err != nil {
 			return err
@@ -265,7 +282,7 @@ func (s *Service) answer(ctx context.Context, turn agent.Turn, m Message) {
 	show := func(always bool) {
 		if now := time.Now(); always || now.Sub(shown) >= showEvery {
 			shown = now
-			s.emit(event.Chat, m.copy())
+			s.emit(s.subject.Event, m.copy())
 			if always || now.Sub(saved) >= saveEvery {
 				saved = now
 				_ = update(saving, s.db, m) // The next one, or the last one, tries again.
@@ -291,7 +308,7 @@ func (s *Service) answer(ctx context.Context, turn agent.Turn, m Message) {
 		mu.Lock()
 		defer mu.Unlock()
 		for _, id := range ids {
-			p := find(Idea, fmt.Sprint("idea-", id))
+			p := find(s.subject.Made, fmt.Sprint(s.subject.Made, "-", id))
 			p.Idea, p.Done = id, true
 		}
 		show(true)
@@ -347,7 +364,7 @@ func (s *Service) answer(ctx context.Context, turn agent.Turn, m Message) {
 	s.mu.Lock()
 	s.busy = 0
 	s.mu.Unlock()
-	s.emit(event.Chat, m.copy())
+	s.emit(s.subject.Event, m.copy())
 }
 
 // prompt puts together what the provider hasn't heard yet: what others said in the meantime, what became of its
@@ -370,8 +387,8 @@ func (s *Service) prompt(ctx context.Context, tx *sql.Tx, chat int64, provider a
 				switch p.Kind {
 				case Text:
 					fmt.Fprintf(&told, "%s: %s\n", m.Role, p.Text)
-				case Idea:
-					fmt.Fprintf(&told, "robot made idea %d\n", p.Idea)
+				case Idea, Plan:
+					fmt.Fprintf(&told, "robot made %s %d\n", p.Kind, p.Idea)
 				}
 			}
 		}
@@ -383,7 +400,7 @@ func (s *Service) prompt(ctx context.Context, tx *sql.Tx, chat int64, provider a
 		return "", "", fmt.Errorf("read when they last talked: %w", err)
 	}
 	if since.Valid {
-		decided, err := s.maker.Decided(ctx, since.Int64)
+		decided, err := s.maker.Decided(ctx, chat, since.Int64)
 		if err != nil {
 			return "", "", err
 		}
@@ -472,7 +489,7 @@ func titleOf(text string) string {
 }
 
 func (s *Service) chats(ctx context.Context) ([]Chat, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, title, updated_at FROM chats WHERE deleted_at IS NULL ORDER BY updated_at DESC, id DESC`)
+	rows, err := s.db.QueryContext(ctx, `SELECT id, title, updated_at FROM chats WHERE about = ? AND deleted_at IS NULL ORDER BY updated_at DESC, id DESC`, s.subject.Name)
 	if err != nil {
 		return nil, fmt.Errorf("read conversations: %w", err)
 	}

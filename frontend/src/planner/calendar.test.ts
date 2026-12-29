@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  carry, copyAt, firstGap, foresee, forget, fresh, layout, monday, named, occurrence, parseClock, plus, put, range, remove, repeat, revise,
+  carry, copyAt, firstGap, foresee, forget, fresh, layers, layout, monday, named, occurrence, outlook, parseClock, plus, put, range, remove, repeat, revise,
   room, spoken, stretch, suggested, upcoming, weekDays, weekly, workOn, type Block,
 } from './calendar.ts';
 
@@ -22,6 +22,22 @@ test('a time is read the way people write one', () => {
     assert.equal(parseClock(text), want, text);
   }
   for (const text of ['', 'noon', '25', '13pm', '9:75', '24:30']) assert.equal(parseClock(text), null, text);
+});
+
+test('a plan shows what comes and what leaves', () => {
+  const [stays, moves, goes, renamed] = [fresh(day, 0, 60), fresh(day, 60, 60), fresh(day, 120, 60), fresh(day, 180, 60)];
+  const added = fresh(day, 90, 30);
+  const before = [stays, moves, goes, renamed];
+  const plans = outlook(before, [stays, { ...moves, start: 75 }, { ...renamed, title: 'Walk' }, added]);
+  assert.deepEqual(plans.proposed.map((b) => [b.id, b.start]), [[`plan:${moves.id}`, 75], [`plan:${renamed.id}`, 180], [`plan:${added.id}`, 90]]);
+  assert.deepEqual(plans.leaving, new Set([moves.id, goes.id, renamed.id]));
+  // What leaves takes no room from what comes, and is gone where something new has exactly its place.
+  const drawn = layers(before, plans, day).map((i) => [i.block.id, i.count]);
+  assert.deepEqual(drawn, [
+    [moves.id, 1], [goes.id, 1], [stays.id, 1], [`plan:${moves.id}`, 2], [`plan:${added.id}`, 2], [`plan:${renamed.id}`, 1],
+  ]);
+  assert.deepEqual(layers(before, plans, plus(day, 1)), []);
+  assert.deepEqual(outlook(before, before), { proposed: [], leaving: new Set() });
 });
 
 test('overlaps stand side by side only as long as they last', () => {

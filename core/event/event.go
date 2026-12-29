@@ -10,10 +10,12 @@ import (
 const (
 	Balances = "balances"
 	Awarded  = "awarded"
-	Timers   = "timers" // Running timers skipped some time.
-	Ideas    = "ideas"  // The robot made something.
-	Paint    = "paint"  // The robot wants to see something it drew.
-	Chat     = "chat"   // The robot said more.
+	Timers   = "timers"   // Running timers skipped some time.
+	Ideas    = "ideas"    // The robot made something.
+	Paint    = "paint"    // The robot wants to see something it drew.
+	Chat     = "chat"     // The robot said more.
+	Planning = "planning" // The planner's agent said more.
+	Plan     = "plan"     // The planner's agent made a plan, or one was decided on.
 )
 
 // Emitter delivers an event. Implementations must not block.

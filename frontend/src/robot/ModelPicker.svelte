@@ -2,10 +2,10 @@
   import type { Effort, Provider } from '../../bindings/questline/core/agent/models.js';
   import { messageOf } from '../game.svelte.js';
   import IconButton from '../ui/IconButton.svelte';
-  import { robot } from './robot.svelte.js';
+  import type { Talk } from './talk.svelte.js';
 
   // Who answers: provider, model and effort, the way Steel has it.
-  let { onerror }: { onerror: (message: string) => void } = $props();
+  let { talk, onerror }: { talk: Talk; onerror: (message: string) => void } = $props();
 
   const TONES: Record<string, string> = {
     claude: '#fb923c', openai: '#34d399', low: '#a1a1aa', medium: '#4ade80', high: '#60a5fa', xhigh: '#c084fc', max: '#fb923c',
@@ -17,8 +17,8 @@
   let key = $state('');
   let root: HTMLElement;
 
-  const choice = $derived(robot.choice);
-  const provider = $derived(robot.providers.find((p) => p.provider === choice?.provider));
+  const choice = $derived(talk.choice);
+  const provider = $derived(talk.providers.find((p) => p.provider === choice?.provider));
   const model = $derived(provider?.models?.find((m) => m.id === choice?.model));
 
   async function attempt(action: () => Promise<void>): Promise<void> {
@@ -32,10 +32,10 @@
 
   /** Keeps the effort if the other model knows it too. */
   function pick(provider: Provider, id?: string, effort: Effort = choice!.effort): void {
-    const models = robot.providers.find((p) => p.provider === provider)?.models ?? [];
+    const models = talk.providers.find((p) => p.provider === provider)?.models ?? [];
     const next = models.find((m) => m.id === id) ?? models[0];
     const efforts = next.efforts ?? [];
-    void attempt(() => robot.choose({ provider, model: next.id, effort: efforts.includes(effort) ? effort : efforts[Math.min(1, efforts.length - 1)] }));
+    void attempt(() => talk.choose({ provider, model: next.id, effort: efforts.includes(effort) ? effort : efforts[Math.min(1, efforts.length - 1)] }));
   }
 
   const toggle = (menu: Menu) => (open = open === menu ? null : menu);
@@ -64,7 +64,7 @@
       <button type="button" class="trigger" style:--tone={TONES[provider.provider]} aria-haspopup="listbox" aria-expanded={open === 'provider'} onclick={() => toggle('provider')}>{provider.name}</button>
       {#if open === 'provider'}
         <div class="menu" role="listbox" aria-label="Provider">
-          {#each robot.providers as p (p.provider)}
+          {#each talk.providers as p (p.provider)}
             {@render item(p.name, p === provider, TONES[p.provider], () => pick(p.provider), p.installed ? '' : `${p.provider === 'claude' ? 'Claude Code' : 'Codex'} isn't installed`)}
           {/each}
         </div>
@@ -103,7 +103,7 @@
               if (e.key !== 'Enter') return;
               e.preventDefault();
               void attempt(async () => {
-                await robot.saveKey(key);
+                await talk.saveKey(key);
                 key = '';
               });
             }}

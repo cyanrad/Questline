@@ -283,6 +283,31 @@ func TestToolsAreGuarded(t *testing.T) {
 	}
 }
 
+// Small jobs go to a faster model of the same provider, until the user picks another one just for them.
+func TestQuickChoice(t *testing.T) {
+	a := setup(t, "claude")
+	quick := Quick{a}
+	if err := a.Choose(t.Context(), opus); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := quick.Choice(t.Context()); err != nil || got.Provider != Claude || got.Model == opus.Model || got.Effort != Low || got.check() != nil {
+		t.Errorf("by itself it picks %+v, %v", got, err)
+	}
+	luna := Choice{OpenAI, "gpt-6-luna", High}
+	if err := quick.Choose(t.Context(), luna); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := quick.Choice(t.Context()); got != luna {
+		t.Errorf("chose %+v", got)
+	}
+	if got, _ := a.Choice(t.Context()); got != opus {
+		t.Errorf("the other choice became %+v", got)
+	}
+	if quick.Choose(t.Context(), Choice{Claude, "claude-haiku-5-5", Max}) == nil {
+		t.Error("took nonsense")
+	}
+}
+
 func TestChoiceAndKeys(t *testing.T) {
 	a := setup(t, "claude")
 	a.find = func(program string) string {

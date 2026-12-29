@@ -5,14 +5,14 @@
   import { toneOf } from '../projects/verticals.js';
   import Currency from '../ui/Currency.svelte';
   import {
-    carry, clamp, DAYS, end, fresh, layout, minute, plus, put, range, snap, spoken, stretch, time, upcoming, workOn,
-    type Block, type Change, type Stretch,
+    carry, clamp, DAYS, end, fresh, layers, minute, put, range, snap, spoken, stretch, time, upcoming, workOn,
+    type Block, type Change, type Outlook, type Stretch,
   } from './calendar.ts';
   import Slot from './Slot.svelte';
 
   let {
     days, shown, today, now, blocks, work, tasks, projects, openId, draft, selected = $bindable(), hover = $bindable(),
-    open, compose, save, session, dismissed, pickDay, preview,
+    open, compose, save, session, dismissed, pickDay, plans,
   }: {
     /** The whole week, and the part of it that there is room for. */
     days: string[]; shown: string[];
@@ -21,7 +21,8 @@
     openId: string | null;
     /** A block that is still being named. */
     draft: Block | null;
-    preview: Block[];
+    /** What the agent would like to do. */
+    plans: Outlook;
     selected: string[]; hover: { day: string; start: number } | null;
     open: (block: Block) => void; compose: (draft: Block, drawn: boolean) => void; save: (changes: Change[]) => void;
     session: (task: Task, day: string, start: number) => Block;
@@ -57,10 +58,9 @@
     return [...blocks.filter((b) => !ids.has(b.id)), ...moving, ...(draft && !moving.some((b) => b.id === draft.id) ? [draft] : [])];
   });
   const running = $derived([...tasks.values()].filter((t) => t.runningSince !== null));
-  const proposals = $derived(new Set(preview.map((b) => b.id)));
+  const proposed = $derived(new Set(plans.proposed));
   const columns = $derived(days.map((day) => {
     const mine = visible.filter((b) => b.day === day);
-    const proposed = preview.filter((b) => b.day === day && !mine.some((m) => m.id === b.id));
     const planned = mine.filter((b) => b.taskId && b.id !== draft?.id);
     const stretches = [...work, ...running.map((t) => ({ taskId: t.id, since: t.runningSince!, until: Math.max(now.getTime(), t.runningSince! + 1) }))];
     // A task pays once, on the day that it is planned to be finished.
@@ -70,7 +70,7 @@
     });
     return {
       day,
-      items: layout([...mine, ...proposed]),
+      items: layers(visible, plans, day),
       work: workOn(day, stretches),
       minutes: planned.reduce((n, b) => n + b.minutes, 0),
       coins: due.reduce((n, t) => n + t.coins, 0),
@@ -271,19 +271,20 @@
           {#each c.items as { block: b, lane, count } (b.id)}
             {const height = $derived(b.minutes * px)}
             {const task = $derived(tasks.get(b.taskId))}
-            {#if proposals.has(b.id)}
+            {#if proposed.has(b)}
               <div
-                class="proposal" title="Proposed · {range(b)}"
-                style:top="{b.start * px}px" style:height="{height}px"
-                style:left="{(lane * 100) / count}%" style:width="calc({100 / count}% - 2px)"
+                class="proposed" inert
+                style:top="{b.start * px}px"
+                style:height="{height}px"
+                style:left="{(lane * 100) / count}%"
+                style:width="calc({100 / count}% - {lane < count - 1 ? 2 : 0}px)"
               >
-                {task?.title ?? b.title}
-                {#if height >= 42}<small>{range(b)}</small>{/if}
+                <Slot block={b} {task} project={projects.get(task?.projectId ?? 0)} {height} slim={count > 1} over={false} missed={false} check={() => {}} />
               </div>
             {:else}
               <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
               <div
-                class={['slot', { open: openId === b.id, selected: selected.includes(b.id), lifted: moving.includes(b), draft: b.id === draft?.id || (drag?.mode === 'draw' && moving.includes(b)), hidden: hidden(b) }]}
+                class={['slot', { open: openId === b.id, selected: selected.includes(b.id), lifted: moving.includes(b), draft: b.id === draft?.id || (drag?.mode === 'draw' && moving.includes(b)), hidden: hidden(b), leaving: plans.leaving.has(b.id) }]}
                 data-slot={b.id}
                 style:top="{b.start * px}px"
                 style:height="{height}px"
@@ -473,24 +474,28 @@
     pointer-events: none;
   }
 
-  .proposal {
+  /* What it will look like, with an edge that is only sketched until the user says yes. */
+  .proposed {
     position: absolute;
+    z-index: 1;
     min-height: 5px;
-    padding: 3px 6px;
-    border: 1.5px dashed var(--ember);
-    border-radius: var(--radius-s);
-    background: color-mix(in srgb, var(--ember) 10%, transparent);
-    color: var(--text);
-    font-size: 12px;
-    line-height: 1.25;
-    overflow: hidden;
-    overflow-wrap: anywhere;
   }
 
-  .proposal small {
-    display: block;
-    margin-top: 2px;
-    color: var(--ember);
+  .proposed::after {
+    content: '';
+    position: absolute;
+    inset: 0 0 1px;
+    border: 1.5px dashed var(--led);
+    border-radius: min(var(--radius-s), 8px);
+  }
+
+  .proposed > :global(.task) {
+    border-color: transparent;
+    box-shadow: none;
+  }
+
+  .leaving {
+    opacity: 0.3;
   }
 
   .slot {

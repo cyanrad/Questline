@@ -115,7 +115,15 @@ func (r rule) occurrence(day string, i int) Block {
 
 // View reads the week, active repeats, task reservations and twelve weeks of
 // habit history in one snapshot. Looking at a future week writes nothing.
-func (s *Service) View(ctx context.Context, first, today string) (View, error) {
+func (s *Service) View(ctx context.Context, first, today string) (v View, err error) {
+	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
+		v, err = view(ctx, tx, first, today)
+		return err
+	})
+	return v, err
+}
+
+func view(ctx context.Context, tx *sql.Tx, first, today string) (View, error) {
 	start, err := date(first)
 	if err != nil {
 		return View{}, err
@@ -130,54 +138,50 @@ func (s *Service) View(ctx context.Context, first, today string) (View, error) {
 	rules := map[string][]rule{}
 	touched := map[string]bool{}
 	checked := map[string]int{}
-	err = s.db.Tx(ctx, func(tx *sql.Tx) error {
-		if err := tx.QueryRowContext(ctx, "SELECT version FROM planner_revision").Scan(&v.Revision); err != nil {
-			return err
-		}
-		rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM time_blocks
-			WHERE cron<>'' OR task_id IS NOT NULL OR day BETWEEN ?1 AND ?2
-			OR origin BETWEEN ?1 AND ?2 OR (checked AND series<>'' AND day BETWEEN ?3 AND ?4)
-			ORDER BY day, start, id`, first, last, history.Format(time.DateOnly), history.AddDate(0, 0, 83).Format(time.DateOnly))
-		if err != nil {
-			return err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			b, err := scan(rows)
-			if err != nil {
-				return err
-			}
-			if b.Cron != "" {
-				r, err := parseRule(b)
-				if err != nil {
-					return err
-				}
-				rules[b.Series] = append(rules[b.Series], r)
-				if b.Until == "" {
-					v.Rules = append(v.Rules, b)
-				}
-				continue
-			}
-			if b.TaskID != 0 {
-				v.Sessions = append(v.Sessions, Session{b.TaskID, b.Day, b.Start, b.Minutes})
-			}
-			if b.Series != "" {
-				touched[b.ID] = true
-				if b.Checked && !b.Skipped {
-					checked[b.Series+"/"+b.Day] += b.Minutes
-				}
-			}
-			if !b.Skipped && b.Day >= first && b.Day <= last {
-				v.Blocks = append(v.Blocks, b)
-			}
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		v.Work, err = readWork(ctx, tx, start)
-		return err
-	})
+	if err := tx.QueryRowContext(ctx, "SELECT version FROM planner_revision").Scan(&v.Revision); err != nil {
+		return View{}, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+columns+` FROM time_blocks
+		WHERE cron<>'' OR task_id IS NOT NULL OR day BETWEEN ?1 AND ?2
+		OR origin BETWEEN ?1 AND ?2 OR (checked AND series<>'' AND day BETWEEN ?3 AND ?4)
+		ORDER BY day, start, id`, first, last, history.Format(time.DateOnly), history.AddDate(0, 0, 83).Format(time.DateOnly))
 	if err != nil {
+		return View{}, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		b, err := scan(rows)
+		if err != nil {
+			return View{}, err
+		}
+		if b.Cron != "" {
+			r, err := parseRule(b)
+			if err != nil {
+				return View{}, err
+			}
+			rules[b.Series] = append(rules[b.Series], r)
+			if b.Until == "" {
+				v.Rules = append(v.Rules, b)
+			}
+			continue
+		}
+		if b.TaskID != 0 {
+			v.Sessions = append(v.Sessions, Session{b.TaskID, b.Day, b.Start, b.Minutes})
+		}
+		if b.Series != "" {
+			touched[b.ID] = true
+			if b.Checked && !b.Skipped {
+				checked[b.Series+"/"+b.Day] += b.Minutes
+			}
+		}
+		if !b.Skipped && b.Day >= first && b.Day <= last {
+			v.Blocks = append(v.Blocks, b)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return View{}, err
+	}
+	if v.Work, err = readWork(ctx, tx, start); err != nil {
 		return View{}, err
 	}
 	for _, versions := range rules {

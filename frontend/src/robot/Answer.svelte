@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import { PartKind, type Message } from '../../bindings/questline/core/chat/models.js';
   import type { Idea } from '../../bindings/questline/core/ideas/models.js';
   import { game, messageOf } from '../game.svelte.js';
@@ -6,13 +7,14 @@
   import IdeaCard from './IdeaCard.svelte';
   import { blocksOf } from './said.js';
 
-  let { message, onlook }: { message: Message; onlook: (idea: Idea) => void } = $props();
+  let { message, onlook, plan }: { message: Message; onlook?: (idea: Idea) => void; plan?: Snippet<[number]> } = $props();
 
   /** What it is up to, by the tool that it uses. */
   const DOING: Record<string, string> = {
     look_around: 'Looking around', make_furniture: 'Building furniture', make_room: 'Building a room', make_medal: 'Striking a medal',
     make_theme: 'Mixing colors', suggest_rewards: 'Thinking of rewards', suggest_mastery: 'Thinking of rewards',
     read_skill: 'Reading up on it', look_closer: 'Taking a closer look', make_for_dungeon: 'Building for the dungeon',
+    read_calendar: 'Reading your calendar', change_calendar: 'Changing your calendar', propose_plan: 'Making a plan', answer_plan: 'Changing your calendar',
   };
 
   const parts = $derived(message.parts ?? []);
@@ -42,7 +44,9 @@
       </div>
     {:else if part.kind === PartKind.Idea}
       {const idea = $derived(game.ideas.find((i) => i.id === part.idea))}
-      {#if idea}<IdeaCard {idea} {onlook} />{/if}
+      {#if idea && onlook}<IdeaCard {idea} {onlook} />{/if}
+    {:else if part.kind === PartKind.Plan}
+      {@render plan?.(part.idea)}
     {/if}
   {/each}
   {#if doing}<p class="doing">{doing}<time>{since}</time></p>{/if}

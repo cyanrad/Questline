@@ -20,9 +20,12 @@ var (
 )
 
 // quiet are the calls that change nothing anybody else would want to know about. What happens in a conversation
-// with the robot has events of its own.
+// with the robot or the planner's agent has events of its own.
 var quiet = map[string]bool{
-	"Planner.View": true, "Planner.Sessions": true, "Planner.Suggest": true,
+	"Planner.View": true, "Planner.Sessions": true,
+	"PlanAgent.Latest": true, "PlanAgent.Open": true, "PlanAgent.Delete": true, "PlanAgent.Say": true, "PlanAgent.Stop": true,
+	"PlanAgent.Choice": true, "PlanAgent.Choose": true, "PlanAgent.Plans": true, "PlanAgent.Preview": true,
+	"PlanAgent.Approve": true, "PlanAgent.Discard": true,
 	"Rewards.Access": true,
 	"Tasks.List":     true, "Tasks.Preview": true, "Tasks.Gains": true,
 	"Projects.List": true, "Projects.Preview": true,

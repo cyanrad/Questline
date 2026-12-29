@@ -12,8 +12,10 @@ import (
 )
 
 const (
-	keyUI    = "ui"
-	keyAgent = "agent"
+	keyUI = "ui"
+	// KeyAgent is who the user talks to, and KeyQuick who does small jobs for them.
+	KeyAgent = "agent"
+	KeyQuick = "quick-agent"
 	// KeySeen is when somebody was last there.
 	KeySeen = "beat"
 )
@@ -94,10 +96,10 @@ func set(ctx context.Context, q store.Querier, key string, value any) error {
 	return nil
 }
 
-// Agent reads who the user talks to. It leaves the choice as it is if there was none.
-func Agent(ctx context.Context, q store.Querier, choice any) error {
+// Agent reads who the user picked for something. It leaves the choice as it is if there was none.
+func Agent(ctx context.Context, q store.Querier, key string, choice any) error {
 	var raw json.RawMessage
-	if err := get(ctx, q, keyAgent, &raw); err != nil || raw == nil {
+	if err := get(ctx, q, key, &raw); err != nil || raw == nil {
 		return err
 	}
 	// An older version kept only a name here, which is no choice of a model.
@@ -105,6 +107,6 @@ func Agent(ctx context.Context, q store.Querier, choice any) error {
 	return nil
 }
 
-func SaveAgent(ctx context.Context, q store.Querier, choice any) error {
-	return set(ctx, q, keyAgent, choice)
+func SaveAgent(ctx context.Context, q store.Querier, key string, choice any) error {
+	return set(ctx, q, key, choice)
 }

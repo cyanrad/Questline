@@ -32,8 +32,13 @@ import (
 )
 
 type Core struct {
-	Tasks    *tasks.Service
-	Planner  *planner.Service
+	Tasks   *tasks.Service
+	Planner *planner.Service
+	// Plans, PlanChat and PlanAgent are the hands, the ears and the mind of the agent in the planner.
+	Plans     *planner.Agent
+	PlanChat  *chat.Service
+	PlanAgent agent.Quick
+
 	Projects *projects.Service
 	Tags     *tags.Service
 	Rewards  *rewards.Service
@@ -75,26 +80,37 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 	}
 	model := agent.New(db, &agent.FileVault{Path: filepath.Join(o.Folder, "keys.json")}, filepath.Join(o.Folder, "agent"), o.Command)
 	maker := ideas.New(db, house, o.Emit)
-	talk, err := chat.New(ctx, db, model, maker, ideas.System, filepath.Join(o.Folder, "attachments"), o.Emit)
+	attachments := filepath.Join(o.Folder, "attachments")
+	talk, err := chat.New(ctx, db, model, maker, chat.Subject{Name: "robot", System: ideas.System, Event: event.Chat, Made: chat.Idea}, attachments, o.Emit)
+	if err != nil {
+		db.Close()
+		return nil, err
+	}
+	quick := agent.Quick{Agent: model}
+	plans := planner.NewAgent(db, o.Emit)
+	planChat, err := chat.New(ctx, db, quick, plans, chat.Subject{Name: "planner", System: planner.System, Event: event.Planning, Made: chat.Plan}, attachments, o.Emit)
 	if err != nil {
 		db.Close()
 		return nil, err
 	}
 	return &Core{
-		Tasks:    tasks.New(db, o.Emit),
-		Planner:  planner.New(db),
-		Projects: projects.New(db, o.Emit),
-		Tags:     tags.New(db, o.Emit),
-		Rewards:  rewards.New(db, o.Emit),
-		Home:     house,
-		Mastery:  mastery.New(db, o.Emit),
-		Chests:   chests.New(db, house, o.Emit),
-		Ideas:    maker,
-		Chat:     talk,
-		Agent:    model,
-		Settings: settings.New(db),
-		Dungeon:  dungeon.New(db),
-		db:       db,
+		Tasks:     tasks.New(db, o.Emit),
+		Planner:   planner.New(db),
+		Plans:     plans,
+		PlanChat:  planChat,
+		PlanAgent: quick,
+		Projects:  projects.New(db, o.Emit),
+		Tags:      tags.New(db, o.Emit),
+		Rewards:   rewards.New(db, o.Emit),
+		Home:      house,
+		Mastery:   mastery.New(db, o.Emit),
+		Chests:    chests.New(db, house, o.Emit),
+		Ideas:     maker,
+		Chat:      talk,
+		Agent:     model,
+		Settings:  settings.New(db),
+		Dungeon:   dungeon.New(db),
+		db:        db,
 	}, nil
 }
 
@@ -148,5 +164,6 @@ func (c *Core) Art(ctx context.Context, name string) (picture []byte, mime strin
 
 func (c *Core) Close() error {
 	c.Chat.Close()
+	c.PlanChat.Close()
 	return c.db.Close()
 }

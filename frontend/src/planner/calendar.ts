@@ -84,6 +84,37 @@ export function foresee(blocks: Block[], changes: Change[]): Block[] {
   return [...list.values()];
 }
 
+/** What a plan would do to a week, given that week as it is and as it would be. */
+export interface Outlook {
+  /** The blocks that it would put there. They have ids of their own, because some are also still where they were. */
+  proposed: Block[];
+  /** The blocks that would go away from where they are. */
+  leaving: Set<string>;
+}
+
+const place = (b: Block): string => `${b.day} ${b.start} ${b.minutes}`;
+const looks = (b: Block): string => JSON.stringify([place(b), b.taskId, b.title, b.note, b.color, b.checkable, b.checked]);
+
+export function outlook(before: Block[], after: Block[]): Outlook {
+  const now = new Map(before.map((b) => [b.id, looks(b)]));
+  const then = new Map(after.map((b) => [b.id, looks(b)]));
+  return {
+    proposed: after.filter((b) => now.get(b.id) !== looks(b)).map((b) => ({ ...b, id: `plan:${b.id}` })),
+    leaving: new Set(before.filter((b) => then.get(b.id) !== looks(b)).map((b) => b.id)),
+  };
+}
+
+/** Everything of a day in the order in which it is drawn. What leaves lies below, unless something new covers it. */
+export function layers(blocks: Block[], { proposed, leaving }: Outlook, day: string): ReturnType<typeof layout> {
+  const mine = blocks.filter((b) => b.day === day);
+  const coming = proposed.filter((b) => b.day === day);
+  const covered = new Set(coming.map(place));
+  return [
+    ...layout(mine.filter((b) => leaving.has(b.id) && !covered.has(place(b)))),
+    ...layout([...mine.filter((b) => !leaving.has(b.id)), ...coming]),
+  ];
+}
+
 export function copyAt(group: Block[], day: string, start: number): Block[] {
   const ordered = [...group].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start);
   const first = ordered[0];

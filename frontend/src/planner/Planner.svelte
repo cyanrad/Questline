@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick, untrack } from 'svelte';
   import { MediaQuery } from 'svelte/reactivity';
-  import { Planner } from '../../bindings/questline/api/index.js';
+  import { PlanAgent, Planner } from '../../bindings/questline/api/index.js';
   import { game, messageOf, Status, type Input, type Project, type Task } from '../game.svelte.js';
   import { isShortcut } from '../lib/keys.js';
   import { NARROW } from '../lib/phone.js';
@@ -9,9 +9,10 @@
   import { clock } from '../ui/clock.js';
   import IconButton from '../ui/IconButton.svelte';
   import {
-    copyAt, date, firstGap, foresee, fresh, localDay, minute, monday, occurrence, plus, put, remove, room, short, suggested,
-    weekday, type Block, type Change, type View,
+    copyAt, firstGap, foresee, fresh, localDay, minute, monday, occurrence, outlook, plus, put, remove, room, short, suggested,
+    type Block, type Change, type View,
   } from './calendar.ts';
+  import { planAgent, type Plan } from './agent.svelte.js';
   import Agent from './Agent.svelte';
   import Composer from './Composer.svelte';
   import Details from './Details.svelte';
@@ -36,11 +37,6 @@
   const days = $derived(Array.from({ length: 7 }, (_, i) => plus(first, i)));
 
   let side = $state<Side>('');
-  let agentStarted = $state(false);
-  let preview = $state.raw<Block[]>([]);
-  $effect(() => {
-    if (side === 'agent') agentStarted = true;
-  });
   $effect.pre(() => {
     // It would lie on top of the week, so it only opens there when it is asked for.
     side = tight.current ? '' : ((localStorage.getItem(SIDE) as Side | null) ?? 'tasks');
@@ -107,11 +103,10 @@
     return turn;
   }
 
-  const apply = (changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit', reviewed?: number): Promise<void> =>
+  const apply = (changes: Change[], mode: 'edit' | 'undo' | 'redo' = 'edit'): Promise<void> =>
     inTurn(async () => {
       if (!view) throw new Error('The calendar is still loading');
       const { revision } = view;
-      if (reviewed !== undefined && reviewed !== revision) throw new Error('The calendar changed. Ask for a fresh plan.');
       // It shows at once, and the answer replaces this guess.
       view = { ...view, blocks: foresee(view.blocks ?? [], changes) };
       try {
@@ -177,6 +172,72 @@
     await refresh();
     openId = blocks.find((b) => b.id === id || (b.series === id && b.day === day))?.id ?? null;
   }
+
+  // What the agent does, and what it would like to do.
+
+  /** The week as it would be with the plan that waits for the user. */
+  let preview = $state.raw<{ plan: number; first: string; blocks: Block[] } | null>(null);
+  const planning = $derived(side === 'agent' || (!side && tight.current));
+  const plans = $derived(
+    planning && preview && preview.plan === planAgent.waiting?.id && preview.first === loaded
+      ? outlook(blocks, preview.blocks.filter((b) => !b.taskId || tasks.has(b.taskId)))
+      : { proposed: [], leaving: new Set<string>() },
+  );
+
+  $effect(() => {
+    const plan = planAgent.waiting;
+    const week = first;
+    // Something else that changed may be in its way.
+    void view;
+    if (!plan) return;
+    let late = false;
+    PlanAgent.Preview(plan.id, week, today).then(
+      (blocks) => {
+        if (late) return;
+        preview = { plan: plan.id, first: week, blocks: blocks ?? [] };
+        planAgent.stale = '';
+      },
+      (e: unknown) => {
+        if (late) return;
+        preview = null;
+        planAgent.stale = messageOf(e);
+      },
+    );
+    return () => (late = true);
+  });
+
+  function showPlan(plan: Plan): void {
+    const line = plan.lines?.toSorted((a, b) => a.day.localeCompare(b.day) || a.start - b.start)[0];
+    if (line && planning && !tight.current) void show(line.day, line.start);
+  }
+
+  let seen = untrack(() => planAgent.waiting?.id);
+  $effect(() => {
+    const plan = planAgent.waiting;
+    if (!plan || plan.id === seen) return;
+    seen = plan.id;
+    untrack(() => showPlan(plan));
+  });
+
+  planAgent.where = () => {
+    const at = new Date();
+    return {
+      today: localDay(at), now: minute(at), first, projects: game.shownProjects.map((p) => p.id),
+      selected: selected.length ? selected : openId ? [openId] : [],
+    };
+  };
+  planAgent.onchange = ({ plan, revision, undo: inverse }) => {
+    // It stays where it was shown until the calendar has been read again.
+    if (view && preview?.plan === plan.id && preview.first === loaded) view = { ...view, blocks: preview.blocks };
+    if (expected === revision - 1) {
+      expected = revision;
+      undo = [...undo.slice(-49), inverse ?? []];
+      redo = [];
+    }
+    void refresh();
+    if (plan.id !== seen) showPlan(plan);
+  };
+  onDestroy(() => (planAgent.onchange = null));
 
   // Naming a draft.
 
@@ -341,14 +402,13 @@
     <IconButton icon="redo" label="Redo (Ctrl+Y)" disabled={!redo.length} onclick={() => history(false)} />
     <IconButton icon="hobby" label="Habits" lit={side === 'habits'} aria-pressed={side === 'habits'} onclick={() => toggle('habits')} />
     <IconButton icon="tasks" label="Tasks" lit={side === 'tasks'} aria-pressed={side === 'tasks'} onclick={() => toggle('tasks')} />
-    <IconButton icon="robot" label="Agent" lit={side === 'agent' || preview.length > 0} aria-pressed={side === 'agent'} onclick={() => toggle('agent')} />
+    <IconButton icon="robot" label="Agent" lit={side === 'agent' || !!planAgent.waiting} aria-pressed={side === 'agent'} onclick={() => toggle('agent')} />
   </header>
   {#if error}<p role="alert">{error} <button type="button" onclick={() => void refresh()}>Try again</button></p>{/if}
   <div class="body">
     <Week
       bind:this={week} bind:selected bind:hover
-      preview={side === 'agent' || (!side && tight.current) ? preview : []}
-      {days} shown={narrow.current ? [anchor] : days} {today} {now} {blocks} work={view?.work ?? []} {tasks} {projects}
+      {plans} {days} shown={narrow.current ? [anchor] : days} {today} {now} {blocks} work={view?.work ?? []} {tasks} {projects}
       openId={openId ?? null} draft={draft?.block ?? null}
       open={(b) => open(b)}
       compose={(block, drawn) => {
@@ -359,22 +419,15 @@
       dismissed={(e) => pressed === e || (pressed?.pointerType === 'touch' && e.detail > 0)}
       pickDay={(day) => (anchor = day)}
     />
-    {#if side || agentStarted}
-      {#if side && tight.current}<button type="button" class="scrim" aria-label="Close" onclick={() => (side = '')}></button>{/if}
-      <aside class="well" hidden={!side}>
+    {#if side}
+      {#if tight.current}<button type="button" class="scrim" aria-label="Close" onclick={() => (side = '')}></button>{/if}
+      <aside class={['well', { agent: side === 'agent' }]}>
         {#if side === 'tasks'}
           <Tasks {today} now={current} pick={(e, task) => week?.pick(e, task)} plan={(task) => void game.attempt(() => plan(task))} look={(day, start) => void look(day, start)} />
         {:else if side === 'habits'}
           <Habits habits={view?.habits ?? []} {rules} {today} add={() => void newHabit()} look={(day, start, series) => void look(day, start, series)} />
-        {/if}
-        {#if agentStarted}
-          <Agent
-            active={side === 'agent'} focus={anchor} revision={view?.revision} {today} {tasks} bind:preview
-            reveal={(b, inspect) => {
-              if (side === 'agent' && (inspect || !tight.current)) void look(b.day, b.start);
-            }}
-            commit={(proposed, revision) => apply(proposed.map(put), 'edit', revision)}
-          />
+        {:else}
+          <Agent {today} {tasks} {projects} look={(day, start) => void look(day, start)} />
         {/if}
       </aside>
     {/if}
@@ -497,11 +550,12 @@
     border-radius: var(--radius-l);
   }
 
-  .scrim {
-    display: none;
+  /* Reading takes more room than a list of names. */
+  aside.agent {
+    width: clamp(304px, 23vw, 340px);
   }
 
-  aside[hidden] {
+  .scrim {
     display: none;
   }
 
@@ -513,6 +567,10 @@
       width: min(320px, 100%);
       background: var(--panel);
       box-shadow: var(--shadow-lifted);
+    }
+
+    aside.agent {
+      width: min(344px, 100%);
     }
 
     .scrim {

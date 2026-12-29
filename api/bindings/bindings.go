@@ -9,6 +9,7 @@ import (
 	"questline/core/event"
 	"questline/core/ideas"
 	"questline/core/ledger"
+	"questline/core/planner"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
@@ -21,6 +22,8 @@ func init() {
 	application.RegisterEvent[[]ideas.Idea](event.Ideas)
 	application.RegisterEvent[event.Painting](event.Paint)
 	application.RegisterEvent[chat.Message](event.Chat)
+	application.RegisterEvent[chat.Message](event.Planning)
+	application.RegisterEvent[planner.Planned](event.Plan)
 }
 
 // All lists what a client can call.
@@ -28,6 +31,7 @@ func All() []application.Service {
 	return []application.Service{
 		application.NewService(&api.Tasks{}),
 		application.NewService(&api.Planner{}),
+		application.NewService(&api.PlanAgent{}),
 		application.NewService(&api.Projects{}),
 		application.NewService(&api.Tags{}),
 		application.NewService(&api.Rewards{}),

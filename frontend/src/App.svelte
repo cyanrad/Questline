@@ -20,6 +20,7 @@
   import Welcome from './shell/Welcome.svelte';
   import SkillTree from './skills/SkillTree.svelte';
   import Board from './tasks/Board.svelte';
+  import { planAgent } from './planner/agent.svelte.js';
   import Planner from './planner/Planner.svelte';
   import TaskDialog from './tasks/TaskDialog.svelte';
   import { run } from './dungeon/run.svelte.js';
@@ -39,7 +40,7 @@
   ];
 
   onMount(() => {
-    const offs = [game.start(), robot.start(), paintForRobot(), connection.start(), attend()];
+    const offs = [game.start(), robot.start(), planAgent.start(), paintForRobot(), connection.start(), attend()];
     return () => offs.forEach((off) => off());
   });
 
@@ -49,6 +50,7 @@
     untrack(() => {
       void game.load();
       void game.attempt(() => robot.refresh());
+      void game.attempt(() => planAgent.refresh());
     });
   });
 

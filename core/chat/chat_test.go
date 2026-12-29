@@ -33,7 +33,9 @@ func (r *robot) Run(ctx context.Context, t agent.Turn, on func(agent.Event)) err
 
 func (r *robot) Tools(_ string, made func([]int64)) []agent.Tool { r.made = made; return nil }
 
-func (r *robot) Decided(context.Context, int64) ([]string, error) { return r.decided, nil }
+func (r *robot) Decided(context.Context, int64, int64) ([]string, error) { return r.decided, nil }
+
+var ideas = Subject{Name: "robot", System: "be a robot", Event: event.Chat, Made: Idea}
 
 type fixture struct {
 	*testing.T
@@ -50,7 +52,7 @@ func setup(t *testing.T) *fixture {
 	}
 	f := &fixture{T: t, folder: filepath.Join(t.TempDir(), "attached"), ended: make(chan Message, 20)}
 	f.robot = &robot{choice: agent.Choice{Provider: agent.Claude, Model: "claude-opus-5-6", Effort: agent.Low}, script: says("Hello")}
-	f.Service, err = New(t.Context(), db, f.robot, f.robot, "be a robot", f.folder, func(name string, data any) {
+	f.Service, err = New(t.Context(), db, f.robot, f.robot, ideas, f.folder, func(name string, data any) {
 		if m := data.(Message); name == event.Chat && m.EndedAt != nil {
 			f.ended <- m
 		}
@@ -73,7 +75,7 @@ func says(words string) func(context.Context, agent.Turn, func(agent.Event)) err
 // say waits for the answer.
 func (f *fixture) say(id int64, text string, images ...string) (State, Message) {
 	f.Helper()
-	state, err := f.Say(f.Context(), id, text, images)
+	state, err := f.Say(f.Context(), id, text, images, "")
 	if err != nil {
 		f.Fatal(err)
 	}
@@ -148,12 +150,12 @@ func TestStopAndTrouble(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	state, err := f.Say(t.Context(), 0, "hi", nil)
+	state, err := f.Say(t.Context(), 0, "hi", nil, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	<-begun
-	if _, err := f.Say(t.Context(), 0, "and you?", nil); !errors.Is(err, ErrBusy) {
+	if _, err := f.Say(t.Context(), 0, "and you?", nil, ""); !errors.Is(err, ErrBusy) {
 		t.Errorf("two at once: %v", err)
 	}
 	if _, err := f.Delete(t.Context(), state.ID); !errors.Is(err, ErrBusy) {
@@ -173,10 +175,10 @@ func TestStopAndTrouble(t *testing.T) {
 	if _, err := f.Open(t.Context(), state.ID); !errors.Is(err, ErrNotFound) {
 		t.Errorf("opened a deleted one: %v", err)
 	}
-	if _, err := f.Say(t.Context(), state.ID, "hello?", nil); !errors.Is(err, ErrNotFound) {
+	if _, err := f.Say(t.Context(), state.ID, "hello?", nil, ""); !errors.Is(err, ErrNotFound) {
 		t.Errorf("went on with a deleted one: %v", err)
 	}
-	if _, err := f.Say(t.Context(), 0, "  ", nil); !errors.Is(err, ErrEmpty) {
+	if _, err := f.Say(t.Context(), 0, "  ", nil, ""); !errors.Is(err, ErrEmpty) {
 		t.Errorf("said nothing: %v", err)
 	}
 }
@@ -188,13 +190,59 @@ func TestRestart(t *testing.T) {
 	if _, err := f.db.Exec(`UPDATE chat_messages SET ended_at = NULL WHERE role = 'robot'`); err != nil {
 		t.Fatal(err)
 	}
-	s, err := New(t.Context(), f.db, f.robot, f.robot, "", f.folder, func(string, any) {})
+	s, err := New(t.Context(), f.db, f.robot, f.robot, ideas, f.folder, func(string, any) {})
 	if err != nil {
 		t.Fatal(err)
 	}
 	again, err := s.Open(t.Context(), state.ID)
 	if err != nil || again.Messages[1].Trouble != interrupted || again.Messages[1].EndedAt == nil {
 		t.Errorf("after a restart: %+v, %v", again, err)
+	}
+}
+
+// Conversations about something else stay out of sight.
+func TestSubjects(t *testing.T) {
+	f := setup(t)
+	state, _ := f.say(0, "a chair")
+	ended := make(chan Message, 1)
+	other, err := New(t.Context(), f.db, f.robot, f.robot, Subject{Name: "planner", System: "plan", Event: event.Planning, Made: Plan}, f.folder, func(name string, data any) {
+		if m := data.(Message); name == event.Planning && m.EndedAt != nil {
+			ended <- m
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(other.Close)
+	f.robot.script = func(context.Context, agent.Turn, func(agent.Event)) error {
+		f.robot.made([]int64{3})
+		return nil
+	}
+	mine, err := other.Say(t.Context(), 0, "my day", nil, "It is noon.")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if m := <-ended; len(m.Parts) != 1 || m.Parts[0].Kind != Plan || m.Parts[0].Idea != 3 {
+		t.Errorf("answered %+v", m)
+	}
+	turn := f.robot.turns[1]
+	if turn.System != "plan" || turn.Prompt != "It is noon.\n\nmy day" || mine.Messages[0].Parts[0].Text != "my day" {
+		t.Errorf("it was told %+v and kept %+v", turn, mine.Messages)
+	}
+	if len(mine.Chats) != 1 || mine.Chats[0].Title != "my day" {
+		t.Errorf("the list is %+v", mine.Chats)
+	}
+	if _, err := other.Open(t.Context(), state.ID); !errors.Is(err, ErrNotFound) {
+		t.Errorf("opened a conversation of the robot: %v", err)
+	}
+	if _, err := other.Say(t.Context(), state.ID, "hello", nil, ""); !errors.Is(err, ErrNotFound) {
+		t.Errorf("went on with a conversation of the robot: %v", err)
+	}
+	if after, err := other.Delete(t.Context(), state.ID); err != nil || len(after.Chats) != 1 {
+		t.Errorf("after deleting: %+v, %v", after, err)
+	}
+	if _, err := f.Open(t.Context(), state.ID); err != nil {
+		t.Errorf("deleted a conversation of the robot: %v", err)
 	}
 }
 
@@ -221,7 +269,7 @@ func TestImages(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, bad := range []string{"../secret.png", `..\secret.png`, "nope.png", "", ".", "C:secret.png"} {
-		if _, err := f.Say(t.Context(), 0, "look", []string{bad}); err == nil {
+		if _, err := f.Say(t.Context(), 0, "look", []string{bad}, ""); err == nil {
 			t.Errorf("attached the file %q", bad)
 		}
 	}
