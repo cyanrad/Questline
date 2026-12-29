@@ -16,6 +16,8 @@ type desk struct {
 	*testing.T
 	*Service
 	agent *Agent
+	// says is what the user tells the agent.
+	says  string
 	news  []Planned
 	made  []int64
 	where Where
@@ -23,7 +25,7 @@ type desk struct {
 
 func setup(t *testing.T) *desk {
 	d := &desk{T: t, Service: open(t), where: Where{Today: "2026-12-29", Now: 605, First: monday, Projects: []int64{1}}}
-	d.agent = NewAgent(d.db, func(name string, data any) {
+	d.agent = NewAgent(d.db, nil, func(name string, data any) {
 		if name != event.Plan {
 			t.Fatal(name)
 		}
@@ -48,7 +50,7 @@ func (d *desk) task(project int64, title string, importance, minutes int) int64 
 // turn is what a message gives the agent to work with.
 func (d *desk) turn() (told string, use func(tool, input string) agent.Result) {
 	d.Helper()
-	told, err := d.agent.Around(d.Context(), d.where)
+	told, err := d.agent.Around(d.Context(), d.where, d.says)
 	if err != nil {
 		d.Fatal(err)
 	}
@@ -144,7 +146,7 @@ func TestAgentIsToldEnough(t *testing.T) {
 		t.Error(got)
 	}
 	d.refuse("read_calendar", `{"from":"2027-01-10","to":"2027-03-20"}`, "31 days")
-	if _, err := d.agent.Around(t.Context(), Where{Today: "2026-12-29", First: monday, Now: 1440}); err == nil {
+	if _, err := d.agent.Around(t.Context(), Where{Today: "2026-12-29", First: monday, Now: 1440}, ""); err == nil {
 		t.Error("took a time that doesn't exist")
 	}
 }

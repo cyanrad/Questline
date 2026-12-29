@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	_ "time/tzdata" // A container rarely knows the time zones of the world.
@@ -29,14 +30,17 @@ type config struct {
 	data   string
 	team   string
 	aud    string
+	// activity is where the records of what the user did are, if there are any.
+	activity string
 }
 
 func readConfig() (config, error) {
 	c := config{
-		listen: os.Getenv("QUESTLINE_LISTEN"),
-		data:   os.Getenv("QUESTLINE_DATA"),
-		team:   os.Getenv("QUESTLINE_ACCESS_TEAM"),
-		aud:    os.Getenv("QUESTLINE_ACCESS_AUD"),
+		listen:   os.Getenv("QUESTLINE_LISTEN"),
+		data:     os.Getenv("QUESTLINE_DATA"),
+		team:     os.Getenv("QUESTLINE_ACCESS_TEAM"),
+		aud:      os.Getenv("QUESTLINE_ACCESS_AUD"),
+		activity: strings.TrimSpace(os.Getenv("QUESTLINE_ACTIVITY_URL")),
 	}
 	if c.listen == "" {
 		c.listen = ":8080"
@@ -85,7 +89,7 @@ func run(log *slog.Logger) error {
 		return err
 	}
 	events := api.NewEvents()
-	game, err := core.Open(ctx, core.Options{Folder: c.data, Emit: events.Emit(), Command: platform.Command})
+	game, err := core.Open(ctx, core.Options{Folder: c.data, Emit: events.Emit(), Command: platform.Command, Activity: c.activity})
 	if err != nil {
 		listener.Close()
 		return err
@@ -93,7 +97,7 @@ func run(log *slog.Logger) error {
 	defer game.Close()
 	handler := api.New(game, events, access, log)
 	server := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
-	log.Info("questline is ready", "version", version, "listen", listener.Addr().String(), "data", c.data, "cloudflare", c.team != "", "zone", time.Local.String())
+	log.Info("questline is ready", "version", version, "listen", listener.Addr().String(), "data", c.data, "cloudflare", c.team != "", "activity", c.activity != "", "zone", time.Local.String())
 
 	ended := make(chan error, 1)
 	go func() { ended <- server.Serve(listener) }()

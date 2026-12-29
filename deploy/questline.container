@@ -29,6 +29,11 @@ Timezone=local
 #Environment=QUESTLINE_ACCESS_TEAM=your-team
 #Environment=QUESTLINE_ACCESS_AUD=0123456789abcdef
 
+# For an agent that knows what you really did: the address of data-central, which has to work without a login.
+# If a web server on this computer passes it on, the second line makes its name lead here.
+#Environment=QUESTLINE_ACTIVITY_URL=https://your-server.example/dashboard/mcp
+#AddHost=your-server.example:host-gateway
+
 # It needs no rights, and writes nowhere else.
 DropCapability=all
 NoNewPrivileges=true

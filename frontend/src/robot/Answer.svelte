@@ -15,6 +15,7 @@
     make_theme: 'Mixing colors', suggest_rewards: 'Thinking of rewards', suggest_mastery: 'Thinking of rewards',
     read_skill: 'Reading up on it',
     read_calendar: 'Reading your calendar', change_calendar: 'Changing your calendar', propose_plan: 'Making a plan', answer_plan: 'Changing your calendar',
+    read_activity: 'Looking at what you did', search_data: 'Searching your data', describe_data: 'Searching your data', query_data: 'Reading your data',
   };
 
   const parts = $derived(message.parts ?? []);

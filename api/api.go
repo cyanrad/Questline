@@ -62,7 +62,7 @@ func (s *PlanAgent) Delete(ctx context.Context, id int64) (chat.State, error) {
 
 // Say sends a message together with what the user has in front of them. The answer arrives with events.
 func (s *PlanAgent) Say(ctx context.Context, id int64, text string, images []string, where planner.Where) (chat.State, error) {
-	around, err := s.core.Plans.Around(ctx, where)
+	around, err := s.core.Plans.Around(ctx, where, text)
 	if err != nil {
 		return chat.State{}, err
 	}

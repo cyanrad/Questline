@@ -22,14 +22,18 @@ type Agent struct {
 	db   *store.Store
 	emit event.Emitter
 	now  func() time.Time
+	// records are empty if the server doesn't know where they are.
+	records Records
 
 	mu sync.Mutex
-	// where is what the user had in front of them with their last message. There is only one answer at a time.
+	// where is what the user had in front of them with their last message, and data tells whether that was about
+	// their records. There is only one answer at a time.
 	where Where
+	data  bool
 }
 
-func NewAgent(db *store.Store, emit event.Emitter) *Agent {
-	return &Agent{db: db, emit: emit, now: time.Now}
+func NewAgent(db *store.Store, records Records, emit event.Emitter) *Agent {
+	return &Agent{db: db, records: records, emit: emit, now: time.Now}
 }
 
 // System tells the model how to behave.
@@ -41,6 +45,8 @@ How sure you are decides what you do:
 - They said exactly what they want (what, when): do it right away with change_calendar. "Put a time box on 12:05", "move lunch to 1", "delete the standup tomorrow". Small gaps don't matter: assume today, 30 minutes, and a plain name such as "Time box".
 - They leave the choice to you ("organize my to-dos for today", "find time for the slides", "reschedule what I missed"): decide everything yourself and show it with propose_plan. Never ask for a list, an order, hours or permission first. They see it in the calendar and approve or discard it there.
 - You can't tell what they mean, for example because two blocks fit: ask one short question and change nothing.
+
+The calendar says what was planned, not what they did. When they want what they really did, such as "fill the empty blocks today" or "what did I do since 10", use read_activity and follow the rules that come with it. "Empty blocks" are the times of that day until now that have nothing in the calendar. Everything else doesn't need it: for "gym at 12" or a plan for later, never look. If you don't have read_activity, tell them that this server isn't connected to their data.
 
 When they answer an open plan with yes, use answer_plan. When they want it different, propose the whole plan again with that change. Put everything that belongs together into one call.
 
@@ -56,18 +62,25 @@ Planning well:
 If the calendar warns you of an overlap that they didn't ask for, move your block. If they gave the time, leave it and mention it.
 Answer in their language, in one or two short sentences without Markdown. The app lists the changes below your answer, so never repeat them. Never say that something is in the calendar when it is only proposed.`
 
-// Around notes where the user is, and tells the agent how the calendar is right now.
-func (a *Agent) Around(ctx context.Context, w Where) (said string, err error) {
+// Around notes where the user is while they say something, and tells the agent how the calendar is right now.
+func (a *Agent) Around(ctx context.Context, w Where, text string) (said string, err error) {
 	if err := w.check(); err != nil {
 		return "", err
 	}
+	data := wantsData(text)
+	if data && a.records == nil {
+		return "", errNoRecords
+	}
 	a.mu.Lock()
-	a.where = w
+	a.where, a.data = w, data
 	a.mu.Unlock()
 	err = a.db.Tx(ctx, func(tx *sql.Tx) error {
 		said, err = around(ctx, tx, w)
 		return err
 	})
+	if data {
+		said += "\n\n" + dataHint
+	}
 	return said, err
 }
 
@@ -120,24 +133,37 @@ func (a *Agent) Tools(conversation string, made func(ids []int64)) []agent.Tool 
 	var chat int64
 	_, _ = fmt.Sscan(conversation, &chat) // It begins with the number of the conversation.
 	a.mu.Lock()
-	w := a.where
+	w, data := a.where, a.data
 	a.mu.Unlock()
 
 	// The model may correct itself before the user even looked. That is still the same plan.
 	var mu sync.Mutex
 	var drafted int64
+	// looked tells whether it has seen what the user did. After /data, it has to before it changes anything.
+	looked := false
+	errLook := errors.New("nothing was changed. They began with " + dataWord + ", so look at their records first")
 	edit := func(propose bool) func(context.Context, json.RawMessage) agent.Result {
 		return func(ctx context.Context, raw json.RawMessage) agent.Result {
 			mu.Lock()
 			defer mu.Unlock()
+			if data && !looked {
+				return agent.Failure(errLook)
+			}
 			edits, err := readEdits(raw)
 			if err != nil {
 				return agent.Failure(err)
 			}
-			p, warnings, err := a.edit(ctx, chat, w, edits, propose, drafted)
+			var titles []string
+			if looked {
+				if titles, err = checkLogged(edits); err != nil {
+					return agent.Failure(fmt.Errorf("nothing was changed. %w", err))
+				}
+			}
+			p, warnings, err := a.edit(ctx, chat, w, edits, propose, drafted, looked)
 			if err != nil {
 				return agent.Failure(fmt.Errorf("nothing was changed. %w", err))
 			}
+			warnings = append(warnings, titles...)
 			said := "Done. It is in the calendar."
 			if propose {
 				drafted = p.ID
@@ -150,7 +176,7 @@ func (a *Agent) Tools(conversation string, made func(ids []int64)) []agent.Tool 
 			return agent.Result{Text: said}
 		}
 	}
-	return []agent.Tool{
+	list := []agent.Tool{
 		{Name: "read_calendar", Description: "Reads the blocks and the free time of up to 31 days.",
 			Schema: object{"type": "object", "additionalProperties": false, "required": []string{"from", "to"}, "properties": object{
 				"from": object{"type": "string", "description": "YYYY-MM-DD"}, "to": object{"type": "string", "description": "YYYY-MM-DD"},
@@ -176,6 +202,14 @@ func (a *Agent) Tools(conversation string, made func(ids []int64)) []agent.Tool 
 				return agent.Result{Text: said}
 			}},
 	}
+	if a.records == nil {
+		return list
+	}
+	return append(list, a.dataTools(w, w.zone(a.now()), data, func() {
+		mu.Lock()
+		looked = true
+		mu.Unlock()
+	})...)
 }
 
 func (a *Agent) read(ctx context.Context, raw json.RawMessage, w Where) (string, error) {

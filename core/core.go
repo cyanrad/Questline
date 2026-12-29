@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"questline/core/activity"
 	"questline/core/agent"
 	"questline/core/chat"
 	"questline/core/chests"
@@ -59,6 +60,8 @@ type Options struct {
 	Emit   event.Emitter
 	// Command makes a program ready to run out of sight.
 	Command agent.Command
+	// Activity is the address of the records of what the user did, if there are any.
+	Activity string
 }
 
 // Open opens the database and builds every service on top of it.
@@ -85,7 +88,11 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		return nil, err
 	}
 	quick := agent.Quick{Agent: model}
-	plans := planner.NewAgent(db, o.Emit)
+	var records planner.Records
+	if o.Activity != "" {
+		records = activity.Open(o.Activity)
+	}
+	plans := planner.NewAgent(db, records, o.Emit)
 	planChat, err := chat.New(ctx, db, quick, plans, chat.Subject{Name: "planner", System: planner.System, Event: event.Planning, Made: chat.Plan}, attachments, o.Emit)
 	if err != nil {
 		db.Close()

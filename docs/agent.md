@@ -57,3 +57,19 @@ Everything it makes is an idea until the user approves it.
 - Approved things live in the `creations` table, so they are part of every backup.
   Their keys start with `my-` and never collide with built-in ones.
 - The app paints a drawing once and keeps the picture in the webview's cache.
+
+## What the user really did
+
+The agent in the time blocks can fill the calendar with what happened, not only with plans.
+
+- The records are in data-central, a server of its own that speaks the Model Context Protocol.
+  `QUESTLINE_ACTIVITY_URL` is its address, and without one the agent has no tools for it.
+  Questline can't log in anywhere, so the address must work without Cloudflare Access.
+- The model never talks to data-central itself.
+  It gets a few tools that only read, next to those for the calendar.
+- `read_activity` is always there.
+  `core/activity/` turns a day into steps of five minutes, and `core/planner/activity.go` adds which times are empty and the rules for filling them.
+- `search_data`, `describe_data` and `query_data` are only there when a message starts with `/data`.
+  Then nothing in the calendar can change before one of the tools has worked.
+- Once it has looked, a block with a note is refused, and a long title is sent back once to be made shorter.
+- Blocks from records only belong to a task when the user says so, because time on a task pays coins.

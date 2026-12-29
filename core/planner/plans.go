@@ -192,8 +192,9 @@ func (a *Agent) Decided(ctx context.Context, chat, since int64) ([]string, error
 
 // edit works out what some edits do. It makes them, or keeps them as a plan for the user to approve, which takes
 // the place of the one that was open before. If that is the plan with the number given, it only gets new content.
-// It also returns what the agent should know about the result.
-func (a *Agent) edit(ctx context.Context, chat int64, w Where, edits []Edit, propose bool, drafted int64) (Plan, []string, error) {
+// It also returns what the agent should know about the result. Whether something is over already is only worth
+// knowing if it isn't about the past anyway.
+func (a *Agent) edit(ctx context.Context, chat int64, w Where, edits []Edit, propose bool, drafted int64, past bool) (Plan, []string, error) {
 	var warnings []string
 	var news []Planned
 	now := Planned{Plan: Plan{ChatID: chat, Status: Done}, Undo: []Change{}}
@@ -227,7 +228,7 @@ func (a *Agent) edit(ctx context.Context, chat int64, w Where, edits []Edit, pro
 			}
 			now.Plan.Lines = append(now.Plan.Lines, line)
 		}
-		if warnings, err = clashes(ctx, tx, w, now.Plan.Lines, touched, names); err != nil {
+		if warnings, err = clashes(ctx, tx, w, now.Plan.Lines, touched, names, past); err != nil {
 			return err
 		}
 		// Going back and forth once leaves only plain changes, with ids and all. Made later on, they do the same.
@@ -290,7 +291,7 @@ func (a *Agent) keep(ctx context.Context, tx *sql.Tx, p *Plan) error {
 
 // clashes tells which of the blocks that were just put somewhere overlap others, or are over already. Of a repeat
 // it only looks at the first days.
-func clashes(ctx context.Context, tx *sql.Tx, w Where, lines []Line, touched map[string]bool, names map[int64]string) ([]string, error) {
+func clashes(ctx context.Context, tx *sql.Tx, w Where, lines []Line, touched map[string]bool, names map[int64]string, past bool) ([]string, error) {
 	var days []string
 	for _, l := range lines {
 		if l.Do != "remove" {
@@ -315,7 +316,7 @@ func clashes(ctx context.Context, tx *sql.Tx, w Where, lines []Line, touched map
 		}
 		for i, b := range v.Blocks {
 			mine := touched[b.ID] || touched[b.Series]
-			if mine && (b.Day < w.Today || b.Day == w.Today && b.Start+b.Minutes <= w.Now) && !b.Checked && b.Series == "" {
+			if mine && !past && (b.Day < w.Today || b.Day == w.Today && b.Start+b.Minutes <= w.Now) && !b.Checked && b.Series == "" {
 				list = append(list, fmt.Sprintf("%q on %s at %s is already over", b.name(names), saidDay(b.Day), span(b.Start, b.Minutes)))
 			}
 			for _, o := range v.Blocks[i+1:] {
