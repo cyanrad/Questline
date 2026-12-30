@@ -31,6 +31,9 @@ func TestCandidates(t *testing.T) {
 	}
 }
 
+// nobody is logged in.
+func nobody(string) string { return "" }
+
 // tools answers at /data/mcp like a warehouse that has some tools.
 func tools(names ...string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -52,7 +55,7 @@ func TestFind(t *testing.T) {
 	defer good.Close()
 	bare := strings.TrimPrefix(good.URL, "http://")
 	for _, typed := range []string{bare + "/data", good.URL + "/data/", good.URL + "/data/mcp"} {
-		if got, err := Find(t.Context(), typed); err != nil || got != good.URL+"/data/mcp" {
+		if got, err := Find(t.Context(), typed, nobody); err != nil || got != good.URL+"/data/mcp" {
 			t.Errorf("%q gave %q, %v", typed, got, err)
 		}
 	}
@@ -63,19 +66,20 @@ func TestFind(t *testing.T) {
 		"other tools": {tools("search", "query"), errOther},
 		"a page":      {func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte("<html>")) }, errOther},
 		"nothing":     {http.NotFound, errOther},
-		"a login":     {func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusFound) }, errLogin},
+		"another way": {func(w http.ResponseWriter, r *http.Request) { http.Redirect(w, r, "/login", http.StatusFound) }, errOther},
+		"a login":     {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusUnauthorized) }, errLogin},
 		"trouble":     {func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusBadGateway) }, errDown},
 	} {
 		server := httptest.NewServer(c.answer)
-		if got, err := Find(t.Context(), server.URL+"/data"); !errors.Is(err, c.want) || got != "" {
+		if got, err := Find(t.Context(), server.URL+"/data", nobody); !errors.Is(err, c.want) || got != "" {
 			t.Errorf("%s gave %q, %v", name, got, err)
 		}
 		server.Close()
 	}
-	if _, err := Find(t.Context(), good.URL+"0/data"); err == nil {
+	if _, err := Find(t.Context(), good.URL+"0/data", nobody); err == nil {
 		t.Error("nobody is there")
 	}
-	if _, err := Find(t.Context(), " "); !errors.Is(err, errAddress) {
+	if _, err := Find(t.Context(), " ", nobody); !errors.Is(err, errAddress) {
 		t.Error(err)
 	}
 }

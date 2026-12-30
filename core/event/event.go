@@ -12,6 +12,7 @@ const (
 	Chat     = "chat"     // The robot said more.
 	Planning = "planning" // The planner's agent said more.
 	Plan     = "plan"     // The planner's agent made a plan, or one was decided on.
+	Data     = "data"     // The connection to the records of the user changed.
 )
 
 // Emitter delivers an event. Implementations must not block.

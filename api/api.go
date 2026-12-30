@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 
 	"questline/core"
+	"questline/core/activity"
 	"questline/core/agent"
 	"questline/core/chat"
 	"questline/core/chests"
@@ -96,13 +97,13 @@ func (s *PlanAgent) Discard(ctx context.Context, id int64) error {
 	return s.core.Plans.Discard(ctx, id)
 }
 
-// Data is where the records of what the user did are, or empty.
-func (s *PlanAgent) Data(ctx context.Context) (string, error) { return s.core.Data(ctx) }
+// Link tells how the server is connected to the records of what the user did.
+func (s *PlanAgent) Link(ctx context.Context) (activity.Link, error) { return s.core.Records.Link(ctx) }
 
-// Connect looks for these records at an address and remembers it. It returns the whole address. An empty one
-// disconnects them.
-func (s *PlanAgent) Connect(ctx context.Context, address string) (string, error) {
-	return s.core.ConnectData(ctx, address)
+// Connect looks for these records at an address and remembers it. If that needs a login, the answer says where, and
+// the rest follows with an event. An empty address disconnects them.
+func (s *PlanAgent) Connect(ctx context.Context, address string) (activity.Link, error) {
+	return s.core.Records.Connect(ctx, address)
 }
 
 func (s *Tasks) List(ctx context.Context) ([]tasks.Task, error) { return s.core.Tasks.List(ctx) }

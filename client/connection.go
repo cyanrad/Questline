@@ -157,6 +157,18 @@ func (n *Connection) Update() error {
 // Retry doesn't wait for the next try.
 func (n *Connection) Retry() { n.client.restart() }
 
+// Browse opens the page of a login that the server needs, for something of the user's that it reads.
+func (n *Connection) Browse(page string) error {
+	u, err := url.Parse(page)
+	if err != nil || !private(u) || u.Path != "/cdn-cgi/access/cli" {
+		return errors.New("this is no page to log in")
+	}
+	if err := n.open(page); err != nil {
+		return fmt.Errorf("open the browser: %w", err)
+	}
+	return nil
+}
+
 const loginTime = 5 * time.Minute
 
 // Login opens the server in the browser, where Cloudflare finds out who the user is, and waits for the page

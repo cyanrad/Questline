@@ -66,7 +66,10 @@ The agent in the time blocks can fill the calendar with what happened, not only 
   The user gives its address in the app, and without one the agent has no tools for it.
   The server is what connects to it, so it checks the address before it remembers it.
   `/mcp` at the end and `https://` at the start may be left out.
-  Questline can't log in anywhere, so the address must work without Cloudflare Access.
+- If Cloudflare Access stands before the address, the app opens the browser and the server waits for the login, the way `cloudflared access login` does it.
+  The server keeps the login with its keys and sends it to that host only.
+  It lasts as long as Cloudflare says, and the next message with `/data` opens the browser again.
+  See `core/activity/login.go` and `core/activity/book.go`.
 - Both servers may run on the same computer.
   Its own address leads nowhere from inside a container, so `core/activity/find.go` then tries `host.containers.internal`.
 - The model never talks to data-central itself.

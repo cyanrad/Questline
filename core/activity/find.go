@@ -51,8 +51,8 @@ func dial(d *net.Dialer, host string) func(context.Context, string, string) (net
 }
 
 // Find turns what the user typed into the address of a warehouse that answers. They may leave out how it begins, and
-// that its tools are at /mcp.
-func Find(ctx context.Context, typed string) (string, error) {
+// that its tools are at /mcp. The token of a host is the login there. If one is needed, the error is a wall.
+func Find(ctx context.Context, typed string, token func(host string) string) (string, error) {
 	list, err := candidates(typed)
 	if err != nil {
 		return "", err
@@ -62,14 +62,21 @@ func Find(ctx context.Context, typed string) (string, error) {
 	troubles := make([]chan error, len(list))
 	for i, address := range list {
 		troubles[i] = make(chan error, 1)
-		go func() { troubles[i] <- Open(address).check(ctx) }()
+		go func() { troubles[i] <- Open(address, token(hostOf(address))).check(ctx) }()
 	}
 	// Of all that went wrong, the user hears what is the most use to them.
 	worst, found := 0, []error{errNobody, errOther, errDown, errLogin}
+	var before *wall
 	for i, address := range list {
 		err := <-troubles[i]
 		if err == nil {
 			return address, nil
+		}
+		if errors.As(err, new(*wall)) {
+			if before == nil {
+				errors.As(err, &before)
+			}
+			continue
 		}
 		rank := slices.IndexFunc(found, func(known error) bool { return errors.Is(err, known) })
 		var silent *url.Error
@@ -77,6 +84,9 @@ func Find(ctx context.Context, typed string) (string, error) {
 			rank = 1
 		}
 		worst = max(worst, rank)
+	}
+	if before != nil {
+		return "", before
 	}
 	return "", found[worst]
 }

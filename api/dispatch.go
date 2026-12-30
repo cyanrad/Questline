@@ -25,7 +25,7 @@ var quiet = map[string]bool{
 	"Planner.View": true, "Planner.Sessions": true,
 	"PlanAgent.Latest": true, "PlanAgent.Open": true, "PlanAgent.Delete": true, "PlanAgent.Say": true, "PlanAgent.Stop": true,
 	"PlanAgent.Choice": true, "PlanAgent.Choose": true, "PlanAgent.Plans": true, "PlanAgent.Preview": true,
-	"PlanAgent.Approve": true, "PlanAgent.Discard": true, "PlanAgent.Data": true, "PlanAgent.Connect": true,
+	"PlanAgent.Approve": true, "PlanAgent.Discard": true, "PlanAgent.Link": true, "PlanAgent.Connect": true,
 	"Rewards.Access": true,
 	"Tasks.List":     true, "Tasks.Preview": true, "Tasks.Gains": true, "Tasks.Worth": true,
 	"Projects.List": true, "Projects.Preview": true,

@@ -25,22 +25,26 @@ const (
 )
 
 var (
-	errLogin = errors.New("it asks for a login, which the server can't do. Use the address it has at home")
+	errLogin = errors.New("it asks for a login that isn't Cloudflare's, and the server knows no other")
 	errDown  = errors.New("it is there, but doesn't work right now")
 )
 
 // Warehouse is where the records are.
 type Warehouse struct {
-	url    string
+	url string
+	// token is the proof of a login at Cloudflare, or empty.
+	token  string
 	client *http.Client
+	// walled is called when Cloudflare asks for a login.
+	walled func()
 }
 
 // Open doesn't connect yet, so the warehouse may also start later.
-func Open(url string) *Warehouse {
-	return &Warehouse{url, &http.Client{
+func Open(url, token string) *Warehouse {
+	return &Warehouse{url: url, token: token, walled: func() {}, client: &http.Client{
 		Timeout:   patience,
 		Transport: line,
-		// Whoever sends us elsewhere wants somebody to log in, and nobody here can.
+		// A redirect is never followed blindly, because the login goes along with every request.
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 }
@@ -53,19 +57,24 @@ func (w *Warehouse) ask(ctx context.Context, method string, params, into any) er
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
-	if err != nil {
-		return fmt.Errorf("ask for their records: %w", err)
+	res, err := w.send(ctx, body, w.token)
+	if err == nil && w.token != "" && (res.StatusCode == http.StatusUnauthorized || res.StatusCode == http.StatusForbidden) {
+		// Without the login that it doesn't want any more, Cloudflare says where to get a new one.
+		res.Body.Close()
+		res, err = w.send(ctx, body, "")
 	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "application/json")
-	res, err := w.client.Do(req)
 	if err != nil {
-		return fmt.Errorf("their records can't be reached: %w", err)
+		return err
 	}
 	defer res.Body.Close()
 	switch {
-	case res.StatusCode >= 300 && res.StatusCode < 400, res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:
+	case res.StatusCode >= 300 && res.StatusCode < 400:
+		if before := wallBefore(res); before != nil {
+			w.walled()
+			return before
+		}
+		return errors.New("their records aren't there: it leads somewhere else")
+	case res.StatusCode == http.StatusUnauthorized, res.StatusCode == http.StatusForbidden:
 		return errLogin
 	case res.StatusCode >= 500:
 		return fmt.Errorf("%w: %s", errDown, res.Status)
@@ -88,6 +97,23 @@ func (w *Warehouse) ask(ctx context.Context, method string, params, into any) er
 		return fmt.Errorf("read their records: %w", err)
 	}
 	return nil
+}
+
+func (w *Warehouse) send(ctx context.Context, body []byte, token string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, w.url, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("ask for their records: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	if token != "" && private(req.URL) {
+		req.Header.Set("Cf-Access-Token", token)
+	}
+	res, err := w.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("their records can't be reached: %w", err)
+	}
+	return res, nil
 }
 
 // call uses a tool of the warehouse.

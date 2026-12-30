@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import { messageOf } from '../game.svelte.js';
   import { touch } from '../lib/phone.js';
   import IconButton from '../ui/IconButton.svelte';
-  import { planAgent } from './agent.svelte.js';
+  import { LinkStatus, planAgent } from './agent.svelte.js';
 
-  // Where the records of what the user did are. The server tries the address and remembers it for every device.
+  // Where the records of what the user did are. The server tries the address, logs in to it with the user's browser,
+  // and remembers it for every device.
   let { connected }: { connected: () => void } = $props();
 
   let address = $state('');
@@ -13,24 +15,27 @@
   let root = $state<HTMLElement>();
 
   const open = $derived(planAgent.connecting);
-  const changed = $derived(address.trim() !== planAgent.data);
+  const link = $derived(planAgent.link);
+  const waiting = $derived(link?.status === LinkStatus.Waiting);
+  const ended = $derived(link?.status === LinkStatus.Login);
+  /** Whether there is anything to do with the address as it is. */
+  const ready = $derived(!busy && (waiting || ended || address.trim() !== link?.address));
 
   $effect(() => {
-    if (open) [address, error] = [planAgent.data ?? '', ''];
+    if (open) untrack(() => ([address, error] = [link?.address ?? '', '']));
   });
 
-  async function save(e: SubmitEvent): Promise<void> {
-    e.preventDefault();
-    if (busy || !changed) return;
+  async function save(e?: SubmitEvent): Promise<void> {
+    e?.preventDefault();
+    if (!ready) return;
     [busy, error] = [true, ''];
     try {
-      await planAgent.connect(address.trim());
+      await planAgent.connect(address.trim()).finally(() => (busy = false));
+      await planAgent.connected();
       planAgent.connecting = false;
       connected();
     } catch (e) {
       error = messageOf(e);
-    } finally {
-      busy = false;
     }
   }
 
@@ -42,7 +47,7 @@
 <svelte:window onpointerdown={(e) => open && !root?.contains(e.target as Node) && (planAgent.connecting = false)} />
 
 <!-- An older server doesn't know about this. -->
-{#if planAgent.data !== null}
+{#if link}
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div
     bind:this={root}
@@ -53,18 +58,26 @@
       planAgent.connecting = false;
     }}
   >
-    <IconButton icon="link" label={planAgent.data ? 'Your data is connected' : 'Connect your data'} lit={open || !!planAgent.data} aria-expanded={open} onclick={() => (planAgent.connecting = !open)} />
+    <IconButton icon="link" label={ended ? 'Log in to your data again' : link.status === LinkStatus.Ready ? 'Your data is connected' : 'Connect your data'} tone={ended ? 'var(--ember)' : undefined} lit={open || link.status !== LinkStatus.None} aria-expanded={open} onclick={() => (planAgent.connecting = !open)} />
     {#if open}
       <form onsubmit={save}>
         <div class="well">
           <input
             type="text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false"
-            placeholder={planAgent.data ? 'Empty disconnects it' : 'Address of your data'} aria-label="Address of your data"
+            placeholder={link.address ? 'Empty disconnects it' : 'Address of your data'} aria-label="Address of your data"
             bind:value={address} oninput={() => (error = '')} {@attach start}
           />
-          <IconButton icon="check" type="submit" label={address.trim() || !planAgent.data ? 'Connect (Enter)' : 'Disconnect (Enter)'} lit={changed && !busy} disabled={busy || !changed} />
+          <IconButton icon="check" type="submit" label={address.trim() || !link.address ? 'Connect (Enter)' : 'Disconnect (Enter)'} lit={ready} disabled={!ready} />
         </div>
-        {#if error}<p class="error" role="alert">{error}</p>{:else if busy}<p>Looking for it</p>{/if}
+        {#if error}
+          <p class="error" role="alert">{error}</p>
+        {:else if busy}
+          <p>Looking for it</p>
+        {:else if waiting}
+          <p>Waiting for your browser <button type="button" onclick={() => void save()}>Open it again</button></p>
+        {:else if ended}
+          <p>The login ran out <button type="button" onclick={() => void save()}>Log in</button></p>
+        {/if}
       </form>
     {/if}
   </div>
@@ -115,6 +128,16 @@
     color: var(--text-soft);
     font-size: 13px;
     line-height: 1.4;
+  }
+
+  p button {
+    margin-left: 6px;
+    color: var(--ember);
+    font-weight: 500;
+  }
+
+  p button:hover {
+    text-decoration: underline;
   }
 
   .error {

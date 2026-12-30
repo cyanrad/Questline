@@ -5,6 +5,7 @@ package bindings
 import (
 	"questline/api"
 	"questline/client"
+	"questline/core/activity"
 	"questline/core/chat"
 	"questline/core/event"
 	"questline/core/ideas"
@@ -24,6 +25,7 @@ func init() {
 	application.RegisterEvent[chat.Message](event.Chat)
 	application.RegisterEvent[chat.Message](event.Planning)
 	application.RegisterEvent[planner.Planned](event.Plan)
+	application.RegisterEvent[activity.Link](event.Data)
 }
 
 // All lists what a client can call.

@@ -48,6 +48,8 @@ type Core struct {
 	Ideas    *ideas.Service
 	Chat     *chat.Service
 	Agent    *agent.Agent
+	// Records are what the user did, wherever that is kept.
+	Records  *activity.Book
 	Settings *settings.Service
 
 	db *store.Store
@@ -77,7 +79,8 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		db.Close()
 		return nil, err
 	}
-	model := agent.New(db, &agent.FileVault{Path: filepath.Join(o.Folder, "keys.json")}, filepath.Join(o.Folder, "agent"), o.Command)
+	vault := &agent.FileVault{Path: filepath.Join(o.Folder, "keys.json")}
+	model := agent.New(db, vault, filepath.Join(o.Folder, "agent"), o.Command)
 	maker := ideas.New(db, house, o.Emit)
 	attachments := filepath.Join(o.Folder, "attachments")
 	talk, err := chat.New(ctx, db, model, maker, chat.Subject{Name: "robot", System: ideas.System, Event: event.Chat, Made: chat.Idea}, attachments, o.Emit)
@@ -86,12 +89,13 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		return nil, err
 	}
 	quick := agent.Quick{Agent: model}
+	records := activity.NewBook(db, vault, o.Emit)
 	plans := planner.NewAgent(db, func(ctx context.Context) (planner.Records, error) {
-		address, err := settings.Data(ctx, db)
-		if err != nil || address == "" {
+		w, err := records.Warehouse(ctx)
+		if err != nil || w == nil {
 			return nil, err
 		}
-		return activity.Open(address), nil
+		return w, nil
 	}, o.Emit)
 	planChat, err := chat.New(ctx, db, quick, plans, chat.Subject{Name: "planner", System: planner.System, Event: event.Planning, Made: chat.Plan}, attachments, o.Emit)
 	if err != nil {
@@ -113,22 +117,10 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		Ideas:     maker,
 		Chat:      talk,
 		Agent:     model,
+		Records:   records,
 		Settings:  settings.New(db),
 		db:        db,
 	}, nil
-}
-
-// Data is the address of the records of what the user did, or empty.
-func (c *Core) Data(ctx context.Context) (string, error) { return settings.Data(ctx, c.db) }
-
-// ConnectData remembers where these records are, if they can be read there. Without an address it forgets them.
-func (c *Core) ConnectData(ctx context.Context, typed string) (address string, err error) {
-	if strings.TrimSpace(typed) != "" {
-		if address, err = activity.Find(ctx, typed); err != nil {
-			return "", err
-		}
-	}
-	return address, settings.SaveData(ctx, c.db, address)
 }
 
 func (c *Core) Balances(ctx context.Context) (ledger.Balances, error) {
@@ -182,5 +174,6 @@ func (c *Core) Art(ctx context.Context, name string) (picture []byte, mime strin
 func (c *Core) Close() error {
 	c.Chat.Close()
 	c.PlanChat.Close()
+	c.Records.Close()
 	return c.db.Close()
 }

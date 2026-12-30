@@ -486,3 +486,21 @@ func TestTheAppIsThin(t *testing.T) {
 		}
 	}
 }
+
+func TestBrowse(t *testing.T) {
+	var opened []string
+	c := NewConnection(setup(t, "").Client, func(url string) error { opened = append(opened, url); return nil })
+	for page, fine := range map[string]bool{
+		"https://data.example/cdn-cgi/access/cli?token=a": true,
+		"http://data.example/cdn-cgi/access/cli?token=a":  false,
+		"https://data.example/elsewhere":                  false,
+		"file:///cdn-cgi/access/cli":                      false,
+	} {
+		if err := c.Browse(page); (err == nil) != fine {
+			t.Errorf("%s gave %v", page, err)
+		}
+	}
+	if len(opened) != 1 {
+		t.Errorf("it opened %v", opened)
+	}
+}

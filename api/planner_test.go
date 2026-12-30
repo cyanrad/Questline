@@ -117,7 +117,7 @@ func TestConnectingData(t *testing.T) {
 	defer data.Close()
 	where := func(want string) {
 		t.Helper()
-		if status, body := f.call(`{"method":"PlanAgent.Data","args":[]}`); status != 200 || !strings.Contains(body, `"`+want+`"`) {
+		if status, body := f.call(`{"method":"PlanAgent.Link","args":[]}`); status != 200 || !strings.Contains(body, `"address":"`+want+`"`) {
 			t.Error(status, body)
 		}
 	}

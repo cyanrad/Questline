@@ -36,6 +36,8 @@ class Connection {
   login = (): Promise<void> => App.Login();
   logout = (): Promise<void> => App.Logout();
   retry = (): Promise<void> => App.Retry();
+  /** Opens the page of a login that the server waits for. */
+  browse = (page: string): Promise<void> => App.Browse(page);
   /** Becomes the newer version that is ready. A phone asks its user first. */
   update = async (): Promise<void> => {
     if (this.updating) return;

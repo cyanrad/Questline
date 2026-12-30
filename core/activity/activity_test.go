@@ -47,7 +47,7 @@ func warehouse(t *testing.T, tables map[string]string) (*Warehouse, func() []str
 		json.NewEncoder(w).Encode(object{"result": object{"content": []object{{"type": "text", "text": said}}}})
 	}))
 	t.Cleanup(server.Close)
-	return Open(server.URL), func() []string { return asked }
+	return Open(server.URL, ""), func() []string { return asked }
 }
 
 func rows(list ...string) string {
@@ -116,7 +116,8 @@ func TestTrouble(t *testing.T) {
 		status     int
 		body, want string
 	}{
-		"login":   {302, "", "asks for a login"},
+		"login":   {403, "", "asks for a login"},
+		"moved":   {302, "", "leads somewhere else"},
 		"down":    {502, "", "502"},
 		"page":    {200, "<html>", "read their records"},
 		"refused": {200, `{"error":{"message":"Invalid request"}}`, "Invalid request"},
@@ -129,7 +130,7 @@ func TestTrouble(t *testing.T) {
 			w.WriteHeader(c.status)
 			fmt.Fprint(w, c.body)
 		}))
-		if _, err := Open(server.URL).Query(t.Context(), "SELECT 1"); err == nil || !strings.Contains(err.Error(), c.want) {
+		if _, err := Open(server.URL, "").Query(t.Context(), "SELECT 1"); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 		server.Close()
