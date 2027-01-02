@@ -16,7 +16,6 @@ import (
 type fixture struct {
 	*testing.T
 	*Service
-	rewards *rewards.Service
 }
 
 func setup(t *testing.T) *fixture {
@@ -32,7 +31,7 @@ func setup(t *testing.T) *fixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &fixture{t, New(db, house, emit), rewards.New(db, emit)}
+	return &fixture{t, New(db, house, emit)}
 }
 
 func (f *fixture) give(pearls int64) {
@@ -53,13 +52,14 @@ func (f *fixture) pearls() int64 {
 	return b.Pearls
 }
 
-func (f *fixture) sell(title string, currency rewards.Currency, price int64) rewards.Reward {
+// sell puts something on the market, and returns its number.
+func (f *fixture) sell(title string, currency rewards.Currency, price int64) int64 {
 	f.Helper()
-	r, err := f.rewards.Create(f.Context(), rewards.Input{Title: title, Currency: currency, Price: price}, true)
-	if err != nil {
+	var id int64
+	if err := f.db.QueryRow(`INSERT INTO rewards (title, icon, type, currency, price, created_at, changed_at) VALUES (?, '', 'item', ?, ?, 0, 0) RETURNING id`, title, currency, price).Scan(&id); err != nil {
 		f.Fatal(err)
 	}
-	return r
+	return id
 }
 
 func TestDraw(t *testing.T) {
@@ -123,7 +123,7 @@ func TestOpen(t *testing.T) {
 			t.Fatalf("paid %d", paid)
 		}
 		if prize.Kind == "reward" {
-			if prize.Purchase == nil || *prize.Purchase.RewardID != sold.ID || prize.Purchase.Price != 0 || prize.Purchase.Origin != rewards.FromChest {
+			if prize.Purchase == nil || *prize.Purchase.RewardID != sold || prize.Purchase.Price != 0 || prize.Purchase.Origin != rewards.FromChest {
 				t.Fatalf("won %+v", prize.Purchase)
 			}
 		} else if seen[prize.Kind+prize.Item] {

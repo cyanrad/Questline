@@ -8,6 +8,7 @@ import android.graphics.Insets;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.Uri;
+import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
@@ -41,6 +42,7 @@ public final class MainActivity extends Activity {
     /** Where the page believes it comes from. Nothing is ever sent there. */
     private static final String HOST = "wails.localhost";
     private static final int CHOOSE = 1;
+    private static final int GUARD = 2;
 
     private WailsBridge bridge;
     private FrameLayout frame;
@@ -72,6 +74,7 @@ public final class MainActivity extends Activity {
         }
         takeLogin(getIntent());
         open();
+        NetworkService.resume(this);
     }
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"}) // The page is part of the app, and stays the only one.
@@ -217,6 +220,7 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == GUARD && result == RESULT_OK) NetworkService.begin(this);
         if (request != CHOOSE || choosing == null) return;
         choosing.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(result, data));
         choosing = null;
@@ -260,6 +264,21 @@ public final class MainActivity extends Activity {
         @JavascriptInterface
         public boolean restricting() {
             return RestrictorService.enabled;
+        }
+
+        /** Android asks the user once whether they want this. */
+        @JavascriptInterface
+        public void guardNetwork() {
+            runOnUiThread(() -> {
+                Intent question = VpnService.prepare(MainActivity.this);
+                if (question == null) NetworkService.begin(MainActivity.this);
+                else startActivityForResult(question, GUARD);
+            });
+        }
+
+        @JavascriptInterface
+        public boolean guardingNetwork() {
+            return NetworkService.enabled;
         }
 
         /** Installs the newer version that was downloaded. */

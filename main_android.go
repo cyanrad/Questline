@@ -3,9 +3,12 @@ package main
 
 import (
 	"context"
+	"net/http"
+	"path/filepath"
 	"strings"
 
 	"questline/client"
+	"questline/restrictors/device"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -30,11 +33,17 @@ func main() {
 
 	updates := client.NewUpdates(server, folder, "questline.apk", nil) // Installer.java takes it from there.
 
+	// It also runs when nobody opened the app, for the services that watch the screen and the network.
+	meter := device.NewMeter(filepath.Join(folder, "restrictors.json"), server.Meter)
+	go meter.Run(context.Background())
+
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
-		Assets:      application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: client.NewGuard(server, folder).Middleware},
-		Services:    []application.Service{application.NewService(connection)},
+		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: func(next http.Handler) http.Handler {
+			return device.NewPhone(meter).Middleware(server.Middleware(next))
+		}},
+		Services: []application.Service{application.NewService(connection)},
 	})
 	if broken != nil {
 		app.Logger.Error("start with new settings", "error", broken)

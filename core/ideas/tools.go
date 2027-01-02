@@ -58,15 +58,6 @@ func (s *Service) Tools(conversation string, made func(ids []int64)) []agent.Too
 			"ribbon": note(text, "Its main color"), "stripe": note(text, "Its second color"), "emblem": note(text, "The d attribute of one path on a square of 512"), "replaces": replaces,
 		}, s.makeMedal),
 		tool(s, made, conversation, "theme", "make_theme", "Makes a new look for the whole app and shows it to the user as an idea, which they can try on.", themeShape(), s.makeTheme),
-		tool(s, made, conversation, "restrictor", "suggest_restrictor", "Propose a restrictor for apps and websites on all devices.", object{
-			"name": text, "sites": object{"type": "array", "items": text}, "windows": object{"type": "array", "items": text}, "android": object{"type": "array", "items": text},
-			"rewardId": note(integer, "Existing time reward ID or 0 to attach later"), "replaces": replaces,
-		}, s.suggestRestrictor),
-		tool(s, made, conversation, "rewards", "suggest_rewards", "Suggests rewards for the market, as ideas for the user.", object{
-			"currency": oneOf([]rewards.Currency{rewards.Coin, rewards.Gem}),
-			"ideas":    object{"type": "array", "minItems": 1, "maxItems": 5, "items": shape(object{"title": text, "icon": oneOf(rewards.Icons), "minutes": integer, "price": integer})},
-			"replaces": replaces,
-		}, s.suggestRewards),
 	}
 	if config.MasteryOn {
 		list = append(list, tool(s, made, conversation, "", "suggest_mastery", masteryHelp, object{
@@ -506,94 +497,6 @@ func (s *Service) makeTheme(_ context.Context, in themeInput) ([]draft, int64, e
 		d.art = map[string]string{mainPart: tile}
 	}
 	return []draft{d}, in.Replaces, nil
-}
-
-type restrictorInput struct {
-	rewards.RestrictorInput
-	Replaces int64 `json:"replaces"`
-}
-
-func (s *Service) suggestRestrictor(ctx context.Context, in restrictorInput) ([]draft, int64, error) {
-	if err := in.Check(); err != nil {
-		return nil, 0, err
-	}
-	if in.RewardID != 0 {
-		market, err := rewards.Market(ctx, s.db)
-		if err != nil {
-			return nil, 0, err
-		}
-		if !slices.ContainsFunc(market, func(r rewards.Reward) bool { return r.ID == in.RewardID && r.Minutes != nil }) {
-			return nil, 0, errors.New("choose a time reward from look_around or 0")
-		}
-	}
-	return []draft{{kind: Restrictor, content: in.RestrictorInput}}, in.Replaces, nil
-}
-
-type rewardsInput struct {
-	Currency rewards.Currency `json:"currency"`
-	Ideas    []struct {
-		Title   string `json:"title"`
-		Icon    string `json:"icon"`
-		Minutes int    `json:"minutes"`
-		Price   int64  `json:"price"`
-	} `json:"ideas"`
-	Replaces int64 `json:"replaces"`
-}
-
-func (s *Service) suggestRewards(ctx context.Context, in rewardsInput) ([]draft, int64, error) {
-	var drafts []draft
-	var taken []string
-	for _, i := range in.Ideas {
-		r := rewards.Input{Title: strings.TrimSpace(i.Title), Icon: i.Icon, Currency: in.Currency, Price: i.Price}
-		if i.Minutes != 0 {
-			r.Minutes = &i.Minutes
-		}
-		if err := s.checkReward(ctx, r, taken); err != nil {
-			return nil, 0, fmt.Errorf("%q: %w", r.Title, err)
-		}
-		taken = append(taken, r.Title)
-		drafts = append(drafts, draft{kind: Reward, content: r})
-	}
-	if len(drafts) == 0 {
-		return nil, 0, errors.New("there are no ideas in it")
-	}
-	return drafts, in.Replaces, nil
-}
-
-// checkReward holds a suggestion to the limits of the economy, and against everything that is there already.
-func (s *Service) checkReward(ctx context.Context, in rewards.Input, taken []string) error {
-	if err := in.Check(); err != nil {
-		return err
-	}
-	low, high := int64(config.MinItemCoins), int64(config.MaxItemCoins)
-	switch {
-	case !slices.Contains(rewards.Icons, in.Icon):
-		return fmt.Errorf("there is no icon %q", in.Icon)
-	case in.Currency == rewards.Gem && in.Minutes != nil:
-		return errors.New("gems don't buy time")
-	case in.Minutes != nil && *in.Minutes > config.MaxRewardMinutes:
-		return fmt.Errorf("it can't be longer than %d minutes", config.MaxRewardMinutes)
-	case in.Currency == rewards.Gem:
-		low, high = config.MinGems, config.MaxGems
-	case in.Minutes != nil:
-		low, high = int64(*in.Minutes)*config.MinCoinsPerMinute, int64(*in.Minutes)*config.MaxCoinsPerMinute
-	}
-	if in.Price < low || in.Price > high {
-		return fmt.Errorf("the price has to be from %d to %d", low, high)
-	}
-	market, err := rewards.Market(ctx, s.db)
-	if err != nil {
-		return err
-	}
-	for _, r := range market {
-		taken = append(taken, r.Title)
-	}
-	for _, t := range taken {
-		if rewards.Alike(in.Title, t) {
-			return fmt.Errorf("it is too much like %q", t)
-		}
-	}
-	return nil
 }
 
 type masteryInput struct {

@@ -1,6 +1,6 @@
 # The robot
 
-It lives on a page of its own, and makes things for the house on request: furniture, rooms, medals, themes and rewards.
+It lives on a page of its own, and makes things for the house on request: furniture, rooms, medals and themes.
 Everything it makes is an idea until the user approves it.
 
 ## How it works
@@ -37,7 +37,6 @@ Everything it makes is an idea until the user approves it.
 | Medals | Name, story, tier, form, metal, colors, emblem, what has to be done for it | The same |
 | Rooms | Name, materials, colors, window, what is drawn on walls, floor and ceiling | The price, which goes up with every room |
 | Themes | Name, tier, colors, fonts, roundness, a pattern | What a tier costs, and that everything can be read |
-| Rewards | Name, picture, length, price | The limits of the price, and that nothing exists twice |
 
 - The limits are in `core/config/config.go`.
 - A tool that refuses says why, and the robot tries again.

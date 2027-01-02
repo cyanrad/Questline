@@ -23,7 +23,7 @@
       <i class={['star', { on: !left }]}></i>
     </span>
   {:else}
-    <p>There is nothing left to find. Make a coin reward first.</p>
+    <p>There is nothing left to find.</p>
   {/if}
 </div>
 

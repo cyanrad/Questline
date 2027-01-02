@@ -241,3 +241,36 @@ func TestLeavingTheDungeonRefundsClasses(t *testing.T) {
 		}
 	}
 }
+
+// Whoever had restrictors keeps the time they bought, and nothing else of them.
+func TestFixedRewardsKeepBoughtTime(t *testing.T) {
+	ctx, path := t.Context(), filepath.Join(t.TempDir(), "q.db")
+	s := openOld(t, path, 22)
+	_, err := s.Exec(`
+		INSERT INTO rewards (id, title, icon, type, target, minutes, currency, price, created_at, changed_at)
+			VALUES (2, 'Youtube', 'tv', 'time', 'Youtube', 30, 'coin', 50, 0, unixepoch() * 1000);
+		INSERT INTO restrictors (name, targets, reward_id, changed_at) VALUES ('YouTube', '{"sites":["youtube.com"]}', 2, unixepoch() * 1000), ('Spare', '{}', NULL, 0);
+		INSERT INTO purchases (origin, reward_id, title, icon, type, target, minutes, currency, price, bought_at) VALUES ('market', 2, 'Youtube', 'tv', 'time', 'Youtube', 30, 'coin', 50, 0);
+		UPDATE access_time SET remaining = remaining - 60000, paid_until = unixepoch() * 1000 - 5000;
+		INSERT INTO ideas (kind, source, content, created_at) VALUES ('restrictor', 'robot', '{}', 0), ('reward', 'robot', '{}', 0), ('medal', 'robot', '{}', 0);`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Close()
+
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	var restrictors, left int
+	var ideas string
+	err = s.QueryRow(`SELECT (SELECT count(*) FROM sqlite_master WHERE name LIKE '%restrictor%'), (SELECT remaining FROM access_time WHERE reward_id = 2),
+		(SELECT group_concat(kind) FROM ideas)`).Scan(&restrictors, &left, &ideas)
+	if err != nil || restrictors != 0 || left != 29*60_000 || ideas != "medal" {
+		t.Errorf("%d leftovers, %d ms left, ideas %s (%v)", restrictors, left, ideas, err)
+	}
+	// Nothing is locked any more, because only the program changes it.
+	if _, err := s.Exec(`UPDATE rewards SET price = 60, key = 'youtube'`); err != nil {
+		t.Error(err)
+	}
+}

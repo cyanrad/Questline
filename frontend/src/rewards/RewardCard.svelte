@@ -3,10 +3,8 @@
   import { formatDuration } from '../lib/duration.js';
   import Currency from '../ui/Currency.svelte';
   import { HOLD_MS, holdable } from '../ui/holdable.js';
-  import IconButton from '../ui/IconButton.svelte';
   import PixelNumber from '../ui/PixelNumber.svelte';
   import Left from './Left.svelte';
-  import { lockedFor } from './lock.js';
   import RewardIcon from './RewardIcon.svelte';
 
   let {
@@ -27,7 +25,6 @@
   const balance = $derived(kind === 'gem' ? game.balances.gems : game.balances.coins);
   const affordable = $derived(!reward.gone && balance >= reward.price);
   const lit = $derived(affordable ? LIGHTS : Math.floor((Math.max(balance, 0) / reward.price) * LIGHTS));
-  const locked = $derived(lockedFor(reward.lockedUntil));
 
   let socket: HTMLElement;
   let hint = $state<'hold' | 'short' | null>(null);
@@ -78,12 +75,6 @@
     </span>{/if}
   </button>
   <Left {reward} {arriving} />
-  {#if !reward.gone}<span class="corner">
-    {#if locked}
-      <span class="lock" title="Locked for {locked}"><IconButton icon="lock" label="Locked for {locked}" disabled /></span>
-    {/if}
-    <IconButton icon="edit" label={locked ? 'Change the picture' : 'Edit'} onclick={() => (game.editingReward = reward)} />
-  </span>{/if}
 </article>
 
 <style>
@@ -237,28 +228,6 @@
     color: var(--text-soft);
   }
 
-  .corner {
-    position: absolute;
-    top: 4px;
-    right: 4px;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .corner :global(button) {
-    opacity: 0;
-    transition: opacity var(--quick);
-  }
-
-  .card:hover .corner :global(button),
-  .corner :global(button:focus-visible) {
-    opacity: 1;
-  }
-
-  .lock :global(button) {
-    opacity: 0.4 !important;
-  }
-
   .short .socket {
     animation: refuse 320ms ease;
   }
@@ -272,15 +241,6 @@
     /* A finger that moves scrolls, and one that rests buys. */
     .buy {
       touch-action: pan-y;
-    }
-
-    .corner {
-      top: 1px;
-      right: 1px;
-    }
-
-    .corner :global(button) {
-      opacity: 0.75;
     }
   }
 </style>

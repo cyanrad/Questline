@@ -6,6 +6,7 @@
 !cmd
 !core
 !platform
+!restrictors
 !art
 art/node_modules
 core/home/art

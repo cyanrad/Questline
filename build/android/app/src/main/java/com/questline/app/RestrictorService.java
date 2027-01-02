@@ -8,128 +8,167 @@ import android.os.Looper;
 import android.os.PowerManager;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 
 import com.wails.app.WailsBridge;
+
 import org.json.JSONArray;
 import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** User-enabled in Android Accessibility. Matching happens entirely on this device. */
+/**
+ * Tells Go which apps are on the screen, and puts away those that have no time left. The user turns it on in the
+ * settings for accessibility. What counts as what, and how much time is left, is up to restrictors/ alone.
+ */
 public final class RestrictorService extends AccessibilityService {
     static volatile boolean enabled;
-    private static final Set<String> BROWSERS = Set.of("com.android.chrome", "com.chrome.beta",
-            "com.brave.browser", "com.microsoft.emmx", "com.sec.android.app.sbrowser", "org.mozilla.firefox");
-    private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService network = Executors.newSingleThreadExecutor();
-    private WailsBridge bridge;
-    private boolean fetching;
-    private JSONObject policy;
-    private long received;
-    private long next;
+    private static final int EVERY_MS = 500;
+    private static final int ASLEEP_MS = 3000;
+    /** Where browsers show the address, by the name of the view. */
+    private static final String[] BARS = {"url_bar", "mozac_browser_toolbar_url_view", "location_bar_edit_text", "url_field", "omnibarTextInput"};
+    private static final Set<String> BROWSERS = Set.of(
+            "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "com.brave.browser", "com.brave.browser_beta",
+            "com.microsoft.emmx", "com.sec.android.app.sbrowser", "com.vivaldi.browser", "com.kiwibrowser.browser", "com.opera.browser",
+            "com.duckduckgo.mobile.android", "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus");
 
-    @Override protected void onServiceConnected() {
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final ExecutorService asking = Executors.newSingleThreadExecutor();
+    /** What each browser showed last. Its address is out of sight while a page is scrolled or fills the screen. */
+    private final Map<String, String> hosts = new HashMap<>();
+    private final Runnable tick = this::look;
+    private WailsBridge bridge;
+    private boolean waiting;
+
+    /** One app on the screen. There can be several, next to each other or in a small window above the rest. */
+    private static final class Shown {
+        final String app;
+        final String host;
+        final boolean small;
+
+        Shown(String app, String host, boolean small) {
+            this.app = app;
+            this.host = host;
+            this.small = small;
+        }
+    }
+
+    @Override
+    protected void onServiceConnected() {
         bridge = WailsBridge.get(this);
         enabled = true;
-        check();
+        NetworkService.resume(this);
+        look();
     }
 
-    @Override public void onAccessibilityEvent(AccessibilityEvent event) {
-        if (bridge != null) check();
+    @Override
+    public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (bridge != null) look();
     }
 
-    @Override public void onInterrupt() {}
+    @Override
+    public void onInterrupt() {}
 
-    @Override public void onDestroy() {
+    @Override
+    public void onDestroy() {
         enabled = false;
         bridge = null;
         main.removeCallbacksAndMessages(null);
-        network.shutdownNow();
+        asking.shutdownNow();
         super.onDestroy();
     }
 
-    private final Runnable tick = this::check;
-
-    private void check() {
+    private void look() {
         main.removeCallbacks(tick);
-        if (!getSystemService(PowerManager.class).isInteractive()
-                || getSystemService(KeyguardManager.class).isKeyguardLocked()) {
-            main.postDelayed(tick, 3000);
+        if (!getSystemService(PowerManager.class).isInteractive() || getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+            main.postDelayed(tick, ASLEEP_MS);
             return;
         }
-        long now = android.os.SystemClock.elapsedRealtime();
-        long active = match(now);
-        if (!fetching && now >= next) {
-            fetching = true;
-            next = now + (active == 0 ? 2500 : 950);
-            WailsBridge source = bridge;
-            network.execute(() -> {
-                byte[] response = source.serve("/restrictors/" + active, "GET");
-                main.post(() -> {
-                    if (bridge == null) return;
-                    fetching = false;
-                    if (response != null) {
-                        try {
-                            policy = new JSONObject(new String(response, StandardCharsets.UTF_8));
-                            received = android.os.SystemClock.elapsedRealtime();
-                        } catch (JSONException ignored) { /* Keep the last valid rules. */ }
-                    }
-                    check();
-                });
+        main.postDelayed(tick, EVERY_MS);
+        if (waiting) return;
+        waiting = true;
+        List<Shown> shown = shown();
+        Uri.Builder question = new Uri.Builder().path("/restrictors/look");
+        for (Shown s : shown) question.appendQueryParameter("at", s.app + " " + s.host);
+        String path = question.build().toString();
+        WailsBridge source = bridge;
+        asking.execute(() -> {
+            byte[] answer = source.serve(path, "GET");
+            main.post(() -> {
+                waiting = false;
+                if (bridge != null && answer != null) close(shown, new String(answer, StandardCharsets.UTF_8));
             });
-        }
-        main.postDelayed(tick, 500);
+        });
     }
 
-    private long match(long now) {
-        if (policy == null) return 0;
-        JSONArray rules = policy.optJSONArray("rules");
-        long elapsed = now - received;
-        if (rules == null || rules.length() == 0 ||
-                policy.optLong("emergencyUntil") > policy.optLong("now") + elapsed) return 0;
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        if (root == null || root.getPackageName() == null) return 0;
-        String app = root.getPackageName().toString().toLowerCase(Locale.ROOT);
-        if (app.equals(getPackageName()) || app.startsWith("com.android.") && !BROWSERS.contains(app)) return 0;
-        String host = BROWSERS.contains(app) ? address(root, app) : "";
-        for (int i = 0; i < rules.length(); i++) {
-            JSONObject rule = rules.optJSONObject(i);
-            if (rule == null || !(matches(rule.optJSONArray("android"), app, false)
-                    || matches(rule.optJSONArray("sites"), host, true))) continue;
-            if (elapsed < 5000 && rule.optLong("leftMs") > elapsed) {
-                next = Math.min(next, received + 950);
-                return rule.optLong("id");
+    private List<Shown> shown() {
+        List<Shown> all = new ArrayList<>();
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+            add(all, window.getRoot(), window.isInPictureInPictureMode());
+        }
+        // Some phones don't list their windows.
+        if (all.isEmpty()) add(all, getRootInActiveWindow(), false);
+        return all;
+    }
+
+    private void add(List<Shown> all, AccessibilityNodeInfo root, boolean small) {
+        if (root == null || root.getPackageName() == null) return;
+        String app = root.getPackageName().toString();
+        if (app.equals(getPackageName())) return;
+        String host = "";
+        if (BROWSERS.contains(app)) {
+            String now = address(root, app);
+            if (now != null) hosts.put(app, now);
+            host = hosts.getOrDefault(app, "");
+        }
+        all.add(new Shown(app, host, small));
+    }
+
+    private void close(List<Shown> shown, String answer) {
+        try {
+            JSONArray closed = new JSONArray(answer);
+            for (int i = 0; i < closed.length(); i++) {
+                Shown gone = shown.get(closed.getInt(i));
+                if (gone.small) dismiss(gone.app);
+                // It may have been left while Go was thinking.
+                else if (shown().stream().anyMatch(s -> !s.small && s.app.equals(gone.app) && s.host.equals(gone.host))) performGlobalAction(GLOBAL_ACTION_HOME);
             }
-            performGlobalAction(GLOBAL_ACTION_HOME);
-            return 0;
+        } catch (JSONException ignored) {
+            // Go isn't ready yet, and the next look asks again.
         }
-        return 0;
     }
 
-    private static boolean matches(JSONArray list, String value, boolean domain) {
-        if (list == null || value.isEmpty()) return false;
-        for (int i = 0; i < list.length(); i++) {
-            String target = list.optString(i);
-            if (value.equals(target) || domain && value.endsWith("." + target)) return true;
+    /** Going home leaves a small window where it is. */
+    private void dismiss(String app) {
+        for (AccessibilityWindowInfo window : getWindows()) {
+            AccessibilityNodeInfo root = window.isInPictureInPictureMode() ? window.getRoot() : null;
+            if (root != null && app.contentEquals(root.getPackageName())) root.performAction(AccessibilityNodeInfo.ACTION_DISMISS);
         }
-        return false;
     }
 
-    /** Only inspect a displayed address bar, never an editable query or the page body. */
+    /**
+     * The host in the address bar, nothing if there is none in it, or null if the bar is out of sight or somebody is
+     * typing. It never looks at the page itself.
+     */
     private static String address(AccessibilityNodeInfo root, String app) {
-        for (String id : new String[]{"url_bar", "mozac_browser_toolbar_url_view", "location_bar_edit_text"}) {
-            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId(app + ":id/" + id)) {
-                if (node.getText() == null || node.isFocused() && node.isEditable()) continue;
-                String value = node.getText().toString().trim();
-                String host = Uri.parse(value.contains("://") ? value : "https://" + value).getHost();
-                if (host != null) return host.toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
+        for (String bar : BARS) {
+            for (AccessibilityNodeInfo node : root.findAccessibilityNodeInfosByViewId(app + ":id/" + bar)) {
+                if (!node.isVisibleToUser() || node.isFocused() && node.isEditable()) continue;
+                String text = node.getText() == null || node.isShowingHintText() ? "" : node.getText().toString().trim();
+                if (text.isEmpty() || text.contains(" ")) return "";
+                String host = Uri.parse(text.contains("://") ? text : "https://" + text).getHost();
+                return host == null || !host.contains(".") ? "" : host.toLowerCase(Locale.ROOT);
             }
         }
-        return "";
+        return null;
     }
 }

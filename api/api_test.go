@@ -84,7 +84,7 @@ func TestCalls(t *testing.T) {
 	if status, body := f.call(`{"method":"Projects.List","args":[]}`); status != 200 || !strings.HasPrefix(body, `{"result":[{"title":"P"`) {
 		t.Errorf("listed: %d %s", status, body)
 	}
-	if status, body := f.call(`{"method":"Rewards.Delete","args":[99]}`); status != 422 || !strings.Contains(body, "this reward no longer exists") {
+	if status, body := f.call(`{"method":"Rewards.Buy","args":[99]}`); status != 422 || !strings.Contains(body, "this reward no longer exists") {
 		t.Errorf("an error of the core became %d %s", status, body)
 	}
 	for name, body := range map[string]string{

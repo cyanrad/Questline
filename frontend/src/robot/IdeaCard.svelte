@@ -4,8 +4,6 @@
   import { depict } from '../home/art.js';
   import { now } from '../home/daylight.js';
   import Swatch from '../home/Swatch.svelte';
-  import { formatDuration } from '../lib/duration.js';
-  import RewardIcon from '../rewards/RewardIcon.svelte';
   import Currency from '../ui/Currency.svelte';
   import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
@@ -15,14 +13,12 @@
 
   const thing = $derived(idea.furniture ?? idea.medal ?? idea.room ?? idea.theme);
   const needs = $derived((idea.furniture ?? idea.medal)?.needs);
-  const price = $derived(idea.reward?.price ?? idea.mastery?.pearls ?? thing?.price ?? 0);
-  const currency = $derived((idea.reward?.currency || 'pearl') as 'coin' | 'gem' | 'pearl');
+  const price = $derived(idea.mastery?.pearls ?? thing?.price ?? 0);
   const viewable = $derived(idea.furniture || idea.room || idea.theme);
 
   const YES = {
-    restrictor: 'Approve this restrictor',
     furniture: 'Put it in the shop', room: 'Add it to the house', medal: 'Put it in the book', theme: 'Put it in the shop',
-    reward: 'Put it on the market, locked for 7 days', mastery: 'Keep it, locked for 7 days',
+    mastery: 'Keep it, locked for 7 days',
   } as Record<string, string>;
   let deciding = $state(false);
 
@@ -53,26 +49,14 @@
       </button>
     {:else if idea.theme}
       <button type="button" class="view" aria-label="Try it on" onclick={() => onlook(idea)}><Swatch theme={idea.theme.key} tall /></button>
-    {:else if idea.restrictor}
-      <span class="view"><Icon name="shield" size={38} /></span>
-    {:else if idea.reward}
-      <span class="view" style:color="var(--{currency})"><RewardIcon name={idea.reward.icon} size={54} /></span>
     {/if}
     <div class="about">
       <b>{idea.name}</b>
-      {#if idea.restrictor}
-        {const rule = $derived(idea.restrictor)}
-        <span class="story targets">{[rule.sites, rule.windows, rule.android].flat().filter(Boolean).join(' · ')}</span>
-        {#if !idea.decided}
-          <small>{rule.rewardId ? `Block now · ${game.rewards.find((r) => r.id === rule.rewardId)?.title ?? 'Missing reward'} · Locked for 7 days` : 'Attach later in Rewards'}</small>
-        {/if}
-      {/if}
       {#if idea.medal}<span class="story">{idea.medal.story}</span>{/if}
       {#if needs}<small>{needs.text}</small>{/if}
-      {#if idea.reward?.minutes}<small>{formatDuration(idea.reward.minutes)}</small>{/if}
       {#if idea.mastery}<small>{idea.mastery.skill} level {idea.mastery.level}</small>{/if}
       <span class="foot">
-        <span class="price" style:color="var(--{currency})">{#if price}<Currency kind={currency} size={12} />{price}{/if}</span>
+        <span class="price" style:color="var(--pearl)">{#if price}<Currency kind="pearl" size={12} />{price}{/if}</span>
         {#if idea.approved}
           <span class="kept" title="Approved"><Icon name="check" size={14} /></span>
         {:else}
@@ -88,7 +72,6 @@
 {/if}
 
 <style>
-  .targets { overflow-wrap: anywhere; }
   article {
     display: flex;
     align-items: stretch;
@@ -165,11 +148,6 @@
   .window img {
     position: relative;
     display: block;
-  }
-
-  .reward .view {
-    width: 84px;
-    min-height: 84px;
   }
 
   .about {

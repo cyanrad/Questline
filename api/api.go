@@ -20,6 +20,7 @@ import (
 	"questline/core/rewards"
 	"questline/core/tags"
 	"questline/core/tasks"
+	"questline/restrictors"
 )
 
 type Tasks struct{ core *core.Core }
@@ -197,20 +198,13 @@ func (s *Tags) Delete(ctx context.Context, id int64, moves []tags.Move) error {
 
 type Rewards struct{ core *core.Core }
 
-func (s *Rewards) Access(ctx context.Context, active []int64) (rewards.Policy, error) {
-	return s.core.Rewards.Access(ctx, active)
+// Meter tells what was used of the time that is counted, and returns what is left of it.
+func (s *Rewards) Meter(ctx context.Context, used []restrictors.Span) (restrictors.Policy, error) {
+	return s.core.Rewards.Meter(ctx, used)
 }
 
 func (s *Rewards) Emergency(ctx context.Context) error {
 	return s.core.Rewards.Emergency(ctx)
-}
-
-func (s *Rewards) Attach(ctx context.Context, id, rewardID int64) error {
-	return s.core.Rewards.Attach(ctx, id, rewardID)
-}
-
-func (s *Rewards) RemoveRestrictor(ctx context.Context, id int64) error {
-	return s.core.Rewards.RemoveRestrictor(ctx, id)
 }
 
 func (s *Rewards) List(ctx context.Context) ([]rewards.Reward, error) {
@@ -220,20 +214,6 @@ func (s *Rewards) List(ctx context.Context) ([]rewards.Reward, error) {
 func (s *Rewards) Purchases(ctx context.Context) ([]rewards.Purchase, error) {
 	return s.core.Rewards.Purchases(ctx)
 }
-
-func (s *Rewards) Similar(ctx context.Context, id int64, title string) ([]rewards.Reward, error) {
-	return s.core.Rewards.Similar(ctx, id, title)
-}
-
-func (s *Rewards) Create(ctx context.Context, in rewards.Input, sure bool) (rewards.Reward, error) {
-	return s.core.Rewards.Create(ctx, in, sure)
-}
-
-func (s *Rewards) Update(ctx context.Context, id int64, in rewards.Input, sure bool) (rewards.Reward, error) {
-	return s.core.Rewards.Update(ctx, id, in, sure)
-}
-
-func (s *Rewards) Delete(ctx context.Context, id int64) error { return s.core.Rewards.Delete(ctx, id) }
 
 func (s *Rewards) Buy(ctx context.Context, id int64) (rewards.Purchase, error) {
 	return s.core.Rewards.Buy(ctx, id)

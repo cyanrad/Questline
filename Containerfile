@@ -14,6 +14,7 @@ COPY platform platform
 COPY core core
 COPY api api
 COPY cmd cmd
+COPY restrictors restrictors
 COPY --from=art /src/core/home/art core/home/art
 COPY --from=art /src/core/drawing/medals.json core/drawing/medals.json
 ARG VERSION=dev

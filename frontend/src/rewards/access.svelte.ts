@@ -1,5 +1,5 @@
 import { Rewards } from '../../bindings/questline/api/index.js';
-import type { Restrictor } from '../../bindings/questline/core/rewards/models.js';
+import type { Allowance } from '../../bindings/questline/restrictors/models.js';
 import { messageOf } from '../game.svelte.js';
 
 export function clock(ms: number): string {
@@ -10,19 +10,18 @@ export function clock(ms: number): string {
 }
 
 class Access {
-  rules = $state.raw<Restrictor[]>([]);
+  /** What is left of everything that only opens for time. */
+  allowances = $state.raw<Allowance[]>([]);
   emergency = $state(0);
-  now = $state(0);
   error = $state('');
   #request = 0;
 
   async refresh(): Promise<void> {
     const request = ++this.#request;
     try {
-      const policy = await Rewards.Access([]);
+      const policy = await Rewards.Meter([]);
       if (request !== this.#request) return;
-      this.rules = policy.rules ?? [];
-      this.now = policy.now;
+      this.allowances = policy.allowances ?? [];
       this.emergency = Math.max(0, policy.emergencyUntil - policy.now);
       this.error = '';
     } catch (error) {

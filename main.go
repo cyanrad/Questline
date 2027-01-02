@@ -25,10 +25,20 @@ var trayIcon []byte
 // hiddenFlag starts Questline in the tray. Login launches use it.
 const hiddenFlag = "--hidden"
 
+// setupFlag installs the restrictors, as an administrator. See device.Enable.
+const setupFlag = "--restrictors-setup"
+
 func main() {
 	if len(os.Args) == 2 && os.Args[1] == "--restrictors" {
 		if err := runRestrictors(); err != nil {
 			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
+	if len(os.Args) == 3 && os.Args[1] == setupFlag {
+		if err := setUpRestrictors(os.Args[2]); err != nil {
+			platform.ShowFatal(appName, err.Error())
 			os.Exit(1)
 		}
 		return

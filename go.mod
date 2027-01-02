@@ -3,7 +3,6 @@ module questline
 go 1.26.0
 
 require (
-	github.com/coder/websocket v1.8.14
 	github.com/coreos/go-oidc/v3 v3.22.0
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/wailsapp/wails/v3 v3.1.0
@@ -14,6 +13,7 @@ require (
 )
 
 require (
+	github.com/coder/websocket v1.8.14 // indirect
 	github.com/danieljoos/wincred v1.2.3 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/ebitengine/purego v0.11.1 // indirect

@@ -18,20 +18,17 @@ import (
 	"questline/core/event"
 	"questline/core/home"
 	"questline/core/mastery"
-	"questline/core/rewards"
 	"questline/core/store"
 )
 
 type Kind string
 
 const (
-	Reward     Kind = "reward"
-	Restrictor Kind = "restrictor"
-	Mastery    Kind = "mastery"
-	Furniture  Kind = "furniture"
-	Medal      Kind = "medal"
-	Room       Kind = "room"
-	Theme      Kind = "theme"
+	Mastery   Kind = "mastery"
+	Furniture Kind = "furniture"
+	Medal     Kind = "medal"
+	Room      Kind = "room"
+	Theme     Kind = "theme"
 )
 
 // main is the part that the only drawing of something shows.
@@ -50,13 +47,11 @@ type Idea struct {
 	Decided  bool   `json:"decided"`
 	Approved bool   `json:"approved"`
 
-	Reward     *rewards.Input           `json:"reward"`
-	Restrictor *rewards.RestrictorInput `json:"restrictor"`
-	Mastery    *MasteryIdea             `json:"mastery"`
-	Furniture  *home.Furniture          `json:"furniture"`
-	Medal      *home.Medal              `json:"medal"`
-	Theme      *home.Theme              `json:"theme"`
-	Room       *home.Room               `json:"room"`
+	Mastery   *MasteryIdea    `json:"mastery"`
+	Furniture *home.Furniture `json:"furniture"`
+	Medal     *home.Medal     `json:"medal"`
+	Theme     *home.Theme     `json:"theme"`
+	Room      *home.Room      `json:"room"`
 	// Window is the one that comes with a room, if it has one.
 	Window *home.Furniture `json:"window"`
 }
@@ -155,18 +150,6 @@ func (s *Service) Approve(ctx context.Context, id int64) ([]Idea, error) {
 		}
 		now := s.now()
 		switch r.kind {
-		case Restrictor:
-			var in rewards.RestrictorInput
-			if err := json.Unmarshal(r.content, &in); err != nil {
-				return err
-			}
-			err = rewards.AddRestrictor(ctx, tx, in, now.UnixMilli())
-		case Reward:
-			var in rewards.Input
-			if err := json.Unmarshal(r.content, &in); err != nil {
-				return err
-			}
-			_, err = rewards.Add(ctx, tx, in, false, now.UnixMilli())
 		case Mastery:
 			var in mastery.Input
 			if err := json.Unmarshal(r.content, &in); err != nil {
@@ -334,10 +317,6 @@ func (s *Service) list(ctx context.Context) ([]Idea, error) {
 		idea := Idea{ID: r.id, Kind: r.kind, Name: r.title(), Decided: r.decided, Approved: r.approved}
 		key := fmt.Sprintf("idea-%d", r.id)
 		switch r.kind {
-		case Reward:
-			err = json.Unmarshal(r.content, &idea.Reward)
-		case Restrictor:
-			err = json.Unmarshal(r.content, &idea.Restrictor)
 		case Mastery:
 			var in mastery.Input
 			err = json.Unmarshal(r.content, &in)

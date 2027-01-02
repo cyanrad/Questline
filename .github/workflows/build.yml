@@ -51,8 +51,8 @@ jobs:
       # The desktop app needs libraries that a server doesn't have, so it is left to the Windows job.
       - name: Vet and test
         run: |
-          go vet ./api ./client ./cmd/... ./core/... ./platform
-          go test ./api ./client ./cmd/... ./core/... ./platform
+          go vet ./api ./client ./cmd/... ./core/... ./platform ./restrictors/...
+          go test ./api ./client ./cmd/... ./core/... ./platform ./restrictors/...
 
   server:
     name: Server image (Podman)

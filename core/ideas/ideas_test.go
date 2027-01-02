@@ -23,9 +23,8 @@ import (
 type fixture struct {
 	*testing.T
 	*Service
-	home    *home.Service
-	rewards *rewards.Service
-	made    []int64
+	home *home.Service
+	made []int64
 	// painter answers when the robot wants to see something.
 	painter func(event.Painting)
 }
@@ -37,11 +36,14 @@ func setup(t *testing.T) *fixture {
 	}
 	t.Cleanup(func() { db.Close() })
 	quiet := func(string, any) {}
+	if err := rewards.Settle(t.Context(), db, 0); err != nil {
+		t.Fatal(err)
+	}
 	house, err := home.New(t.Context(), db, quiet)
 	if err != nil {
 		t.Fatal(err)
 	}
-	f := &fixture{T: t, home: house, rewards: rewards.New(db, quiet)}
+	f := &fixture{T: t, home: house}
 	f.painter = func(p event.Painting) {
 		go f.Painted(p.ID, []byte("picture of "+p.Art[0]))
 	}
@@ -316,84 +318,34 @@ func TestWhatIsRefused(t *testing.T) {
 	}
 }
 
-func TestRestrictorApproval(t *testing.T) {
-	f := setup(t)
-	ctx := t.Context()
-	for _, input := range []string{
-		`{"name":"System","windows":["explorer.exe"]}`,
-		`{"name":"Bad","sites":["*.com"]}`,
-		`{"name":"Bad","windows":["game.exe /run"]}`,
-		`{"name":"Bad","android":["com.android.settings"]}`,
-		`{"name":"Bad","sites":["youtube.com"],"rewardId":99}`,
-	} {
-		if !f.use("suggest_restrictor", input).Failed {
-			t.Fatal(input)
-		}
-	}
-	f.must("suggest_restrictor", `{"name":"YouTube","sites":["YouTube.com","youtu.be"],"windows":[],"android":["com.google.android.youtube"],"rewardId":0,"replaces":0}`)
-	if p, err := f.rewards.Access(ctx, nil); err != nil || len(p.Rules) != 0 {
-		t.Fatalf("unapproved %+v %v", p, err)
-	}
-	list, err := f.Approve(ctx, f.made[0])
-	if err != nil || len(list) != 1 || list[0].Restrictor == nil || list[0].Name != "YouTube" {
-		t.Fatalf("idea %+v %v", list, err)
-	}
-	p, err := f.rewards.Access(ctx, nil)
-	if err != nil || len(p.Rules) != 1 || p.Rules[0].Sites[0] != "youtube.com" || p.Rules[0].RewardID != 0 {
-		t.Fatalf("approved %+v %v", p, err)
-	}
-}
-
-func TestRewards(t *testing.T) {
+func TestTurningDown(t *testing.T) {
 	t.Parallel()
 	f := setup(t)
-	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Minecraft", Icon: "mining", Currency: rewards.Coin, Price: 50}, false); err != nil {
+	f.must("make_medal", medal)
+	first := f.made[0]
+	f.must("make_medal", change(medal, "name", `"Free Spirit"`))
+	if _, err := f.Dismiss(t.Context(), first); err != nil {
 		t.Fatal(err)
 	}
-	suggest := func(currency, title string, minutes, price int) string {
-		return fmt.Sprintf(`{"currency":%q,"ideas":[{"title":"Cat Cafe","icon":"coffee-cup","minutes":0,"price":150},{"title":%q,"icon":"gamepad","minutes":%d,"price":%d}],"replaces":0}`, currency, title, minutes, price)
-	}
-	for name, input := range map[string]string{
-		"exists already": suggest("coin", "Mine-craft", 30, 60), "too expensive": suggest("coin", "Stray", 60, 9999), "time for gems": suggest("gem", "Stray", 60, 100), "twice the same": suggest("coin", "Cat Café", 0, 100),
-	} {
-		if r := f.use("suggest_rewards", input); !r.Failed || len(f.made) != 0 {
-			t.Errorf("%s was accepted", name)
-		}
-	}
-	f.must("suggest_rewards", suggest("coin", "Hades II", 60, 120))
-	ids := f.made
-	if len(ids) != 2 {
-		t.Fatalf("made %v", ids)
-	}
-	// Nothing is on the market before it is approved, and then the usual rules hold.
-	if market, _ := f.rewards.List(t.Context()); len(market) != 1 {
-		t.Fatalf("on the market: %+v", market)
-	}
-	if _, err := f.Approve(t.Context(), ids[1]); err != nil {
-		t.Fatal(err)
-	}
-	market, _ := f.rewards.List(t.Context())
-	if len(market) != 2 || market[1].Title != "Hades II" || *market[1].Minutes != 60 {
-		t.Fatalf("on the market: %+v", market)
-	}
-	if err := f.rewards.Delete(t.Context(), market[1].ID); err == nil {
-		t.Error("an approved reward isn't locked")
-	}
-	if _, err := f.rewards.Create(t.Context(), rewards.Input{Title: "Cat Cafes", Icon: "coffee-cup", Currency: rewards.Coin, Price: 5}, false); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Approve(t.Context(), ids[0]); err == nil || f.idea(ids[0]).Decided {
-		t.Errorf("approved a duplicate: %v", err)
-	}
-	if _, err := f.Dismiss(t.Context(), ids[0]); err != nil {
+	if _, err := f.Approve(t.Context(), f.made[0]); err != nil {
 		t.Fatal(err)
 	}
 	decided, err := f.Decided(t.Context(), 1, 0)
-	if err != nil || len(decided) != 2 || !strings.Contains(decided[0], "Hades II) was approved") || !strings.Contains(decided[1], "turned down") {
+	if err != nil || len(decided) != 2 || !strings.Contains(decided[0], "Grandmaster) was turned down") || !strings.Contains(decided[1], "Free Spirit) was approved") {
 		t.Errorf("decided %q, %v", decided, err)
 	}
-	if seen := f.use("look_around", `{}`); !strings.Contains(seen.Text, `"turnedDown":["Cat Cafe"]`) || !strings.Contains(seen.Text, "Hades II: 120 coins for 60 minutes") {
+	if seen := f.use("look_around", `{}`); !strings.Contains(seen.Text, `"turnedDown":["Grandmaster"]`) || !strings.Contains(seen.Text, "Minecraft: 100 coins for 60 minutes") {
 		t.Errorf("it knows %s", seen.Text)
+	}
+}
+
+// What is on the market, and what it unlocks, is part of the program.
+func TestTheMarketIsFixed(t *testing.T) {
+	t.Parallel()
+	for _, tool := range setup(t).Tools("test", nil) {
+		if strings.Contains(tool.Name, "reward") || strings.Contains(tool.Name, "restrictor") {
+			t.Errorf("the robot has the tool %s", tool.Name)
+		}
 	}
 }
 

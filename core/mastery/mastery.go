@@ -119,7 +119,7 @@ func (s *Service) Claim(ctx context.Context, id int64) (rewards.Purchase, error)
 		if err := offers.Take(ctx, tx, OfferKind, strconv.FormatInt(id, 10), s.now()); err != nil {
 			return nil, err
 		}
-		in := rewards.Input{Title: r.Title, Icon: r.Icon, Minutes: r.Minutes, Currency: rewards.Pearl, Price: r.Pearls}
+		in := rewards.Goods{Title: r.Title, Icon: r.Icon, Minutes: r.Minutes, Currency: rewards.Pearl, Price: r.Pearls}
 		if claimed, err = rewards.Hand(ctx, tx, rewards.FromMastery, nil, in, now); err != nil {
 			return nil, err
 		}

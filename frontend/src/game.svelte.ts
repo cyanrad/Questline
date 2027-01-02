@@ -8,7 +8,7 @@ import type { Balances, Gain } from '../bindings/questline/core/ledger/models.js
 import type { Block, Session } from '../bindings/questline/core/planner/models.js';
 import { Status as ProjectStatus, Vertical, type Input as ProjectInput, type Project } from '../bindings/questline/core/projects/models.js';
 import type { Reward as Mastery } from '../bindings/questline/core/mastery/models.js';
-import { Currency, type Input as RewardInput, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
+import { Currency, type Purchase, type Reward } from '../bindings/questline/core/rewards/models.js';
 import type { UI } from '../bindings/questline/core/settings/models.js';
 import type { Color, Move, Tag } from '../bindings/questline/core/tags/models.js';
 import { Status, type Input, type Task, type Worth } from '../bindings/questline/core/tasks/models.js';
@@ -18,7 +18,7 @@ import { localDay, minute, moment, spent } from './planner/calendar.js';
 import { clock } from './ui/clock.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
-export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, RewardInput, Tag, Task };
+export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, Tag, Task };
 
 export type Page = 'tasks' | 'planner' | 'projects' | 'skills' | 'rewards' | 'home' | 'robot';
 
@@ -91,7 +91,6 @@ class Game {
   /** Deleted tasks whose cards are still burning on the board. They are gone from everything else. */
   burning = $state.raw<Task[]>([]);
   editingProject = $state<Project | 'new' | null>(null);
-  editingReward = $state<Reward | Currency | null>(null);
   editingSkill = $state<number | null>(null);
   /** A task that was dropped on Done and whose card is asking how long it took. */
   finishing = $state<Task | null>(null);
@@ -185,7 +184,7 @@ class Game {
   }
 
   get popupOpen(): boolean {
-    return !!(this.editing || this.editingProject || this.editingReward || this.editingSkill !== null);
+    return !!(this.editing || this.editingProject || this.editingSkill !== null);
   }
 
   go(page: Page): void {
@@ -344,19 +343,6 @@ class Game {
     this.projects = this.projects.filter((p) => p.id !== id);
   }
 
-  async saveReward(id: number | null, input: RewardInput, sure: boolean): Promise<void> {
-    const reward = id === null ? await Rewards.Create(input, sure) : await Rewards.Update(id, input, sure);
-    this.rewards = [...this.rewards.filter((r) => r.id !== reward.id), reward].sort((a, b) => a.price - b.price || a.id - b.id);
-    // Whatever was bought from it wears the same picture.
-    this.purchases = this.purchases.map((p) => (p.rewardId === reward.id && p.title === reward.title ? { ...p, icon: reward.icon } : p));
-  }
-
-  async removeReward(id: number): Promise<void> {
-    await Rewards.Delete(id);
-    // It stays until what is left of it is used up.
-    this.rewards = (await Rewards.List()) ?? [];
-  }
-
   canAfford(price: number, currency: Currency): boolean {
     return (currency === Currency.Gem ? this.balances.gems : this.balances.coins) >= price;
   }
@@ -410,8 +396,7 @@ class Game {
   async approve(id: number): Promise<void> {
     const ideas = await Ideas.Approve(id);
     // It is in the house before it stops being an idea, so that there is never a moment without it.
-    const [rewards] = await Promise.all([Rewards.List(), this.#refresh()]);
-    this.rewards = rewards ?? [];
+    await this.#refresh();
     this.ideas = ideas ?? [];
   }
 

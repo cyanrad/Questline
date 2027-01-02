@@ -117,7 +117,7 @@ func (s *Service) Open(ctx context.Context) (Prize, error) {
 			return nil, err
 		}
 		if won.reward != nil {
-			in := won.reward.Input
+			in := won.reward.Goods
 			in.Price = 0
 			bought, err := rewards.Hand(ctx, tx, rewards.FromChest, &won.reward.ID, in, now)
 			if err != nil {

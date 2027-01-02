@@ -9,7 +9,6 @@ import (
 	"strings"
 
 	"questline/core/agent"
-	"questline/core/config"
 )
 
 // skills are what the robot reads before it makes something: how it has to look and sound.
@@ -29,8 +28,6 @@ var skillList = []skill{
 	{name: string(Room), shared: []string{"house"}},
 	{name: string(Medal)},
 	{name: string(Theme)},
-	{name: "rewards"},
-	{name: "restrictor"},
 }
 
 func skillNames() []string {
@@ -108,14 +105,8 @@ func (k skill) text(known func(file string) bool) (string, []string, error) {
 			return "", nil, err
 		}
 		files = append(files, file)
-		out.WriteString(limits.Replace(string(raw)))
+		out.Write(raw)
 		out.WriteString("\n")
 	}
 	return out.String(), files, nil
 }
-
-// limits are the numbers in the skills that the program decides on.
-var limits = strings.NewReplacer(
-	"{maxRewardMinutes}", fmt.Sprint(config.MaxRewardMinutes), "{minCoinsPerMinute}", fmt.Sprint(config.MinCoinsPerMinute), "{maxCoinsPerMinute}", fmt.Sprint(config.MaxCoinsPerMinute),
-	"{minItemCoins}", fmt.Sprint(config.MinItemCoins), "{maxItemCoins}", fmt.Sprint(config.MaxItemCoins), "{minGems}", fmt.Sprint(config.MinGems), "{maxGems}", fmt.Sprint(config.MaxGems),
-)

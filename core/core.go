@@ -74,6 +74,10 @@ func Open(ctx context.Context, o Options) (*Core, error) {
 		db.Close()
 		return nil, fmt.Errorf("settle levels: %w", err)
 	}
+	if err := rewards.Settle(ctx, db, time.Now().UnixMilli()); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("settle the market: %w", err)
+	}
 	house, err := home.New(ctx, db, o.Emit)
 	if err != nil {
 		db.Close()

@@ -11,7 +11,7 @@
   const MOST = 1_000_000;
 
   const timed = $derived(reward.minutes !== null);
-  const rule = $derived(access.rules.find((r) => r.rewardId === reward.id));
+  const rule = $derived(access.allowances.find((a) => a.rewardId === reward.id));
   const left = $derived(Math.max(reward.left - arriving, 0));
   const show = (amount: number): string => (timed ? formatDuration(amount) : String(amount));
 
@@ -48,7 +48,7 @@
 </script>
 
 {#if rule}
-  <div class={['left well metered', { empty: !rule.leftMs && !access.emergency }]} data-left={reward.id} title={rule.name}>
+  <div class={['left well metered', { empty: !rule.leftMs && !access.emergency }]} data-left={reward.id} title="Time left">
     <Icon name={access.emergency ? 'rescue' : rule.leftMs ? 'shield' : 'lock'} size={13} />
     {clock(rule.leftMs)}
   </div>

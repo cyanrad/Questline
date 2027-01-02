@@ -8,8 +8,12 @@ interface Phone {
   tick(): void;
   /** Installs the newer version that was downloaded. */
   install(): void;
+  /** Opens the settings in which the app is allowed to see what is on the screen. */
   restrictors(): void;
   restricting(): boolean;
+  /** Asks to be the one who tells the phone where sites are. */
+  guardNetwork(): void;
+  guardingNetwork(): boolean;
 }
 
 declare global {

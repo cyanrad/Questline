@@ -49,7 +49,7 @@ const (
 	// A single task can't claim more than a week of time. Guards against typos.
 	MaxTaskMinutes = 7 * 24 * 60
 
-	// A reward can't be edited or deleted for this long after it was last changed. The database enforces it.
+	// A mastery reward can't be taken back for this long after it was made.
 	RewardLock = 7 * 24 * time.Hour
 
 	MaxRewardPrice = 1_000_000
@@ -84,13 +84,9 @@ const (
 	// A mastery reward has to be for a level that is still ahead, but not by more than this.
 	MasteryReach = 20
 
-	// What the agent may ask for a reward. Coins for time are per minute, and gems are roughly dollars.
-	MinCoinsPerMinute = 1
-	MaxCoinsPerMinute = 5
-	MinItemCoins      = 20
-	MaxItemCoins      = 3000
-	MinGems           = 5
-	MaxGems           = 1500
+	// What the agent may ask for the gear of a mastery reward. Gems are roughly dollars.
+	MinGems = 5
+	MaxGems = 1500
 	// How many suggestions it makes at once, and the share of furniture and medals that have to be earned.
 	IdeasAtOnce = 3
 	NeedPercent = 80

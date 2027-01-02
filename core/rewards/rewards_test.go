@@ -14,6 +14,7 @@ import (
 	"questline/core/ledger"
 	"questline/core/store"
 	"questline/core/tasks"
+	"questline/restrictors"
 )
 
 type fixture struct {
@@ -31,6 +32,7 @@ func setup(t *testing.T) *fixture {
 	emit := func(string, any) {}
 	f := &fixture{t, New(db, emit), tasks.New(db, emit)}
 	f.exec(`INSERT INTO projects (id, title, importance, status, created_at, updated_at) VALUES (1, 'P', 3, 'indefinite', 0, 0)`)
+	f.settle(market())
 	return f
 }
 
@@ -43,32 +45,42 @@ func (f *fixture) exec(sql string, args ...any) {
 
 func n(i int) *int { return &i }
 
-func minecraft() Input {
-	return Input{Title: "Minecraft", Icon: "mining", Minutes: n(30), Currency: Coin, Price: 50}
+// The market of these tests. Only the second one has a restrictor.
+func market() []Entry {
+	return []Entry{
+		{"snack", Goods{Title: "Snack", Icon: "donut", Currency: Coin, Price: 5}},
+		{"youtube", Goods{Title: "Youtube", Icon: "smartphone", Minutes: n(30), Currency: Coin, Price: 50}},
+		{"book", Goods{Title: "Book", Icon: "open-book", Minutes: n(30), Currency: Coin, Price: 60}},
+	}
 }
 
-func (f *fixture) create(in Input) Reward {
+func (f *fixture) settle(list []Entry) {
 	f.Helper()
-	r, err := f.Create(f.Context(), in, false)
+	if err := settle(f.Context(), f.db, list, time.Now().UnixMilli()); err != nil {
+		f.Fatal(err)
+	}
+}
+
+func (f *fixture) id(title string) int64 {
+	f.Helper()
+	list, err := f.List(f.Context())
 	if err != nil {
 		f.Fatal(err)
 	}
-	return r
+	i := slices.IndexFunc(list, func(r Reward) bool { return r.Title == title })
+	if i < 0 {
+		f.Fatalf("there is no %s in %+v", title, list)
+	}
+	return list[i].ID
 }
 
-// age makes a reward look as if it was last changed that long ago, which the triggers would never allow.
-func (f *fixture) age(id int64, by time.Duration) {
+func (f *fixture) buy(title string) Purchase {
 	f.Helper()
-	var updateSQL, nowSQL string
-	for name, into := range map[string]*string{"rewards_locked_update": &updateSQL, "rewards_update_now": &nowSQL} {
-		if err := f.db.QueryRow(`SELECT sql FROM sqlite_schema WHERE name = ?`, name).Scan(into); err != nil {
-			f.Fatal(err)
-		}
-		f.exec(`DROP TRIGGER ` + name)
+	p, err := f.Buy(f.Context(), f.id(title))
+	if err != nil {
+		f.Fatal(err)
 	}
-	f.exec(`UPDATE rewards SET changed_at = changed_at - ? WHERE id = ?`, by.Milliseconds(), id)
-	f.exec(updateSQL)
-	f.exec(nowSQL)
+	return p
 }
 
 // earn finishes a task worth 54 coins an hour and returns a way to undo it.
@@ -96,178 +108,6 @@ func (f *fixture) wantCoins(want int64) {
 	}
 }
 
-func TestLockRejectsRawSQL(t *testing.T) {
-	f := setup(t)
-	r := f.create(minecraft())
-	attacks := map[string]string{
-		"change price":        `UPDATE rewards SET price = 1`,
-		"change length":       `UPDATE rewards SET minutes = 9999`,
-		"change title":        `UPDATE rewards SET title = 'x'`,
-		"backdate the lock":   `UPDATE rewards SET changed_at = 0`,
-		"archive":             `UPDATE rewards SET archived_at = 1`,
-		"delete":              `DELETE FROM rewards`,
-		"replace by id":       `INSERT OR REPLACE INTO rewards (id, title, icon, type, target, minutes, currency, price, created_at, changed_at) SELECT id, title, icon, type, target, 999, currency, 1, created_at, unixepoch() * 1000 FROM rewards`,
-		"replace by target":   `INSERT OR REPLACE INTO rewards (title, icon, type, target, minutes, currency, price, created_at, changed_at) SELECT title, icon, type, 'MINE-CRAFT', 999, currency, 1, created_at, unixepoch() * 1000 FROM rewards`,
-		"second for target":   `INSERT INTO rewards (title, icon, type, target, minutes, currency, price, created_at, changed_at) SELECT 'Other name', icon, type, 'mine craft', 5, 'gem', 1, created_at, unixepoch() * 1000 FROM rewards`,
-		"insert backdated":    `INSERT INTO rewards (title, icon, type, currency, price, created_at, changed_at) VALUES ('Y', 'i', 'item', 'coin', 1, 0, 0)`,
-		"insert future dated": `INSERT INTO rewards (title, icon, type, currency, price, created_at, changed_at) VALUES ('Y', 'i', 'item', 'coin', 1, 0, 9e15)`,
-	}
-	for name, sql := range attacks {
-		if _, err := f.db.Exec(sql); err == nil {
-			t.Errorf("%s was allowed", name)
-		}
-	}
-	if list, err := f.List(t.Context()); err != nil || len(list) != 1 || list[0].Price != 50 || *list[0].Minutes != 30 {
-		t.Errorf("reward is now %+v (%v)", list, err)
-	}
-	if want := r.CreatedAt + config.RewardLock.Milliseconds(); r.LockedUntil != want {
-		t.Errorf("locked until %d, want %d", r.LockedUntil, want)
-	}
-}
-
-func TestLockLastsExactlySevenDaysAndRestarts(t *testing.T) {
-	f := setup(t)
-	r := f.create(minecraft())
-	f.age(r.ID, config.RewardLock-time.Minute)
-	in := minecraft()
-	in.Price = 60
-	if _, err := f.Update(t.Context(), r.ID, in, false); err == nil || !strings.Contains(err.Error(), "locked for another") {
-		t.Errorf("editing a minute early gave %v", err)
-	}
-	// The database agrees with the config to the minute, on both sides.
-	if _, err := f.db.Exec(`UPDATE rewards SET price = 1, changed_at = unixepoch() * 1000`); err == nil {
-		t.Error("raw SQL could edit a minute early")
-	}
-	f.age(r.ID, 2*time.Minute)
-	if got, err := f.Update(t.Context(), r.ID, in, false); err != nil || got.Price != 60 {
-		t.Fatalf("editing after 7 days gave %+v, %v", got, err)
-	}
-	if err := f.Delete(t.Context(), r.ID); err == nil {
-		t.Error("an edit should start the lock again")
-	}
-	// An unlocked reward still can't be given a made-up time.
-	f.age(r.ID, config.RewardLock+time.Minute)
-	if _, err := f.db.Exec(`UPDATE rewards SET price = 1, changed_at = 0`); err == nil {
-		t.Error("an edit could leave the reward unlocked")
-	}
-	if err := f.Delete(t.Context(), r.ID); err != nil {
-		t.Fatal(err)
-	}
-	if list, err := f.List(t.Context()); err != nil || len(list) != 0 {
-		t.Errorf("still on the market: %+v (%v)", list, err)
-	}
-	// Its target is free again, and the new reward starts locked.
-	again := f.create(minecraft())
-	if err := f.Delete(t.Context(), again.ID); err == nil {
-		t.Error("a recreated reward should be locked")
-	}
-}
-
-func TestThePictureIsNeverLocked(t *testing.T) {
-	f := setup(t)
-	f.earn(1)
-	r := f.create(minecraft())
-	if _, err := f.Buy(t.Context(), r.ID); err != nil {
-		t.Fatal(err)
-	}
-	in := minecraft()
-	in.Icon = "gamepad"
-	got, err := f.Update(t.Context(), r.ID, in, false)
-	if err != nil || got.Icon != "gamepad" {
-		t.Fatalf("a new picture gave %+v, %v", got, err)
-	}
-	if got.LockedUntil != r.LockedUntil {
-		t.Errorf("a new picture moved the lock from %d to %d", r.LockedUntil, got.LockedUntil)
-	}
-	if bought, err := f.Purchases(t.Context()); err != nil || bought[0].Icon != "gamepad" {
-		t.Errorf("what was bought still looks like %+v, %v", bought, err)
-	}
-	// It is no way to sneak anything else past the lock.
-	in.Icon, in.Price = "joystick", 1
-	if _, err := f.Update(t.Context(), r.ID, in, false); err == nil {
-		t.Error("the price changed along with the picture")
-	}
-	for _, sql := range []string{
-		`UPDATE rewards SET icon = 'x', price = 1`, `UPDATE rewards SET icon = 'x', changed_at = 0`, `UPDATE rewards SET icon = 'x', archived_at = 1`,
-		`UPDATE rewards SET icon = 'x', minutes = 999`, `UPDATE rewards SET icon = 'x', title = 'y'`,
-	} {
-		if _, err := f.db.Exec(sql); err == nil {
-			t.Errorf("raw SQL could run %s", sql)
-		}
-	}
-	// Once it is unlocked, a new picture doesn't lock it again.
-	f.age(r.ID, config.RewardLock+time.Minute)
-	if got, err := f.Update(t.Context(), r.ID, Input{Title: r.Title, Icon: "tv", Minutes: r.Minutes, Currency: r.Currency, Price: r.Price}, false); err != nil || got.LockedUntil > time.Now().UnixMilli() {
-		t.Errorf("a picture for an unlocked reward gave %+v, %v", got, err)
-	}
-}
-
-func TestOneRewardPerTarget(t *testing.T) {
-	f := setup(t)
-	f.create(minecraft())
-	for _, title := range []string{"minecraft", "Mine Craft", " MINE-CRAFT ", "mine.craft"} {
-		in := Input{Title: title, Icon: "x", Minutes: n(240), Currency: Gem, Price: 1}
-		// Being sure is no way around this one.
-		if _, err := f.Create(t.Context(), in, true); err == nil {
-			t.Errorf("a second reward for %q was allowed", title)
-		}
-	}
-}
-
-func TestSimilarRewardsAreQuestioned(t *testing.T) {
-	f := setup(t)
-	f.create(minecraft())
-	f.create(Input{Title: "AI subscription", Icon: "x", Currency: Gem, Price: 20})
-	for title, alike := range map[string]bool{
-		"30 min of Minecraft": true, "Minecaft": true, "Minecraft Java": true, "Extra AI subscriptions": true,
-		"New subscription for AI": true, "Minesweeper": false, "YouTube": false, "Tablet": false, "Gym subscription": false,
-	} {
-		found, err := f.Similar(t.Context(), 0, title)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if (len(found) > 0) != alike {
-			t.Errorf("%q is like %+v, want alike = %v", title, found, alike)
-		}
-	}
-	in := Input{Title: "Another AI subscription", Icon: "x", Currency: Gem, Price: 20}
-	if _, err := f.Create(t.Context(), in, false); err == nil || !strings.Contains(err.Error(), "AI subscription") {
-		t.Errorf("a likely duplicate gave %v", err)
-	}
-	if _, err := f.Create(t.Context(), in, true); err != nil {
-		t.Errorf("a confirmed one gave %v", err)
-	}
-}
-
-func TestBuy(t *testing.T) {
-	f := setup(t)
-	r := f.create(minecraft())
-	if _, err := f.Buy(t.Context(), r.ID); !errors.Is(err, ErrFunds) {
-		t.Errorf("buying with nothing gave %v", err)
-	}
-	undo := f.earn(2) // 108 coins.
-	// A locked reward can still be bought. Only changing it is locked.
-	if _, err := f.Buy(t.Context(), r.ID); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := f.Buy(t.Context(), r.ID); err != nil {
-		t.Fatal(err)
-	}
-	f.wantCoins(8)
-	if _, err := f.Buy(t.Context(), r.ID); !errors.Is(err, ErrFunds) {
-		t.Errorf("a third purchase gave %v", err)
-	}
-
-	// Taking back spent coins leaves a debt, and a debt blocks spending.
-	undo()
-	f.wantCoins(-100)
-	f.earn(2)
-	f.wantCoins(8)
-	if _, err := f.Buy(t.Context(), r.ID); !errors.Is(err, ErrFunds) {
-		t.Errorf("buying after a debt gave %v", err)
-	}
-}
-
 func (f *fixture) wantLeft(id, want int64) {
 	f.Helper()
 	list, err := f.List(f.Context())
@@ -285,86 +125,176 @@ func (f *fixture) wantLeft(id, want int64) {
 	}
 }
 
+func TestBuy(t *testing.T) {
+	f := setup(t)
+	book := f.id("Book")
+	if _, err := f.Buy(t.Context(), book); !errors.Is(err, ErrFunds) {
+		t.Errorf("buying with nothing gave %v", err)
+	}
+	undo := f.earn(2) // 108 coins.
+	f.buy("Book")
+	f.wantCoins(48)
+	if _, err := f.Buy(t.Context(), book); !errors.Is(err, ErrFunds) {
+		t.Errorf("a second purchase gave %v", err)
+	}
+	// Taking back spent coins leaves a debt, and a debt blocks spending.
+	undo()
+	f.wantCoins(-60)
+	f.earn(2)
+	if _, err := f.Buy(t.Context(), book); !errors.Is(err, ErrFunds) {
+		t.Errorf("buying after a debt gave %v", err)
+	}
+}
+
 func TestWhatIsLeft(t *testing.T) {
 	f := setup(t)
 	f.earn(10)
-	game := f.create(minecraft())
-	snack := f.create(Input{Title: "Snack", Icon: "x", Currency: Coin, Price: 5})
+	book, snack := f.id("Book"), f.id("Snack")
 	for range 2 {
-		for _, id := range []int64{game.ID, snack.ID} {
-			if _, err := f.Buy(t.Context(), id); err != nil {
-				t.Fatal(err)
-			}
-		}
+		f.buy("Book")
+		f.buy("Snack")
 	}
-	f.wantLeft(game.ID, 60)
-	f.wantLeft(snack.ID, 2)
-
-	// It can be corrected while the reward is locked, and buying adds to that.
-	if err := f.Adjust(t.Context(), game.ID, 25); err != nil {
+	f.wantLeft(book, 60)
+	f.wantLeft(snack, 2)
+	// It can be corrected, and buying adds to that.
+	if err := f.Adjust(t.Context(), book, 25); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.Buy(t.Context(), game.ID); err != nil {
-		t.Fatal(err)
-	}
-	f.wantLeft(game.ID, 55)
-	f.wantLeft(snack.ID, 2)
+	f.buy("Book")
+	f.wantLeft(book, 55)
 	for _, left := range []int64{-1, config.MaxLeft + 1} {
-		if err := f.Adjust(t.Context(), game.ID, left); !errors.Is(err, ErrLeft) {
+		if err := f.Adjust(t.Context(), book, left); !errors.Is(err, ErrLeft) {
 			t.Errorf("setting it to %d gave %v", left, err)
 		}
 	}
 	if err := f.Adjust(t.Context(), 99, 5); !errors.Is(err, ErrNotFound) {
 		t.Errorf("a reward that doesn't exist gave %v", err)
 	}
-
-	// Off the market, it stays until it is used up, but can't be bought.
-	f.age(game.ID, config.RewardLock+time.Minute)
-	if err := f.Delete(t.Context(), game.ID); err != nil {
-		t.Fatal(err)
+	if err := f.Adjust(t.Context(), f.id("Youtube"), 5); !errors.Is(err, ErrCounted) {
+		t.Errorf("time that is counted could be made up: %v", err)
 	}
-	if list, err := f.List(t.Context()); err != nil || len(list) != 2 || !list[1].Gone || list[0].Gone {
+	// Off the market, it stays until it is used up, but can't be bought.
+	f.settle(market()[:2])
+	if list, err := f.List(t.Context()); err != nil || len(list) != 3 || !list[2].Gone || list[0].Gone {
 		t.Errorf("listed %+v (%v)", list, err)
 	}
-	if list, err := Market(t.Context(), f.db); err != nil || len(list) != 1 {
-		t.Errorf("for sale are %+v (%v)", list, err)
-	}
-	if _, err := f.Buy(t.Context(), game.ID); !errors.Is(err, ErrNotFound) {
+	if _, err := f.Buy(t.Context(), book); !errors.Is(err, ErrNotFound) {
 		t.Errorf("buying it gave %v", err)
 	}
-	if err := f.Adjust(t.Context(), game.ID, 0); err != nil {
+	if err := f.Adjust(t.Context(), book, 0); err != nil {
 		t.Fatal(err)
 	}
-	if list, err := f.List(t.Context()); err != nil || len(list) != 1 {
+	if list, err := f.List(t.Context()); err != nil || len(list) != 2 {
 		t.Errorf("listed %+v (%v)", list, err)
+	}
+	// Back on it, it is the same one.
+	f.settle(market())
+	if again := f.id("Book"); again != book {
+		t.Errorf("it came back as number %d, and was %d", again, book)
 	}
 }
 
 func TestPurchasesRememberWhatWasBought(t *testing.T) {
 	f := setup(t)
-	r := f.create(minecraft())
 	f.earn(1)
-	if _, err := f.Buy(t.Context(), r.ID); err != nil {
+	f.buy("Youtube")
+	list := market()
+	list[1].Title, list[1].Price, list[1].Icon = "Videos", 9, "tv"
+	f.settle(list)
+	if r, err := Market(t.Context(), f.db); err != nil || len(r) != 3 || r[1].Title != "Videos" || r[1].Price != 9 {
+		t.Errorf("for sale are %+v (%v)", r, err)
+	}
+	bought, err := f.Purchases(t.Context())
+	if err != nil || len(bought) != 1 || bought[0].Title != "Youtube" || bought[0].Icon != "smartphone" || bought[0].Price != 50 || *bought[0].Minutes != 30 {
+		t.Errorf("history is %+v (%v)", bought, err)
+	}
+}
+
+// Everything that was made by hand finds its place in the catalog.
+func TestRewardsFromBefore(t *testing.T) {
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
 		t.Fatal(err)
 	}
-	f.age(r.ID, config.RewardLock+time.Minute)
-	in := Input{Title: "Terraria", Icon: "y", Currency: Gem, Price: 9}
-	if _, err := f.Update(t.Context(), r.ID, in, false); err != nil {
+	defer db.Close()
+	f := &fixture{t, New(db, func(string, any) {}), nil}
+	f.exec(`INSERT INTO rewards (id, title, icon, type, target, minutes, currency, price, created_at, changed_at, archived_at) VALUES
+		(1, 'youtube', 'tv', 'time', 'youtube', 20, 'coin', 40, 0, 0, 5), (2, 'YouTube', 'tv', 'time', 'YouTube', 20, 'coin', 40, 0, 0, NULL),
+		(3, 'Golf', 'tv', 'time', 'Golf', 20, 'coin', 40, 0, 0, NULL), (4, 'Snack', 'tv', 'item', NULL, NULL, 'coin', 40, 0, 0, NULL)`)
+	f.exec(`INSERT INTO stock (reward_id, type, amount) VALUES (2, 'time', 45), (4, 'item', 3)`)
+	for range 2 {
+		f.settle(market())
+		if f.id("Youtube") != 2 || f.id("Snack") != 4 {
+			t.Error("a reward got another number")
+		}
+		if list, err := Market(t.Context(), db); err != nil || len(list) != 3 {
+			t.Errorf("for sale are %+v (%v)", list, err)
+		}
+		f.wantLeft(4, 3)
+		// It wasn't counted before, so what was left of it is now.
+		f.wantLeft(2, 0)
+		f.wantTime(45 * time.Minute)
+	}
+}
+
+func (f *fixture) wantTime(want time.Duration, used ...restrictors.Span) restrictors.Policy {
+	f.Helper()
+	p, err := f.Meter(f.Context(), used)
+	if err != nil || len(p.Allowances) != 1 || p.Allowances[0].Reward != "youtube" || p.Allowances[0].LeftMS != want.Milliseconds() {
+		f.Fatalf("want %v, got %+v (%v)", want, p, err)
+	}
+	return p
+}
+
+func TestMeter(t *testing.T) {
+	f := setup(t)
+	now := time.Now()
+	f.now = func() time.Time { return now }
+	at := func(from, to time.Duration) restrictors.Span {
+		return restrictors.Span{Reward: "youtube", From: now.Add(from).UnixMilli(), To: now.Add(to).UnixMilli()}
+	}
+	const s = time.Second
+	f.wantTime(0)
+	f.wantTime(0, at(-60*s, -50*s)) // Nothing to take.
+	f.earn(4)
+	f.buy("Youtube")
+	f.wantTime(1800 * s)
+	f.wantTime(1790*s, at(-30*s, -20*s))
+	f.wantTime(1790*s, at(-30*s, -20*s)) // The same again, because the answer got lost.
+	f.wantTime(1785*s, at(-25*s, -15*s)) // Another device, half at the same time.
+	f.wantTime(1780*s, at(-10*s, -5*s))
+	f.wantTime(1760*s, at(-40*s, 0)) // All of it at once. Only the 20 seconds that were missing count.
+	// Clocks are never quite the same, but nobody used anything tomorrow, last year or backwards.
+	f.wantTime(1758*s, at(0, time.Hour))
+	f.wantTime(1758*s, at(-365*24*time.Hour, -364*24*time.Hour), at(-50*s, -60*s), restrictors.Span{Reward: "book", From: 1, To: now.UnixMilli()}, restrictors.Span{Reward: "x", From: 1, To: 2})
+
+	// An emergency is free, however late a device tells about it.
+	now = now.Add(time.Hour)
+	if err := f.Emergency(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	list, err := f.Purchases(t.Context())
-	if err != nil || len(list) != 1 || list[0].Title != "Minecraft" || list[0].Icon != "mining" || list[0].Price != 50 || *list[0].Minutes != 30 {
-		t.Errorf("history is %+v (%v)", list, err)
+	until := now.Add(10 * time.Minute).UnixMilli()
+	now = now.Add(5 * time.Minute)
+	if err := f.Emergency(t.Context()); err != nil {
+		t.Fatal(err)
 	}
+	if p := f.wantTime(1758*s, at(-5*time.Minute, 0)); p.EmergencyUntil != until {
+		t.Error("the emergency got longer")
+	}
+	now = now.Add(6 * time.Minute)
+	f.wantTime(1698*s, at(-7*time.Minute, 0)) // One minute of it came after.
+
+	// Time never goes below nothing, and what was used for free isn't paid for later.
+	now = now.Add(time.Hour)
+	f.wantTime(0, at(-50*time.Minute, 0))
+	f.buy("Youtube")
+	f.wantTime(1800*s, at(-50*time.Minute, 0))
 }
 
 func TestDatabaseRejectsFreeMoneyAndRewrittenHistory(t *testing.T) {
 	f := setup(t)
-	r := f.create(minecraft())
 	f.earn(1)
-	if _, err := f.Buy(t.Context(), r.ID); err != nil {
-		t.Fatal(err)
-	}
+	f.buy("Youtube")
 	for name, sql := range map[string]string{
 		"overdraft":        `INSERT INTO ledger (award_id, currency, amount, created_at) SELECT id, 'coin', -5, 0 FROM awards WHERE source_type = 'purchase'`,
 		"refund":           `UPDATE awards SET reversed_at = 1 WHERE source_type = 'purchase'`,
@@ -383,19 +313,24 @@ func TestDatabaseRejectsFreeMoneyAndRewrittenHistory(t *testing.T) {
 	f.wantCoins(4)
 }
 
-func TestValidation(t *testing.T) {
-	f := setup(t)
-	for want, change := range map[error]func(*Input){
-		ErrTitle:     func(in *Input) { in.Title = " " },
-		ErrLongTitle: func(in *Input) { in.Title = strings.Repeat("x", 61) },
-		ErrMinutes:   func(in *Input) { in.Minutes = n(0) },
-		ErrCurrency:  func(in *Input) { in.Currency = "pearl" },
-		ErrPrice:     func(in *Input) { in.Price = 0 },
-	} {
-		in := minecraft()
-		change(&in)
-		if _, err := f.Create(t.Context(), in, true); !errors.Is(err, want) {
-			t.Errorf("got %v, want %v", err, want)
+func TestCatalog(t *testing.T) {
+	list, err := Catalog()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, titles := map[string]bool{}, map[string]bool{}
+	for _, e := range list {
+		if e.Key == "" || e.Title == "" || keys[e.Key] || titles[strings.ToLower(e.Title)] || e.Price < 1 || e.Currency != Coin && e.Currency != Gem || e.Minutes != nil && *e.Minutes < 1 || !slices.Contains(Icons, e.Icon) {
+			t.Errorf("something is wrong with %+v", e)
+		}
+		keys[e.Key], titles[strings.ToLower(e.Title)] = true, true
+		if restrictors.Restricts(e.Key) && e.Minutes == nil {
+			t.Errorf("%s has a restrictor but sells no time", e.Key)
+		}
+	}
+	for _, key := range restrictors.Rewards() {
+		if !keys[key] {
+			t.Errorf("nobody can buy time for the restrictor %s", key)
 		}
 	}
 }

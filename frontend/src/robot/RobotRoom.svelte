@@ -25,7 +25,6 @@
     { icon: 'home', label: 'A room', text: 'Make a new room: ' },
     { icon: 'medal', label: 'A medal', text: 'Make a medal for ' },
     { icon: 'theme', label: 'A theme', text: 'Make a theme that feels like ' },
-    { icon: 'rewards', label: 'Rewards', text: 'Suggest some rewards: ' },
   ];
 
   let composer: ReturnType<typeof Composer>;

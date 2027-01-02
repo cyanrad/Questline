@@ -63,15 +63,16 @@ Update the server and client together. The server stores local dates and five-mi
 
 ## The robot
 
-A small robot on a page of his own makes new furniture, rooms, medals, themes and rewards when it is asked to.
+A small robot on a page of his own makes new furniture, rooms, medals and themes when it is asked to.
 It needs Claude Code or Codex, installed and logged in, or an API key for one of them.
 It gets to see skill names, recent task and project titles, rewards, balances and what is in the house.
 Conversations and attached pictures stay in the data folder.
 
 ## Restrictors
 
-Install the updated server first. The [setup guide](docs/restrictors.md) covers Windows, Chromium browsers and Android.
-In Rewards, open the shield to enable this device, link time rewards and start a ten-minute emergency break.
+Install the updated server first. The [setup guide](docs/restrictors.md) covers Windows and Android.
+What can be bought is in [`core/rewards/rewards.json`](core/rewards/rewards.json), and what opens for that time is in [`restrictors/`](restrictors).
+In Rewards, open the shield to set up this device and to start a ten-minute emergency break.
 
 ## Data
 
@@ -85,7 +86,8 @@ Dev builds use `%APPDATA%\Questline Dev` instead, so they never touch real balan
 - `core/config/config.go` holds every formula and constant.
 - `core/store/migrations/` holds the schema. Never edit a migration that has shipped; add a new one.
 - `core/projects/` and `core/tags/` hold gems and the skill tree.
-- `core/rewards/` holds the market and purchases. The 7-day lock itself lives in the database, in `0004_rewards.sql`.
+- `core/rewards/` holds the market and purchases. What is for sale is in its `rewards.json`.
+- `restrictors/` says what only opens for time that was bought. Its folder `device/` measures and closes it.
 - `core/home/` holds the house that pearls build.
   `catalog.json` lists every room, piece of furniture and medal, and what has to be done to earn it.
   `needs.go` holds everything that can be counted toward that.

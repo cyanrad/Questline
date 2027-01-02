@@ -2,8 +2,6 @@
   import { onMount } from 'svelte';
   import { flip } from 'svelte/animate';
   import { Currency as Kind, game, type Purchase, type Reward } from '../game.svelte.js';
-  import Currency from '../ui/Currency.svelte';
-  import Icon from '../ui/Icon.svelte';
   import IconButton from '../ui/IconButton.svelte';
   import { PointerEffects } from '../ui/pointer.js';
   import { pay, sparks, toss } from './flights.js';
@@ -11,14 +9,11 @@
   import History from './History.svelte';
   import Restrictors from './Restrictors.svelte';
   import { access } from './access.svelte.js';
-  import { lockedFor } from './lock.js';
-  import PictureDialog from './PictureDialog.svelte';
   import RewardCard from './RewardCard.svelte';
-  import RewardDialog from './RewardDialog.svelte';
 
   const shelves = [
-    { kind: Kind.Coin, name: 'coin' as const, label: 'New reward for coins' },
-    { kind: Kind.Gem, name: 'gem' as const, label: 'New reward for gems' },
+    { kind: Kind.Coin, label: 'Coin rewards' },
+    { kind: Kind.Gem, label: 'Gem rewards' },
   ];
 
   let market: HTMLElement;
@@ -74,14 +69,10 @@
 <Restrictors />
 <main bind:this={market} onpointermove={(e) => effects?.move(e)} onpointerleave={() => effects?.release()}>
   {#each shelves as shelf (shelf.kind)}
-    <section aria-label={shelf.name === 'coin' ? 'Coin rewards' : 'Gem rewards'}>
+    <section aria-label={shelf.label}>
       {#each shown.filter((r) => r.currency === shelf.kind) as reward (reward.id)}
         <div animate:flip={{ duration: 220 }}><RewardCard {reward} arriving={arriving?.id === reward.id ? arriving.amount : 0} onbuy={buy} /></div>
       {/each}
-      <button type="button" class="new" title={shelf.label} aria-label={shelf.label} onclick={() => (game.editingReward = shelf.kind)}>
-        <Icon name="add" size={20} />
-        <Currency kind={shelf.name} size={15} />
-      </button>
     </section>
   {/each}
 </main>
@@ -92,11 +83,6 @@
 {/if}
 {#if history}
   <History onclose={() => (history = false)} />
-{/if}
-{#if typeof game.editingReward === 'object' && game.editingReward && lockedFor(game.editingReward.lockedUntil)}
-  <PictureDialog reward={game.editingReward} onclose={() => (game.editingReward = null)} />
-{:else if game.editingReward}
-  <RewardDialog subject={game.editingReward} onclose={() => (game.editingReward = null)} />
 {/if}
 
 <style>
@@ -115,25 +101,6 @@
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(146px, 1fr));
     gap: var(--board-gap);
-  }
-
-  .new {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 14px;
-    min-height: 178px;
-    border-radius: var(--radius-l);
-    background: var(--well);
-    border: 1px solid var(--edge);
-    box-shadow: var(--shadow-well);
-    color: var(--groove);
-    transition: color var(--quick);
-  }
-
-  .new:hover {
-    color: var(--text);
   }
 
   /* Takes no room, right below the market, so it clears the tabs of a phone by itself. */
@@ -162,10 +129,6 @@
     section {
       --board-gap: 10px;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
-
-    .new {
-      min-height: 100px;
     }
   }
 </style>
