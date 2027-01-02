@@ -27,7 +27,7 @@ const order: Record<SortKey, (a: Sortable, b: Sortable) => number> = {
 };
 
 export function sortTasks<T extends Sortable>(tasks: T[], key: SortKey): T[] {
-  return tasks.toSorted((a, b) => order[key](a, b) || newest(a, b));
+  return [...tasks].sort((a, b) => order[key](a, b) || newest(a, b));
 }
 
 export function asSortKey(value: string | undefined): SortKey {

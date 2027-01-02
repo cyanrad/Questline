@@ -20,7 +20,7 @@ func hostOf(address string) string {
 	return restrictors.Clean(u.Hostname())
 }
 
-// known remembers the rewards of hosts, so that nobody has to wait for a resolver. A new host is free until it
+// known remembers the rewards of places, so that nobody has to wait for a resolver. A new host is free until it
 // answers, which is a moment later.
 type known struct {
 	sorter *restrictors.Sorter
@@ -36,26 +36,52 @@ type answer struct {
 // The sorter has a memory of its own, so this only has to last until the next look.
 const askAgain = 10 * time.Second
 
+// A page on this computer is read again after this long. One that was found stays what it is for longer.
+const readAgain, readFoundAgain = 20 * time.Second, 5 * time.Minute
+
 func newKnown() *known { return &known{sorter: restrictors.NewSorter(), hosts: map[string]answer{}} }
 
 func (k *known) reward(host string) string {
-	if reward := restrictors.Site(host); reward != "" || host == "" {
-		return reward
+	if host == "" {
+		return ""
+	}
+	here := local(host)
+	if !here {
+		if reward := restrictors.Site(host); reward != "" {
+			return reward
+		}
 	}
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	a := k.hosts[host]
-	if time.Since(a.at) > askAgain {
+	again := askAgain
+	if here {
+		again = readAgain
+		if a.reward != "" {
+			again = readFoundAgain
+		}
+	}
+	if time.Since(a.at) > again {
 		if len(k.hosts) > 2000 {
 			clear(k.hosts)
 		}
 		k.hosts[host] = answer{a.reward, time.Now()}
 		go func() {
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 			defer cancel()
-			reward := k.sorter.Site(ctx, host)
+			var reward string
+			at := time.Now()
+			if here {
+				var err error
+				if reward, err = readLocal(ctx, host); err != nil {
+					// It may be starting or busy, so it isn't left alone for as long as usual.
+					reward, at = a.reward, at.Add(3*time.Second-again)
+				}
+			} else {
+				reward = k.sorter.Site(ctx, host)
+			}
 			k.mu.Lock()
-			k.hosts[host] = answer{reward, time.Now()}
+			k.hosts[host] = answer{reward, at}
 			k.mu.Unlock()
 		}()
 	}

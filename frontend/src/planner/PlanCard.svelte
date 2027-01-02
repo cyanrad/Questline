@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Line } from '../../bindings/questline/core/planner/models.js';
+  import { groupBy } from '../lib/group.js';
   import { messageOf, type Project, type Task } from '../game.svelte.js';
   import { toneOf } from '../projects/verticals.js';
   import Icon from '../ui/Icon.svelte';
@@ -23,7 +24,7 @@
   const waits = $derived(plan.status === PlanStatus.Open);
   const gone = $derived(plan.status === PlanStatus.Discarded || plan.status === PlanStatus.Replaced);
   const days = $derived(
-    [...Map.groupBy(plan.lines ?? [], (l) => l.day)]
+    [...groupBy(plan.lines ?? [], (l) => l.day)]
       .sort(([a], [b]) => a.localeCompare(b))
       .map(([day, lines]) => ({ day, lines: lines.sort((a, b) => a.start - b.start) })),
   );

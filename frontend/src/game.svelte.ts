@@ -16,6 +16,7 @@ import { Chests, Home, Ideas, Mastery as Masteries, Planner, Player, Projects, R
 import type { SortKey } from './lib/sort.js';
 import { localDay, minute, moment, spent } from './planner/calendar.js';
 import { clock } from './ui/clock.js';
+import { groupBy } from './lib/group.js';
 
 export { Currency, ProjectStatus, Status, UnlockKind, Vertical };
 export type { Award, ChestState, Gain, Idea, Input, Mastery, Move, Prize, Project, ProjectInput, Purchase, Reward, Tag, Task };
@@ -69,7 +70,7 @@ class Game {
   /** Every time that is set aside for a task, first to last. */
   sessions = $state.raw<Session[]>([]);
   /** The same for each task. */
-  plans = $derived(Map.groupBy(this.sessions, (s) => s.taskId));
+  plans = $derived(groupBy(this.sessions, (s) => s.taskId));
   tasks = $derived(
     this.#listed.map((t) => {
       const worth = t.status === Status.Done ? undefined : this.#worth[t.id];

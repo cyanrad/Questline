@@ -6,7 +6,7 @@ import (
 )
 
 // funTimes has too many sites to name, so they are kept as digests in fun.txt. A resolver knows the rest.
-var funTimes = Restrictor{Reward: "fun-times", Digests: read(funList), Sorted: true}
+var funTimes = Restrictor{Reward: "fun-times", Digests: read(funList), Sorted: true, Android: []string{"local.captions"}}
 
 //go:embed fun.txt
 var funList string

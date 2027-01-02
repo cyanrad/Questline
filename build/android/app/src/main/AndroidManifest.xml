@@ -36,6 +36,7 @@
         <package android:name="com.instagram.lite" />
         <package android:name="com.mojang.minecraftpe" />
         <package android:name="com.mojang.minecrafttrialpe" />
+        <package android:name="local.captions" />
     </queries>
 
     <!-- There is nothing to back up: everything is on the server, and a login can't be read on another phone. -->

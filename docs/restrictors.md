@@ -9,7 +9,7 @@ Nobody can make or change either of them in the app, and neither can the robot.
 | Youtube | The site, its players on other pages, and its apps. YouTube Music stays open. |
 | Instagram | The site and its apps. |
 | Minecraft | The Java and Bedrock editions on the computer, and the app on the phone. Launchers stay open. |
-| Fun Times | A list that is kept as digests in `restrictors/fun.txt`, and what the resolver in `restrictors/sort.go` adds to it. |
+| Fun Times | A list that is kept as digests in `restrictors/fun.txt`, and what the resolver in `restrictors/sort.go` adds to it. Pages on this computer are known by the words in `restrictors/words.txt`, whatever their files, folders and ports are called. |
 | Wife, Netflix, RedPill AI | Nothing is restricted. What is left of them is changed by hand. |
 
 To change a price, edit the JSON.

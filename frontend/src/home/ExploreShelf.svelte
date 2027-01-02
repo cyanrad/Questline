@@ -56,7 +56,7 @@
 <Tile name="Start it" hint="Hold to start" {price} {was} ready={name.trim() !== ''} dim={name.trim() === ''} tone={chosen.tone} act={(tile) => void begin(tile)}>
   <span class="picture" style:color={chosen.tone}><Icon name={chosen.icon} size={36} /></span>
 </Tile>
-{#each pursuits.toReversed() as p (p.id)}
+{#each [...pursuits].reverse() as p (p.id)}
   <span class="started well" {@attach label.on(() => ({ text: p.name, note: since(p) }))}>
     <Icon name={p.kind === PursuitKind.Hobby ? 'hobby' : 'project'} size={26} />
   </span>

@@ -207,7 +207,7 @@
   });
 
   function showPlan(plan: Plan): void {
-    const line = plan.lines?.toSorted((a, b) => a.day.localeCompare(b.day) || a.start - b.start)[0];
+    const line = [...(plan.lines ?? [])].sort((a, b) => a.day.localeCompare(b.day) || a.start - b.start)[0];
     if (line && planning && !tight.current) void show(line.day, line.start);
   }
 

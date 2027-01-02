@@ -134,7 +134,7 @@ func (p *pages) look(s *screen, hwnd uintptr, front bool) {
 		v.strip = f.strip
 		var hosts []string
 		for _, page := range f.pages {
-			if host := hostOf(page); host != "" {
+			if host := placeOf(page); host != "" {
 				hosts = append(hosts, host)
 			}
 		}

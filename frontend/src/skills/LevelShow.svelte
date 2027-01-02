@@ -20,7 +20,7 @@
   const STAGGER = 260;
 
   // Frozen at the start, so nothing shifts while it plays.
-  const all = untrack(() => tags.toSorted((a, b) => b.gained - a.gained || b.level - a.level));
+  const all = untrack(() => [...tags].sort((a, b) => b.gained - a.gained || b.level - a.level));
   const pages = [all.slice(0, TOP), all.slice(TOP)].filter((page) => page.length);
   let page = $state(0);
   const shown = $derived(pages[page]);
