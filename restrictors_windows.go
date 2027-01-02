@@ -13,8 +13,9 @@ import (
 	"questline/restrictors/device"
 )
 
-// An update of the helper waits until nothing restricted was around for this long.
-const quietFor = 5 * time.Minute
+// An update of the helper waits until nothing restricted was around for quietFor, but no longer than waitFor. Until
+// Windows has started it again, which takes a minute at most, sites stay closed.
+const quietFor, waitFor = 20 * time.Second, 10 * time.Minute
 
 // computer is this one, for client.LocalRules.
 type computer struct{}
@@ -48,6 +49,18 @@ func (computer) Emergency(ctx context.Context) error {
 		return errRelease
 	}
 	return device.Emergency(ctx)
+}
+
+// Refresh has the helper look for the version that this app has already, instead of waiting for its own time.
+func (computer) Refresh(ctx context.Context) {
+	for range 5 {
+		report, err := device.Ask(ctx)
+		if !production || client.Version == "" || err != nil || report.Version == client.Version {
+			return
+		}
+		_ = device.LookForUpdate(ctx) // It looks by itself later.
+		time.Sleep(90 * time.Second)
+	}
 }
 
 func (computer) Enable(ctx context.Context) error {
@@ -107,15 +120,24 @@ func runRestrictors() error {
 	m := device.NewMeter(filepath.Join(home, "restrictors.json"), func(ctx context.Context, spans []restrictors.Span) (restrictors.Policy, error) {
 		return server.Load().Meter(ctx, spans)
 	})
-	leave := func() bool { return false }
+	look, leave := func() {}, func() bool { return false }
 	if production && device.Protected() {
 		// It takes newer versions from where they are released, and never from the app, which anybody can change.
 		updates := client.NewUpdates(server.Load(), home, "questline.exe", nil)
 		go updates.Run(context.Background(), func(error) {}) // It looks again later.
+		look = updates.Wake
+		var since time.Time
 		leave = func() bool {
 			file := updates.Ready()
-			return file != "" && m.Idle(quietFor) && device.Replace(file) == nil // Windows starts the new one.
+			if file == "" {
+				since = time.Time{}
+				return false
+			}
+			if since.IsZero() {
+				since = time.Now()
+			}
+			return (m.Idle(quietFor) || time.Since(since) > waitFor) && device.Replace(file) == nil // Windows starts the new one.
 		}
 	}
-	return device.Watch(context.Background(), m, client.Version, leave)
+	return device.Watch(context.Background(), m, client.Version, look, leave)
 }

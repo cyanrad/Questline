@@ -35,7 +35,7 @@ func TestWhatCountsInABrowser(t *testing.T) {
 
 func TestStatus(t *testing.T) {
 	started := 0
-	h := status(func() Report { return Report{Version: "1.2"} }, func() { started++ })
+	h := status(func() Report { return Report{Version: "1.2"} }, func() { started++ }, func() {})
 	ask := func(method, path string, change func(r *http.Request)) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, nil)
 		r.Host = Address

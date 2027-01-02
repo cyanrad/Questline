@@ -53,6 +53,12 @@ func Emergency(ctx context.Context) error {
 	return err
 }
 
+// LookForUpdate has the helper look for a newer version of itself now.
+func LookForUpdate(ctx context.Context) error {
+	_, err := ask(ctx, http.MethodPost, "/update")
+	return err
+}
+
 func ask(ctx context.Context, method, path string) (Report, error) {
 	var out Report
 	ctx, cancel := context.WithTimeout(ctx, time.Second)

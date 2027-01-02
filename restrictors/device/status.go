@@ -24,8 +24,9 @@ type Report struct {
 // askHeader is on every request of the app. No website can send it without asking first, and nobody answers that.
 const askHeader = "X-Questline"
 
-// status answers the app. All that anybody can tell the helper to do is to start an emergency.
-func status(report func() Report, emergency func()) http.Handler {
+// status answers the app. All that anybody can tell the helper to do is to start an emergency, and to
+// look whether there is a newer version where they are released.
+func status(report func() Report, emergency, update func()) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A website that happens to be open can't hide where it comes from.
 		if r.Host != Address || r.Header.Get(askHeader) == "" || r.Header.Get("Origin") != "" {
@@ -36,6 +37,8 @@ func status(report func() Report, emergency func()) http.Handler {
 		case "GET /status":
 		case "POST /emergency":
 			emergency()
+		case "POST /update":
+			update()
 		default:
 			http.NotFound(w, r)
 			return

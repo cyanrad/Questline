@@ -27,8 +27,8 @@ const (
 
 // Watch is the helper: it measures and closes what this user has open until the context ends. It runs in the user's
 // own desktop, whether or not the app is there. It asks
-// once a minute whether it should leave.
-func Watch(ctx context.Context, m *Meter, version string, leave func() bool) error {
+// every few seconds whether it should leave.
+func Watch(ctx context.Context, m *Meter, version string, look func(), leave func() bool) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	listener, err := net.Listen("tcp", Address)
@@ -39,7 +39,7 @@ func Watch(ctx context.Context, m *Meter, version string, leave func() bool) err
 	p := newPages(m)
 	srv := &http.Server{ReadHeaderTimeout: 3 * time.Second, Handler: status(func() Report {
 		return Report{Version: version, Online: m.Online(), Sees: p.seeing(), Network: network.Load(), Policy: m.Policy()}
-	}, m.Emergency)}
+	}, m.Emergency, look)}
 	defer srv.Close()
 	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Serve(listener) }()
@@ -73,7 +73,7 @@ func Watch(ctx context.Context, m *Meter, version string, leave func() bool) err
 			return err
 		case <-tick.C:
 		}
-		if time.Since(asked) > time.Minute {
+		if time.Since(asked) > 10*time.Second {
 			if asked = time.Now(); leave() {
 				return nil
 			}

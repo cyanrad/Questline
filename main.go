@@ -108,6 +108,7 @@ func run() error {
 		go server.Run(ctx)
 		go updates.Run(ctx, failed)
 		go installAtRest(ctx, server, updates, hidden, tried, failed)
+		go computer{}.Refresh(ctx)
 	})
 
 	window = app.Window.NewWithOptions(application.WebviewWindowOptions{
