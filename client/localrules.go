@@ -1,6 +1,10 @@
 package client
 
-import "context"
+import (
+	"context"
+
+	"questline/restrictors"
+)
 
 // LocalRules is what the screen can ask of the computer it runs on, to set up the restrictors there. It is device
 // setup only: neither a server nor the robot can turn it on. How it is done is up to the desktop app.
@@ -27,6 +31,8 @@ type Helper struct {
 type Device interface {
 	Status(ctx context.Context) Helper
 	Enable(ctx context.Context) error
+	Policy(ctx context.Context) (restrictors.Policy, error)
+	Emergency(ctx context.Context) error
 }
 
 func NewLocalRules(d Device) *LocalRules { return &LocalRules{d} }
@@ -36,3 +42,11 @@ func (l *LocalRules) Status(ctx context.Context) Helper { return l.device.Status
 
 // Enable installs the helper, which runs from then on. The system asks for an administrator first.
 func (l *LocalRules) Enable(ctx context.Context) error { return l.device.Enable(ctx) }
+
+// Policy is what this computer goes by, for when the server can't be asked.
+func (l *LocalRules) Policy(ctx context.Context) (restrictors.Policy, error) {
+	return l.device.Policy(ctx)
+}
+
+// Emergency opens everything on this computer for a while, without the server.
+func (l *LocalRules) Emergency(ctx context.Context) error { return l.device.Emergency(ctx) }

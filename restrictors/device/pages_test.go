@@ -34,24 +34,35 @@ func TestWhatCountsInABrowser(t *testing.T) {
 }
 
 func TestStatus(t *testing.T) {
-	h := status(func() Report { return Report{Version: "1.2"} })
-	ask := func(host, origin, path string) *httptest.ResponseRecorder {
-		r := httptest.NewRequest("GET", path, nil)
-		r.Host = host
-		if origin != "" {
-			r.Header.Set("Origin", origin)
-		}
+	started := 0
+	h := status(func() Report { return Report{Version: "1.2"} }, func() { started++ })
+	ask := func(method, path string, change func(r *http.Request)) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(method, path, nil)
+		r.Host = Address
+		r.Header.Set(askHeader, "1")
+		change(r)
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		return w
 	}
+	app := func(*http.Request) {}
 	var got Report
-	if err := json.Unmarshal(ask(Address, "", "/status").Body.Bytes(), &got); err != nil || got.Version != "1.2" {
+	if err := json.Unmarshal(ask("GET", "/status", app).Body.Bytes(), &got); err != nil || got.Version != "1.2" {
 		t.Errorf("the app hears %+v (%v)", got, err)
 	}
-	for _, w := range []*httptest.ResponseRecorder{ask(Address, "https://example.org", "/status"), ask("example.org:39481", "", "/status"), ask(Address, "", "/")} {
-		if w.Code != http.StatusForbidden {
-			t.Errorf("a website hears %s", w.Body)
+	for name, change := range map[string]func(r *http.Request){
+		"a website": func(r *http.Request) { r.Header.Set("Origin", "https://example.org") }, "a renamed host": func(r *http.Request) { r.Host = "example.org:39481" },
+		"a form": func(r *http.Request) { r.Header.Del(askHeader) },
+	} {
+		if w := ask("POST", "/emergency", change); w.Code != http.StatusForbidden || started != 0 {
+			t.Errorf("%s started an emergency", name)
 		}
+	}
+	ask("GET", "/emergency", app)
+	if started != 0 {
+		t.Error("looking started an emergency")
+	}
+	if ask("POST", "/emergency", app); started != 1 {
+		t.Error("the app can't start an emergency")
 	}
 }

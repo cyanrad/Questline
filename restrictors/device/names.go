@@ -28,6 +28,9 @@ type Names struct {
 	meter *Meter
 	// site returns the reward that a host needs.
 	site func(ctx context.Context, host string) string
+	// stand gives a site that is open an address of its own, so that its traffic can be told apart. Without it every
+	// site has its real one.
+	stand func(host, reward string) [4]byte
 	// ask passes a question on to somebody who knows.
 	ask func(ctx context.Context, query []byte) ([]byte, error)
 }
@@ -53,6 +56,9 @@ func (n *Names) Answer(ctx context.Context, query []byte) []byte {
 	if reward != "" && !n.meter.Open(reward) {
 		n.meter.Refresh() // It may have been bought just now, and then the next question gets an answer.
 		return nowhere(query, kind, end)
+	}
+	if reward != "" && n.stand != nil {
+		return standIn(query, kind, end, n.stand(host, reward))
 	}
 	raw := <-answer
 	if raw == nil {
@@ -108,6 +114,16 @@ func nowhere(query []byte, kind uint16, end int) []byte {
 	return append(out, make([]byte, size)...)
 }
 
+// standIn is the only address that a site has. Anything else about it would lead around that.
+func standIn(query []byte, kind uint16, end int, address [4]byte) []byte {
+	out := reply(query, end, 0)
+	if kind != typeA {
+		return out
+	}
+	out[7] = 1
+	return append(append(out, 0xC0, 12, 0, typeA, 0, 1, 0, 0, 0, remember, 0, 4), address[:]...)
+}
+
 // shorten makes sure that nobody remembers an answer for long. One that it can't read stays as it is.
 func shorten(raw []byte) {
 	_, _, at, err := questionOf(raw)
@@ -151,8 +167,8 @@ func askOne(servers func() []string) func(ctx context.Context, query []byte) ([]
 		err := errors.New("there is nobody to ask")
 		for _, server := range servers() {
 			var raw []byte
-			if raw, err = ask(ctx, "udp", server, query); err == nil && len(raw) > 2 && raw[2]&2 != 0 {
-				raw, err = ask(ctx, "tcp", server, query) // It didn't fit.
+			if raw, err = askServer(ctx, "udp", server, query); err == nil && len(raw) > 2 && raw[2]&2 != 0 {
+				raw, err = askServer(ctx, "tcp", server, query) // It didn't fit.
 			}
 			if err == nil {
 				return raw, nil
@@ -162,7 +178,7 @@ func askOne(servers func() []string) func(ctx context.Context, query []byte) ([]
 	}
 }
 
-func ask(ctx context.Context, network, server string, query []byte) ([]byte, error) {
+func askServer(ctx context.Context, network, server string, query []byte) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 	c, err := (&net.Dialer{}).DialContext(ctx, network, net.JoinHostPort(server, "53"))

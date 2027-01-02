@@ -8,12 +8,10 @@ interface Phone {
   tick(): void;
   /** Installs the newer version that was downloaded. */
   install(): void;
-  /** Opens the settings in which the app is allowed to see what is on the screen. */
-  restrictors(): void;
-  restricting(): boolean;
-  /** Asks to be the one who tells the phone where sites are. */
-  guardNetwork(): void;
-  guardingNetwork(): boolean;
+  /** What the restrictors may do on this phone, as JSON. */
+  allowed(): string;
+  /** Takes the user to where they can allow one of these. */
+  allow(what: 'network' | 'apps' | 'close'): void;
 }
 
 declare global {

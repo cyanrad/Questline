@@ -38,13 +38,18 @@ func Watch(ctx context.Context, m *Meter, version string, leave func() bool) err
 	var network atomic.Bool
 	p := newPages(m)
 	srv := &http.Server{ReadHeaderTimeout: 3 * time.Second, Handler: status(func() Report {
-		return Report{Version: version, Online: m.Online(), Sees: p.seeing(), Network: network.Load()}
-	})}
+		return Report{Version: version, Online: m.Online(), Sees: p.seeing(), Network: network.Load(), Policy: m.Policy()}
+	}, m.Emergency)}
 	defer srv.Close()
-	stopped := make(chan error, 2)
+	stopped := make(chan error, 1)
 	go func() { stopped <- srv.Serve(listener) }()
 	go m.Run(ctx)
-	go func() { stopped <- p.watch(ctx) }()
+	go func() {
+		// Programs are still watched while this doesn't work.
+		for ; ctx.Err() == nil; sleep(ctx, 10*time.Second) {
+			_ = p.watch(ctx)
+		}
+	}()
 	if c, err := net.ListenPacket("udp4", namesAddress); err == nil {
 		defer c.Close()
 		names := &Names{meter: m, site: named, ask: askOne(func() []string { return resolvers })}

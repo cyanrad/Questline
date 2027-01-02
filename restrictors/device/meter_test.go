@@ -171,7 +171,7 @@ func TestWakingUpAsksFirst(t *testing.T) {
 	// Nobody there to ask means closed.
 	w.bought, w.offline = 0, true
 	w.now = w.now.Add(time.Hour)
-	m.Left = nil
+	m.Allowances = nil
 	m.Use("a")
 	m.sync(t.Context())
 	if m.Look("a") != Closed {
@@ -205,6 +205,37 @@ func TestEmergencyIsFree(t *testing.T) {
 		t.Errorf("spent %v in an emergency", w.spent())
 	}
 	w.now = w.now.Add(6 * time.Minute)
+	m.sync(t.Context())
+	if m.Look("a") != Closed {
+		t.Error("the emergency doesn't end")
+	}
+}
+
+func TestEmergencyWithoutServer(t *testing.T) {
+	w := newWorld(t)
+	m := start(w, 1)
+	w.offline = true
+	w.watch(90*time.Second, m)
+	if m.Look("a") != Closed {
+		t.Fatal("it is open without any time")
+	}
+	m.Emergency()
+	until := m.Policy().EmergencyUntil
+	w.watch(time.Minute, m)
+	m.Emergency()
+	if p := m.Policy(); m.Look("a") != Open || until != w.now.Add(9*time.Minute).UnixMilli() || p.EmergencyUntil != until || p.Allowances[0].LeftMS != 0 {
+		t.Errorf("the device goes by %+v", p)
+	}
+	// It survives a restart, and a server that knows nothing about it. None of it was used.
+	w.offline = false
+	m = w.meter()
+	w.watch(time.Minute, m)
+	if m.Look("a") != Open {
+		t.Error("the server ended it")
+	}
+	w.want("spent", w.spent(), time.Minute)
+	w.now = w.now.Add(9 * time.Minute)
+	m.Use()
 	m.sync(t.Context())
 	if m.Look("a") != Closed {
 		t.Error("the emergency doesn't end")

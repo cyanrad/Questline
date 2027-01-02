@@ -1,6 +1,5 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { Rewards } from '../../bindings/questline/api/index.js';
   import * as Local from '../../bindings/questline/client/localrules.js';
   import { HelperState, type Helper } from '../../bindings/questline/client/models.js';
   import { game } from '../game.svelte.js';
@@ -12,7 +11,7 @@
   let busy = $state(false);
   let helper = $state.raw<Helper | null>(null);
   /** What this phone is allowed to do. */
-  let allowed = $state.raw({ screen: false, network: false });
+  let allowed = $state.raw({ network: false, apps: false, close: false });
 
   /** One thing that keeps this device closed: what it is, whether it works, and how to get there. */
   interface Part {
@@ -26,24 +25,24 @@
   const parts = $derived.by((): Part[] => {
     if (phone) {
       return [
-        { name: 'Apps and sites', ok: allowed.screen, text: allowed.screen ? 'On' : 'Allow Questline Restrictors in Accessibility.', fix: 'Open', run: () => phone!.restrictors() },
-        { name: 'Network', ok: allowed.network, text: allowed.network ? 'On' : 'Closes sites in every app. Runs as a VPN that stays on this phone.', fix: 'Turn on', run: () => phone!.guardNetwork() },
+        { name: 'Sites', ok: allowed.network, text: allowed.network ? 'On' : 'In every browser. Runs as a VPN that stays on this phone.', fix: 'Turn on', run: () => phone!.allow('network') },
+        { name: 'Apps', ok: allowed.apps, text: allowed.apps ? 'On' : 'Allow Questline to see which app is in front.', fix: 'Open', run: () => phone!.allow('apps') },
+        { name: 'Closing apps', ok: allowed.close, text: allowed.close ? 'On' : 'Allow Questline to appear on top, so it can leave an app.', fix: 'Open', run: () => phone!.allow('close') },
       ];
     }
     if (!helper || helper.state === HelperState.HelperNone) return [];
     const on = helper.state !== HelperState.HelperOff;
-    const online = helper.state === HelperState.HelperOn;
     return [
       {
-        name: 'This computer', ok: online, fix: on ? undefined : 'Turn on', run: () => Local.Enable(),
-        text: !on ? 'Every browser and program. Windows asks for an administrator, now and to remove it.' : online ? 'On' : 'On, but the server is out of reach',
+        name: 'This computer', ok: on, fix: on ? undefined : 'Turn on', run: () => Local.Enable(),
+        text: !on ? 'Every browser and program. Windows asks for an administrator, now and to remove it.' : 'On',
       },
       ...(on ? [{ name: 'Network', ok: helper.network, text: helper.network ? 'On' : 'Being set up' }] : []),
     ];
   });
 
   async function check(): Promise<void> {
-    if (phone) allowed = { screen: phone.restricting(), network: phone.guardingNetwork() };
+    if (phone) allowed = JSON.parse(phone.allowed()) as typeof allowed;
     else helper = await Local.Status().catch(() => null);
   }
 
@@ -72,8 +71,7 @@
     busy = false;
   }
 
-  const rescue = () => attempt(() => Rewards.Emergency());
-  const titleOf = (id: number) => game.rewards.find((r) => r.id === id)?.title ?? '';
+  const rescue = () => attempt(() => access.rescue());
 </script>
 
 <div class="controls plate">
@@ -101,10 +99,11 @@
     {:else}
       {#if helper}<small>Use the Windows release to set up this computer.</small>{/if}
     {/each}
-    {#if access.error}<small role="alert">{access.error}</small>{/if}
+    {#if access.error}<small role="alert">{access.error}</small>
+    {:else if access.local}<small>The server is out of reach. This device goes on with the time it knows, and tells it later.</small>{/if}
     <div class="times">
       {#each access.allowances as a (a.reward)}
-        <span class={{ empty: !a.leftMs }}>{titleOf(a.rewardId)} <b>{clock(a.leftMs)}</b></span>
+        <span class={{ empty: !a.leftMs }}>{a.title} <b>{clock(a.leftMs)}</b></span>
       {/each}
     </div>
   </section>

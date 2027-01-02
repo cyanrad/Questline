@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="restrictors">Questline Restrictors</string>
-    <string name="restrictor_description">Sees which apps are on the screen and which site a browser shows, and goes back to the home screen when one of them has no time left. Your Questline server only hears which reward was used, and when.</string>
+    <string name="restrictors_on">Restrictors are on</string>
     <string name="app_name">Questline</string>
 </resources>

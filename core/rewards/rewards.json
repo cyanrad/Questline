@@ -1,5 +1,4 @@
 [
-  { "key": "reels", "title": "Reels", "icon": "smartphone", "minutes": 10, "currency": "coin", "price": 25 },
   { "key": "instagram", "title": "Instagram", "icon": "photo-camera", "minutes": 10, "currency": "coin", "price": 25 },
   { "key": "wife", "title": "Wife", "icon": "cat", "minutes": 60, "currency": "coin", "price": 30 },
   { "key": "youtube", "title": "Youtube", "icon": "smartphone", "minutes": 30, "currency": "coin", "price": 50 },

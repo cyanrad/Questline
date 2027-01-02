@@ -10,7 +10,7 @@ Nobody can make or change either of them in the app, and neither can the robot.
 | Instagram | The site and its apps. |
 | Minecraft | The Java and Bedrock editions on the computer, and the app on the phone. Launchers stay open. |
 | Fun Times | A list that is kept as digests in `restrictors/fun.txt`, and what the resolver in `restrictors/sort.go` adds to it. |
-| Reels, Wife, Netflix, RedPill AI | Nothing is restricted. What is left of them is changed by hand. |
+| Wife, Netflix, RedPill AI | Nothing is restricted. What is left of them is changed by hand. |
 
 To change a price, edit the JSON.
 To add a reward, give it a `key` of its own that never changes, because purchases hang on it.
@@ -44,11 +44,20 @@ Its tabs can't be closed one by one, so the window goes.
 
 **Android**
 
-1. **Apps and sites** opens the settings for accessibility, where Questline Restrictors has to be allowed.
-2. **Network** does the same as on Windows, and covers everything that is restricted.
-   To Android it is a VPN, so it can't run together with another one.
-   Only questions for addresses go through it, and it passes them on to the network that the phone is in.
+It doesn't use the accessibility service.
+
+1. **Sites** starts a VPN that stays on the phone, and that everything else here needs.
+   Only questions for addresses go through it, and the traffic of the sites that are restricted, which stays encrypted.
+   It can't run together with another VPN.
    With **Private DNS** set to a provider, Android doesn't ask it, so that has to be off or automatic.
+2. **Apps** needs usage access, which tells which app is in front.
+3. **Closing apps** needs the permission to appear on top, because Android only lets apps with it go to the home screen.
+
+Android may grey out 2 and 3 for an app that isn't from a store.
+Then open the info of the Questline app, and choose **Allow restricted settings** in its menu.
+
+In the settings of Android, under VPN, make it **always on**.
+Then Android starts it with the phone and brings it back by itself.
 
 ## What counts as use
 
@@ -56,15 +65,20 @@ Its tabs can't be closed one by one, so the window goes.
   On the phone that includes split screen and the small window of a video.
 - A page counts while it is in front or plays something, also behind other windows or in another tab.
   Another tab is known by its title, which only works for YouTube and Instagram.
+- On the phone a site counts from one time that it is asked for something to the next, if that isn't more than a minute and a half later.
+  A page that is left open and does nothing doesn't count.
 - Nothing counts while the computer or the phone is locked.
 - Two devices at once count once.
 
 Each device measures by itself, several times a second, and tells the server which reward was used from when to when.
 The server adds up what it didn't know yet, so telling it twice costs nothing.
 Without a server the device goes on with the time that it knows about, and tells later.
+The shield also works then, even if the app was started without a server, and an emergency opens only this device.
+Buying needs the server.
 Before it closes something, it asks the server whether more was bought in the meantime.
 
-These escape: sound from a phone app in the background, and a browser on the phone that isn't in the list in `RestrictorService.java` and uses addresses of its own.
+These escape: sound from a phone app in the background, and a browser on the phone that looks up addresses on its own.
+Videos in the browser version of Google Drive come from where those of YouTube do, so on the phone they need its time too.
 
 ## What leaves the device
 
@@ -73,7 +87,7 @@ These escape: sound from a phone app in the background, and a browser on the pho
 
 ## Turn it off
 
-On the phone, switch off the accessibility service and disconnect the VPN.
+On the phone, disconnect the VPN in the settings.
 On Windows, open PowerShell as an administrator and run this:
 
 ```powershell

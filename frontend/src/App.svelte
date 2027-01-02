@@ -13,6 +13,7 @@
   import ProjectBoard from './projects/ProjectBoard.svelte';
   import ProjectDialog from './projects/ProjectDialog.svelte';
   import Projects from './projects/Projects.svelte';
+  import Restrictors from './rewards/Restrictors.svelte';
   import Rewards from './rewards/Rewards.svelte';
   import Reward from './reward/Reward.svelte';
   import { Status, connection } from './shell/connection.svelte.js';
@@ -117,6 +118,7 @@
       <span class="new"><IconButton icon="add" label="New task" lit onclick={() => (game.editing = 'new')} /></span>
     {/if}
   {:else if connection.state.status !== Status.Online}
+    {#if connection.state.servers?.length}<Restrictors />{/if}
     <Welcome />
   {/if}
   {#if game.ready && connection.state.status !== Status.Online}

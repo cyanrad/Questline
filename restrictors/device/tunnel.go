@@ -7,10 +7,22 @@ import (
 	"sync"
 )
 
-// Tunnel answers the questions for addresses that arrive as raw packets, which is how Android hands them over. It
-// only gets what goes to the address that the phone asks for names, and nothing else.
-func (n *Names) Tunnel(ctx context.Context, t io.ReadWriter) error {
+// tunnel answers the raw packets that Android hands over, until it is closed. These are questions for the addresses of
+// sites, and the traffic of those that are restricted. Nothing else ever gets here.
+func tunnel(ctx context.Context, t io.ReadWriter, n *Names, r *relay) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	var writing sync.Mutex
+	write := func(p []byte) {
+		writing.Lock()
+		defer writing.Unlock()
+		_, _ = t.Write(p) // The tunnel is closed if this fails, and then there is nothing more to read.
+	}
+	go func() {
+		for p := r.take(ctx); p != nil; p = r.take(ctx) {
+			write(p)
+		}
+	}()
 	busy := make(chan struct{}, 64)
 	buf := make([]byte, 32<<10)
 	for {
@@ -19,6 +31,10 @@ func (n *Names) Tunnel(ctx context.Context, t io.ReadWriter) error {
 			return err
 		}
 		packet := append([]byte(nil), buf[:size]...)
+		if mine(packet) {
+			r.put(packet)
+			continue
+		}
 		head, query := datagram(packet)
 		if query == nil {
 			continue
@@ -27,9 +43,7 @@ func (n *Names) Tunnel(ctx context.Context, t io.ReadWriter) error {
 		go func() {
 			defer func() { <-busy }()
 			if answer := n.Answer(ctx, query); answer != nil {
-				writing.Lock()
-				defer writing.Unlock()
-				_, _ = t.Write(back(packet, head, answer)) // The tunnel is closed if this fails.
+				write(back(packet, head, answer))
 			}
 		}()
 	}

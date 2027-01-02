@@ -33,9 +33,26 @@ func (computer) Status(ctx context.Context) client.Helper {
 	return client.Helper{State: client.HelperOn, Network: report.Network}
 }
 
+var errRelease = errors.New("install the Windows release first")
+
+func (computer) Policy(ctx context.Context) (restrictors.Policy, error) {
+	if !production {
+		return restrictors.Policy{}, errRelease
+	}
+	report, err := device.Ask(ctx)
+	return report.Policy, err
+}
+
+func (computer) Emergency(ctx context.Context) error {
+	if !production {
+		return errRelease
+	}
+	return device.Emergency(ctx)
+}
+
 func (computer) Enable(ctx context.Context) error {
 	if !production {
-		return errors.New("install the Windows release first")
+		return errRelease
 	}
 	return device.Enable(ctx)
 }
@@ -51,10 +68,14 @@ func runRestrictors() error {
 	}
 	var server atomic.Pointer[client.Client]
 	var used []string
-	connect := func() error {
+	connect := func() {
 		config, err := client.ReadConfig(folder)
 		if err != nil {
-			return err
+			if server.Load() != nil {
+				return // The settings are being written right now, or the next look finds them.
+			}
+			// Broken settings are no way out. Without a server it goes by what it remembers.
+			config = client.NewConfig(folder)
 		}
 		// A new one each time also reads the login again. It keeps the address until a better one answers.
 		c := client.New(config, client.Keychain{App: appName}, nil, func(string, any) {})
@@ -69,14 +90,11 @@ func runRestrictors() error {
 		}
 		used = config.Servers
 		go choose()
-		return nil
 	}
-	if err := connect(); err != nil {
-		return err
-	}
+	connect()
 	go func() {
 		for range time.Tick(15 * time.Second) {
-			_ = connect() // The settings are being written right now, or the next look finds them.
+			connect()
 		}
 	}()
 	// Where the user can't change what it remembers, if it is installed.

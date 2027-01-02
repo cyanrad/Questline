@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
@@ -256,29 +257,33 @@ public final class MainActivity extends Activity {
             runOnUiThread(() -> page.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS));
         }
 
+        /** What the restrictors may do on this phone, as JSON. */
         @JavascriptInterface
-        public void restrictors() {
-            runOnUiThread(() -> startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+        public String allowed() {
+            return String.format(Locale.ROOT, "{\"network\":%b,\"apps\":%b,\"close\":%b}", NetworkService.enabled, Screen.allowed(MainActivity.this), Settings.canDrawOverlays(MainActivity.this));
         }
 
+        /** Takes the user to where they can allow one of these. */
         @JavascriptInterface
-        public boolean restricting() {
-            return RestrictorService.enabled;
-        }
-
-        /** Android asks the user once whether they want this. */
-        @JavascriptInterface
-        public void guardNetwork() {
+        public void allow(String what) {
             runOnUiThread(() -> {
-                Intent question = VpnService.prepare(MainActivity.this);
-                if (question == null) NetworkService.begin(MainActivity.this);
-                else startActivityForResult(question, GUARD);
+                Uri self = Uri.parse("package:" + getPackageName());
+                switch (what) {
+                    case "network":
+                        Intent question = VpnService.prepare(MainActivity.this);
+                        if (question == null) NetworkService.begin(MainActivity.this);
+                        else startActivityForResult(question, GUARD);
+                        break;
+                    case "apps":
+                        startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                        break;
+                    case "close":
+                        startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, self));
+                        break;
+                    default:
+                        break;
+                }
             });
-        }
-
-        @JavascriptInterface
-        public boolean guardingNetwork() {
-            return NetworkService.enabled;
         }
 
         /** Installs the newer version that was downloaded. */

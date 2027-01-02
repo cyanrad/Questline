@@ -12,7 +12,6 @@ import (
 )
 
 const (
-	emergency = 10 * time.Minute
 	// A device that was away tells later what was used. This is how long it may take, and how far its clock may be ahead.
 	latest, ahead = 30 * 24 * time.Hour, 2 * time.Second
 	maxSpans      = 5000
@@ -56,7 +55,7 @@ func (s *Service) Meter(ctx context.Context, used []restrictors.Span) (restricto
 func (s *Service) Emergency(ctx context.Context) error {
 	return s.db.Tx(ctx, func(tx *sql.Tx) error {
 		now := s.now().UnixMilli()
-		until := now + emergency.Milliseconds()
+		until := now + restrictors.Emergency
 		res, err := tx.ExecContext(ctx, `UPDATE emergency SET until_ms = ? WHERE until_ms <= ?`, until, now)
 		if err != nil {
 			return err
@@ -131,7 +130,7 @@ func policy(ctx context.Context, q store.Querier, now int64) (restrictors.Policy
 			continue
 		}
 		a := restrictors.Allowance{Reward: key, RewardID: id}
-		err := q.QueryRowContext(ctx, `SELECT coalesce((SELECT remaining FROM access_time WHERE reward_id = ?), 0)`, id).Scan(&a.LeftMS)
+		err := q.QueryRowContext(ctx, `SELECT title, coalesce((SELECT remaining FROM access_time WHERE reward_id = rewards.id), 0) FROM rewards WHERE id = ?`, id).Scan(&a.Title, &a.LeftMS)
 		if err != nil {
 			return out, fmt.Errorf("read what is left: %w", err)
 		}

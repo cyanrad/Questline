@@ -37,11 +37,17 @@ func main() {
 	meter := device.NewMeter(filepath.Join(folder, "restrictors.json"), server.Meter)
 	go meter.Run(context.Background())
 
+	// Only a bug could keep this from working, and then there is nothing to go on with.
+	phone, err := device.NewPhone(meter)
+	if err != nil {
+		panic(err)
+	}
+
 	app = application.New(application.Options{
 		Name:        appName,
 		Description: "Work, as a game",
 		Assets: application.AssetOptions{Handler: application.AssetFileServerFS(assets), Middleware: func(next http.Handler) http.Handler {
-			return device.NewPhone(meter).Middleware(server.Middleware(next))
+			return phone.Middleware(server.Middleware(next))
 		}},
 		Services: []application.Service{application.NewService(connection)},
 	})

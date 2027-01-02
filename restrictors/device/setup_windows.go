@@ -45,14 +45,23 @@ func Home() (string, error) {
 func Protected() bool { return windows.GetCurrentProcessToken().IsElevated() }
 
 // Ask returns what the helper says about itself, or an error if it isn't there.
-func Ask(ctx context.Context) (Report, error) {
+func Ask(ctx context.Context) (Report, error) { return ask(ctx, http.MethodGet, "/status") }
+
+// Emergency has the helper open everything on this computer for a while.
+func Emergency(ctx context.Context) error {
+	_, err := ask(ctx, http.MethodPost, "/emergency")
+	return err
+}
+
+func ask(ctx context.Context, method, path string) (Report, error) {
 	var out Report
 	ctx, cancel := context.WithTimeout(ctx, time.Second)
 	defer cancel()
-	r, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+Address+"/status", nil)
+	r, err := http.NewRequestWithContext(ctx, method, "http://"+Address+path, nil)
 	if err != nil {
 		return out, err
 	}
+	r.Header.Set(askHeader, "1")
 	res, err := http.DefaultClient.Do(r)
 	if err != nil {
 		return out, err

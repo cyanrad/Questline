@@ -18,6 +18,9 @@ type Restrictor struct {
 	Digests map[string]bool
 	// Sorted is set if a resolver knows more of its sites. See sort.go.
 	Sorted bool
+	// Streams are where its pages play from. Others play from there too, so they only count where those can be left
+	// out, which is on a phone.
+	Streams []string
 	// Android are the packages of apps.
 	Android []string
 	// Windows are the names of programs, in lower case.
@@ -56,6 +59,29 @@ func Site(host string) string {
 		}
 	}
 	return ""
+}
+
+// Stream returns the reward of a host that its pages play from, or nothing.
+func Stream(host string) string {
+	host = Clean(host)
+	for _, r := range All {
+		for _, s := range r.Streams {
+			if host == s || strings.HasSuffix(host, "."+s) {
+				return r.Reward
+			}
+		}
+	}
+	return ""
+}
+
+// Apart are the Android apps whose traffic says nothing about the use of a site. Those that are restricted count by
+// being in front, and the rest only share a stream.
+func Apart() []string {
+	apps := []string{"com.google.android.apps.youtube.music", "com.google.android.apps.docs", "com.google.android.apps.photos"}
+	for _, r := range All {
+		apps = append(apps, r.Android...)
+	}
+	return apps
 }
 
 // App returns the reward that an Android app needs, or nothing.

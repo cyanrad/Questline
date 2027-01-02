@@ -69,8 +69,10 @@ type Meter struct {
 
 // kept is what survives a restart.
 type kept struct {
-	Left           map[string]int64 `json:"left"`
-	EmergencyUntil int64            `json:"emergencyUntil"`
+	Allowances []restrictors.Allowance `json:"allowances"`
+	// EmergencyUntil comes from the server, and OwnUntil from this device while there was no server.
+	EmergencyUntil int64 `json:"emergencyUntil"`
+	OwnUntil       int64 `json:"ownUntil"`
 	// Ahead is how far the clock of the server is ahead of this one.
 	Ahead int64              `json:"ahead"`
 	Used  []restrictors.Span `json:"used"`
@@ -90,7 +92,12 @@ func NewMeter(file string, send Send) *Meter {
 func (m *Meter) server() int64 { return m.now().UnixMilli() + m.Ahead }
 
 func (m *Meter) left(reward string) int64 {
-	left := m.Left[reward]
+	var left int64
+	for _, a := range m.Allowances {
+		if a.Reward == reward {
+			left = a.LeftMS
+		}
+	}
 	for _, u := range m.Used {
 		if u.Reward == reward {
 			left -= u.To - u.From
@@ -99,8 +106,31 @@ func (m *Meter) left(reward string) int64 {
 	return left
 }
 
-func (m *Meter) open(reward string) bool {
-	return m.EmergencyUntil > m.server() || m.left(reward) > 0
+func (m *Meter) emergency() bool { return max(m.EmergencyUntil, m.OwnUntil) > m.server() }
+
+func (m *Meter) open(reward string) bool { return m.emergency() || m.left(reward) > 0 }
+
+// Policy is what this device goes by, whether or not there is a server.
+func (m *Meter) Policy() restrictors.Policy {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := restrictors.Policy{Now: m.server(), EmergencyUntil: max(m.EmergencyUntil, m.OwnUntil), Allowances: []restrictors.Allowance{}}
+	for _, a := range m.Allowances {
+		a.LeftMS = max(0, m.left(a.Reward))
+		p.Allowances = append(p.Allowances, a)
+	}
+	return p
+}
+
+// Emergency opens everything on this device for a while, for when the server can't do it for all of them. One that
+// goes on doesn't get longer.
+func (m *Meter) Emergency() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !m.emergency() {
+		m.OwnUntil = m.server() + restrictors.Emergency
+		m.save()
+	}
 }
 
 // Use says what is in use at this moment. It has to be called all the time, also with nothing.
@@ -119,7 +149,7 @@ func (m *Meter) Use(rewards ...string) {
 	}
 	for i, reward := range rewards {
 		// An emergency is free, and what is closed isn't used.
-		if slices.Contains(rewards[:i], reward) || m.EmergencyUntil > at || m.left(reward) <= 0 {
+		if slices.Contains(rewards[:i], reward) || m.emergency() || m.left(reward) <= 0 {
 			continue
 		}
 		last := slices.IndexFunc(m.Used, func(u restrictors.Span) bool { return u.Reward == reward && u.To == m.lookedAt })
@@ -132,6 +162,28 @@ func (m *Meter) Use(rewards ...string) {
 	m.looked, m.lookedAt = now, at
 	if len(rewards) > 0 && now.Sub(m.saved) > saveEvery {
 		m.save()
+	}
+}
+
+// Span counts a stretch of time that is only known to be use now that it is over.
+func (m *Meter) Span(reward string, from, to time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.wanted = m.now()
+	if m.emergency() || m.left(reward) <= 0 {
+		return
+	}
+	a, b := from.UnixMilli()+m.Ahead, to.UnixMilli()+m.Ahead
+	for i, u := range m.Used {
+		if u.Reward != reward || u.To < a || u.From > a {
+			continue
+		}
+		// It goes on from what is known already.
+		m.Used[i].To = max(u.To, b)
+		return
+	}
+	if a < b {
+		m.Used = append(m.Used, restrictors.Span{Reward: reward, From: a, To: b})
 	}
 }
 
@@ -244,14 +296,14 @@ func (m *Meter) sync(ctx context.Context) {
 		}
 	}
 	m.Used = rest
-	m.Left = map[string]int64{}
-	for _, a := range p.Allowances {
-		m.Left[a.Reward] = a.LeftMS
-	}
+	m.Allowances = p.Allowances
 	m.EmergencyUntil = p.EmergencyUntil
 	middle := asked.UnixMilli() + answered.Sub(asked).Milliseconds()/2
 	if ahead := p.Now - middle; (time.Duration(max(ahead-m.Ahead, m.Ahead-ahead)) * time.Millisecond) > drift {
 		// What goes on now starts anew, by the right clock.
+		if m.OwnUntil > 0 {
+			m.OwnUntil += ahead - m.Ahead
+		}
 		m.Ahead, m.lookedAt, m.looked = ahead, 0, time.Time{}
 	}
 	m.save()
