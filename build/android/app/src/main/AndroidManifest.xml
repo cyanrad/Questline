@@ -70,13 +70,15 @@
             </intent-filter>
         </activity>
 
-        <!-- To Android this is a VPN. Only restricted sites and questions for addresses go through it. -->
+        <!-- To Android this is a VPN. Only restricted sites and questions for addresses go through it.
+             A VPN may always be systemExempted, which lint doesn't know: it only looks for permissions. -->
         <service
             android:name=".NetworkService"
             android:exported="false"
             android:foregroundServiceType="systemExempted"
             android:label="@string/restrictors"
-            android:permission="android.permission.BIND_VPN_SERVICE">
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            tools:ignore="ForegroundServicePermission">
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>
